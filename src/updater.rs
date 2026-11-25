@@ -500,7 +500,12 @@ pub struct Updater {
 impl Updater {
     pub fn start() -> Self {
         let method = platform::method();
-        let disabled = if option_env!("HEX_TEST_BUILD") == Some("1") || updates_off_by_env() {
+        // fork: never replace this build with an official-channel release.
+        let fork_updates_off = true;
+        let disabled = if fork_updates_off
+            || option_env!("HEX_TEST_BUILD") == Some("1")
+            || updates_off_by_env()
+        {
             Some(DesktopUpdateStatus::Unavailable)
         } else if crate::app_paths::is_local_build() {
             Some(DesktopUpdateStatus::SourceBuild)
@@ -1100,6 +1105,17 @@ fn receipt_channel(root: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_fork_never_starts_or_activates_the_official_updater() {
+        let updater = super::Updater::start();
+        assert_eq!(updater.status(), super::DesktopUpdateStatus::Unavailable);
+        updater.check_now();
+        updater.window_focused();
+        updater.install_on_quit();
+        assert_eq!(updater.status(), super::DesktopUpdateStatus::Unavailable);
+        assert!(updater.take_restart().is_none());
+    }
+
     use super::*;
 
     fn temporary(name: &str) -> PathBuf {

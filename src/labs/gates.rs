@@ -4,6 +4,11 @@
 
 use super::*;
 
+/// Whole-clip ASR on an explicitly configured network server.
+pub fn network_server() -> bool {
+    feature_on(Feature::NetworkServer)
+}
+
 /// Live text: provisional words beside the HUD (read as each dictation starts).
 pub fn live_text() -> bool {
     feature_on(Feature::LiveText)

@@ -26,6 +26,19 @@ pub(super) const SCENES: &[Scene] = &[
         poll(ui, 0.0, &mut Tx::default());
     }),
     ("portal", |ui| *ui = portal_fixture()),
+    ("network-server-settings", |ui| {
+        *ui = portal_fixture();
+        ui.settings.labs.network_server = true;
+        ui.settings.transcription = crate::transcription::models::TranscriptionSelection {
+            model: TranscriptionModelId::NetworkServer,
+            language: "ru".into(),
+        };
+        ui.settings.network_asr = crate::transcription::network_asr::Settings {
+            url: "http://127.0.0.1:18900".into(),
+            api_key: "fixture-api-key".into(),
+            ..Default::default()
+        };
+    }),
     ("portal-mouse", |ui| {
         *ui = portal_fixture();
         ui.settings.dictation_hotkey = HotkeyBinding {

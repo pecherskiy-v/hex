@@ -224,7 +224,7 @@ fn model_row(ui: &Ui, p: Paint, entry: &Entry, language: &str) -> El {
     let def = &entry.def;
     // The row is named by the model; its other lines stay readable inside.
     let mut title = row().key("title").gap(8.0).center_y().child(
-        text(def.name.as_ref())
+        text(tr(def.name.as_ref()))
             .key("name")
             .font(p.k.ty.ui_medium)
             .color(p.text())
@@ -329,7 +329,7 @@ fn model_row(ui: &Ui, p: Paint, entry: &Entry, language: &str) -> El {
     row()
         .key(format!("model-{}", def.id.as_str()))
         .role("listitem")
-        .label(def.name.as_ref())
+        .label(tr(def.name.as_ref()))
         .py(12.0)
         .gap(16.0)
         .center_y()

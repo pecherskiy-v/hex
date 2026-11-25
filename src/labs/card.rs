@@ -50,6 +50,7 @@ impl Feature {
             Self::SkipPauses => "Skip long pauses",
             Self::OutputFixes => "Fix results in Output",
             Self::ModelInPlace => "Use model files where they are",
+            Self::NetworkServer => "Network server",
             Self::KQuantModels => "Smaller model files",
             Self::PickerDownloaded => "Downloaded models only",
             Self::SectionKeyAlone => "§ key alone",
@@ -221,6 +222,9 @@ impl Feature {
             }
             Self::ModelInPlace => {
                 "Add a speech model file without copying it, so several accounts can share one file"
+            }
+            Self::NetworkServer => {
+                "Transcribe complete recordings on your network server, with an optional local fallback"
             }
             Self::KQuantModels => {
                 "Add your own speech model files saved in smaller formats (Q6_K, Q5_K, or Q4_K). They take less space, but Hex hasn't checked them, so accuracy may vary."

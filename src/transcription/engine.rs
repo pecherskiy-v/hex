@@ -753,6 +753,13 @@ impl TranscriptionEngine {
             stream,
             clip,
             Box::new(|model, clip| {
+                if model.model_id()
+                    == crate::transcription::models::TranscriptionModelId::NetworkServer
+                {
+                    return model
+                        .transcribe(&clip)
+                        .map_err(|error| format!("{error:#}"));
+                }
                 // Labs › Skip long pauses, asked as the run starts, then
                 // padding that follows the cut rather than being trimmed by
                 // a trailing pause (#1629).
@@ -996,16 +1003,20 @@ pub(crate) type HeldModel = crate::transcription::Transcriber;
 #[cfg(not(target_os = "macos"))]
 pub(crate) type HeldModel = crate::transcription::local_transcriber::LocalTranscriber;
 
-/// The engine's model when it is the GGUF `selection`, never loading or
+/// The engine's model when it is the GGUF or network `selection`, never loading or
 /// switching one.
 pub(crate) fn held<'a>(
     model: &'a mut Model,
     selection: &crate::transcription::models::TranscriptionSelection,
 ) -> Option<&'a mut HeldModel> {
     #[cfg(target_os = "macos")]
-    let model = model
-        .active()
-        .filter(|model| matches!(model, crate::transcription::Transcriber::Gguf(_)))?;
+    let model = model.active().filter(|model| {
+        matches!(
+            model,
+            crate::transcription::Transcriber::Gguf(_)
+                | crate::transcription::Transcriber::NetworkServer(_)
+        )
+    })?;
     model.matches_selection(selection).then_some(model)
 }
 

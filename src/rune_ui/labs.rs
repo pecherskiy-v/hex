@@ -1083,6 +1083,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::SkipPauses => "lab-skip-pauses",
         Feature::OutputFixes => "lab-output-fixes",
         Feature::ModelInPlace => "lab-model-in-place",
+        Feature::NetworkServer => "lab-network-server",
         Feature::KQuantModels => "lab-k-quant-models",
         Feature::PickerDownloaded => "lab-picker-downloaded",
         Feature::SectionKeyAlone => "lab-section-key",

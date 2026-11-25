@@ -184,6 +184,8 @@ define_features! {
     SkipPauses => labs(skip_pauses), "skip-pauses", Dictation, Everyone, WINDOWS_LINUX, 20261101;
     OutputFixes => labs(output_fixes), "output-fixes", Output, Everyone, EVERY, 20261102;
     ModelInPlace => labs(model_in_place), "model-in-place", Models, Everyone, EVERY, 20261102;
+    NetworkServer => labs(network_server), "network-server", Models, Everyone, EVERY, 20261126,
+        extra: ["network_asr.url", "network_asr.model", "network_asr.api_key", "network_asr.timeout_ms", "network_asr.fallback_model"];
     KQuantModels => labs(k_quant_models), "k-quant-models", Models, Everyone, MACOS, 20261113;
     PickerDownloaded => labs(picker_downloaded), "picker-downloaded", Models, Everyone, EVERY, 20261102;
     SectionKeyAlone => labs(section_key_alone), "section-key", Shortcuts, Everyone, MACOS_LINUX, 20261102;

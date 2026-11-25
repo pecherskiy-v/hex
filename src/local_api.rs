@@ -1157,6 +1157,7 @@ fn stream_model_prepare_with(
     let initial_stage = if matches!(
         &model.runtime,
         crate::transcription::models::ModelRuntime::AppleSpeech
+            | crate::transcription::models::ModelRuntime::NetworkServer
     ) {
         crate::transcription::models::ModelPreparationStage::Loading as u8
     } else {

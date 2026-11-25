@@ -25,6 +25,7 @@ pub(crate) mod local_transcriber;
 pub(crate) mod model_benchmarks;
 pub(crate) mod model_details;
 pub(crate) mod models;
+pub(crate) mod network_asr;
 pub(crate) mod other_model;
 pub(crate) mod pause_segmenter;
 pub(crate) mod pieces;
@@ -80,6 +81,7 @@ pub struct SpeechBackend {
 pub enum Transcriber {
     Gguf(Box<Parakeet>),
     AppleSpeech(AppleSpeech),
+    NetworkServer(Box<network_asr::NetworkAsr>),
 }
 
 #[cfg(target_os = "macos")]
@@ -101,6 +103,9 @@ impl Transcriber {
                 .map(Box::new)
                 .map(Self::Gguf),
             ModelRuntime::AppleSpeech => AppleSpeech::load(selection).map(Self::AppleSpeech),
+            ModelRuntime::NetworkServer => network_asr::NetworkAsr::load(selection)
+                .map(Box::new)
+                .map(Self::NetworkServer),
         }
     }
 
@@ -108,6 +113,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
+            Self::NetworkServer(model) => &model.selection == selection,
         }
     }
 
@@ -116,7 +122,7 @@ impl Transcriber {
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
-            Self::AppleSpeech(_) => Ok(()),
+            Self::AppleSpeech(_) | Self::NetworkServer(_) => Ok(()),
         }
     }
 
@@ -129,6 +135,7 @@ impl Transcriber {
                 model.transcribe(&samples)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text),
+            Self::NetworkServer(model) => model.transcribe(&samples).map(|result| result.text),
         }
     }
 
@@ -163,6 +170,7 @@ impl Transcriber {
                     })
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::NetworkServer(model) => model.transcribe(&samples),
         }
     }
 
@@ -176,6 +184,7 @@ impl Transcriber {
             }
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::NetworkServer(model) => model.transcribe(&samples),
         }
     }
 
@@ -185,6 +194,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.timestamps(),
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
+            Self::NetworkServer(_) => crate::transcription::transcript::TimestampLevel::None,
         }
     }
 }
@@ -237,6 +247,14 @@ impl WarmTranscriber {
         }
     }
 
+    /// The selected engine, including a network client without model weights.
+    pub(crate) fn held_selection(&self) -> Option<&TranscriptionSelection> {
+        match &self.active {
+            Some(Transcriber::NetworkServer(model)) => Some(&model.selection),
+            _ => self.gguf_selection(),
+        }
+    }
+
     /// Silence a live stream of the warm model hears before it finalizes,
     /// the same trailing silence its whole-clip runs get.
     pub(crate) fn stream_trailing_silence(&self) -> usize {
@@ -276,6 +294,9 @@ impl WarmTranscriber {
     /// Re-probes the live stream when Labs › Faster live text or an env
     /// override changed, so the next capture streams with it.
     pub(crate) fn refresh_stream(&mut self) {
+        if let Some(Transcriber::NetworkServer(model)) = &mut self.active {
+            model.refresh();
+        }
         if let Some(Transcriber::Gguf(model)) = &mut self.active {
             model.refresh_stream();
         }

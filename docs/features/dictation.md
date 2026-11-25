@@ -1,5 +1,8 @@
 # Dictation
 
+This fork's optional [Network server](network-server.md) engine transcribes
+the completed clip, then uses the same corrections, processing and output path.
+
 Hold the configured shortcut, speak, and release. Hex transcribes locally and
 inserts the result at the current focus. New captures do not cancel accepted
 work. Toggle mode has a cancel: its cancel shortcut, Escape by default,

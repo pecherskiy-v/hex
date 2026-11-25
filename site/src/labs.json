@@ -488,6 +488,19 @@
       "title": "Use model files where they are"
     },
     {
+      "added": "2026-11-26",
+      "group": "models",
+      "groupTitle": "Models",
+      "id": "network-server",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Transcribe complete recordings on your network server, with an optional local fallback",
+      "title": "Network server"
+    },
+    {
       "added": "2026-11-13",
       "group": "models",
       "groupTitle": "Models",

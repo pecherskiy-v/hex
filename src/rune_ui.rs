@@ -707,6 +707,7 @@ pub(crate) struct Ui {
     capture_folder: Option<crate::desktop::file_dialog::Pending>,
     modes: modes::ModesPane,
     output: output::OutputPane,
+    network_asr: Option<general::network_server::Editor>,
     picker: picker::Picker,
     /// Speech models already on this computer, and choosing one.
     found: found::FoundState,
@@ -847,6 +848,7 @@ impl Ui {
             capture_folder: None,
             modes,
             output: output::OutputPane::default(),
+            network_asr: None,
             picker: picker::Picker::default(),
             found: found::FoundState::default(),
             explainer: explainer::Explainer::default(),

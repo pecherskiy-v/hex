@@ -219,6 +219,14 @@ fn value_of(key: &Key, json: &Value) -> SettingValue {
         .cloned()
         .unwrap_or(Value::Null);
     let value = match key.kind {
+        _ if key.key == "network_asr.api_key" => Value::String(
+            if raw.as_str().is_some_and(|s| !s.is_empty()) {
+                "***"
+            } else {
+                ""
+            }
+            .into(),
+        ),
         Kind::Shortcut(_) => match serde_json::from_value::<Option<HotkeyBinding>>(raw) {
             Ok(Some(binding)) => Value::String(format_hotkey(&binding)),
             _ => Value::Null,
@@ -297,6 +305,15 @@ pub fn apply(
     let mut effects = Vec::new();
     let message = format!("Set {name}");
     match key.key {
+        "network_asr.url"
+        | "network_asr.api_key"
+        | "network_asr.timeout_ms"
+        | "network_asr.fallback_model" => {
+            candidate
+                .network_asr
+                .validate()
+                .map_err(|error| invalid(name, &error.to_string()))?;
+        }
         "sound_effects" if candidate.sound_effects && candidate.sound_effect_volume <= 0.0 => {
             candidate.sound_effect_volume = AppSettings::default().sound_effect_volume;
         }
@@ -622,6 +639,51 @@ fn parse(key: &Key, raw: &str, shortcuts: &ShortcutRules) -> Result<Value, Contr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn network_asr_settings_round_trip_and_never_show_the_api_key() {
+        let settings = super::AppSettings::default();
+        assert_eq!(settings.network_asr.timeout_ms, 1000);
+        assert!(!settings.labs.network_server);
+        let change = super::apply(
+            &settings,
+            "network_asr.api_key",
+            "test-private-key",
+            &rules(),
+        )
+        .unwrap();
+        let settings = change.settings;
+        assert_eq!(settings.network_asr.api_key, "test-private-key");
+        assert_eq!(
+            super::get(&settings, "network_asr.api_key").unwrap()[0].value,
+            "***"
+        );
+        let listed = serde_json::to_string(&super::list(&settings)).unwrap();
+        assert!(!listed.contains("test-private-key"));
+        assert!(!format!("{settings:?}").contains("test-private-key"));
+        let stored = serde_json::to_value(&settings).unwrap();
+        assert_eq!(stored["network_asr"]["api_key"], "test-private-key");
+        let restored: super::AppSettings = serde_json::from_value(stored).unwrap();
+        assert_eq!(restored.network_asr, settings.network_asr);
+        assert!(super::apply(&settings, "network_asr.url", "ftp://server", &rules()).is_err());
+        assert!(super::apply(&settings, "network_asr.timeout_ms", "0", &rules()).is_err());
+        assert!(
+            super::apply(
+                &settings,
+                "network_asr.fallback_model",
+                "network_server",
+                &rules()
+            )
+            .is_err()
+        );
+        let cleared = super::apply(&settings, "network_asr.api_key", "", &rules())
+            .unwrap()
+            .settings;
+        assert_eq!(
+            super::get(&cleared, "network_asr.api_key").unwrap()[0].value,
+            ""
+        );
+    }
+
     use super::*;
     use crate::app_settings::ModifierSide;
 

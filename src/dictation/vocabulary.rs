@@ -176,7 +176,7 @@ pub(crate) fn for_capture<R>(terms: &[String], work: impl FnOnce() -> R) -> R {
 /// shared list, then the terms this capture read from its window, each term
 /// once. Screen terms are lowest priority because they change with every
 /// window, and only a dictation hears them.
-fn transcription_entries() -> Vec<VocabularyEntry> {
+pub(crate) fn transcription_entries() -> Vec<VocabularyEntry> {
     let shared = entries();
     if !DICTATING.with(Cell::get) {
         return shared;
