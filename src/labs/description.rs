@@ -23,7 +23,7 @@ impl Feature {
                 "When a dictation fails, show the reason next to the small recording indicator (Dictation HUD)"
             }
             Self::LiveTyping => {
-                "On Wayland, show your words in the text box as you speak, then Hex types the text there"
+                "Show your words in the text box as you speak (Wayland, or macOS with Hex's input method added), then Hex types the text there instead of pasting"
             }
             Self::LiveChapters => "Split a meeting's text into chapters while it records",
             Self::ScreenVocabulary => {

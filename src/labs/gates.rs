@@ -22,9 +22,9 @@ pub fn failure_notices() -> bool {
 }
 
 /// Live typing: provisional words in the focused text field as an
-/// input-method preedit on Wayland, and the final text typed there instead of
-/// pasted (Linux; read as each hotkey capture starts).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// input-method preedit (Wayland's, or macOS's HexInput input method), and
+/// the final text typed there instead of pasted (read as each hotkey capture
+/// starts).
 pub fn live_typing() -> bool {
     feature_on(Feature::LiveTyping)
 }

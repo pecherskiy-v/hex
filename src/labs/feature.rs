@@ -148,7 +148,7 @@ define_features! {
     LiveText => labs(live_text), "live-text", Dictation, Everyone, EVERY, 20261030;
     FasterLiveText => labs(faster_live_text), "faster-live-text", Dictation, Everyone, EVERY, 20261120;
     FailureNotices => labs(failure_notices), "failure-notices", Dictation, Everyone, EVERY, 20261107;
-    LiveTyping => labs(live_typing), "live-typing", Dictation, Everyone, LINUX, 20261107;
+    LiveTyping => labs(live_typing), "live-typing", Dictation, Everyone, MACOS_LINUX, 20261107;
     LiveChapters => labs(live_chapters), "live-chapters", Meetings, Everyone, EVERY, 20261030;
     ScreenVocabulary => labs(screen_vocabulary), "screen-vocabulary", Dictation, Everyone, MACOS, 20261112;
     LearnFromCorrections => labs(learn_from_corrections), "learn-from-corrections", Dictation, Everyone, MACOS, 20261121;
