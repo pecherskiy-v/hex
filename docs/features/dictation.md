@@ -1322,7 +1322,7 @@ Output shows a note pointing to it. Checks:
 `gnome_desktops_point_to_the_clipboard_lab_until_it_is_on` (constructed state;
 not run on GNOME).
 
-### Live Typing (Labs, Linux Wayland)
+### Live Typing (Labs, Linux Wayland, macOS)
 
 ```ts
 Labs › Live typing on (labs.live_typing, off by default, Wayland only)  // labs.live-typing
@@ -1394,6 +1394,50 @@ enforce the serial today). Checks (unit tests only):
 [dictation.rs](../../src/dictation.rs). **Not verified on
 a real compositor**: no GTK/Qt field or Sway/Hyprland run; KWin and Mutter
 fall back to paste by design.
+
+On macOS the same lab works through Hex's own InputMethodKit input method
+instead of the Wayland protocol, so the field sees ordinary marked text:
+
+```ts
+Labs › Live typing on (labs.live_typing, off by default)  // labs.live-typing
+HexInput.app in ~/Library/Input Methods, added as "Hex" in Input Sources
+Capture becomes intentional (hold threshold, or the Toggle press)
+  -> Takes a dictation::live_text::TypingDemand, then Begin over Hex's Unix socket
+  -> Remembers the current keyboard input source, selects Hex, and switches back at the end
+  -> Each stable + tentative change -> The newest marked text (setMarkedText, underlined,
+  │   older ones coalesce), cursor after the words
+  -> Escape, a short tap, silence, a lost microphone, a failed job, or the listener quitting
+  │   -> Cancel: clear the marked text, switch back, commit nothing
+Release -> Process the final text -> Finish
+  ├── One line within 4000 bytes, the field still focused -> insertText, clipboard untouched
+  ├── HexInput missing or not selected, secure input (a password field), the switch failed,
+  │   or no ack in time -> the ordinary paste, one log line
+  └── CPU engine or non-streaming model -> No words while speaking; the final text still inserts
+```
+
+The input method is `HexInput.app`, bundled in Hex.app's
+`Contents/Library/Input Methods` and copied to `~/Library/Input Methods`; a
+logout once lets the input-method launcher pick it up, then **Hex** is added
+under System Settings › Keyboard › Input Sources. Without it the lab is inert
+and every dictation pastes as before. The commit claim is the same shared
+atomic state as Linux's, so a Finish that has already claimed a commit is
+never pasted over even if its ack is late. A newer capture's Begin takes over
+from an older job, which then pastes. Checks:
+`provisional_words_become_one_preedit_line`,
+`a_preedit_stops_at_a_character_boundary`,
+`only_one_line_text_within_the_limit_commits_through_the_input_method`,
+`the_owner_wins_the_commit_before_queueing_it`,
+`a_waiting_caller_wins_abandonment_before_the_owner_claims`,
+`a_started_session_cancels_when_dropped`,
+`a_session_that_never_started_sends_nothing`,
+`finishing_a_session_never_sends_cancel`,
+`only_the_newest_preedit_waits_and_it_wakes_once`,
+`a_full_control_queue_stops_new_sessions_but_not_old_ones`, and
+`a_stopped_owner_still_finishes_and_cancels_a_session_that_began` in
+[macos_live_typing/session.rs](../../src/macos_live_typing/session.rs);
+`live_typing_says_when_the_input_method_is_missing` in
+[rune_ui/tests/panes.rs](../../src/rune_ui/tests/panes.rs). **Not verified
+end to end**: no run against a real `IMKServer` or a focused field.
 
 **Fixed November 3, 2026 (issue 1158):** on Linux with PipeWire, Hex's
 microphone stream (held open while the microphone is kept ready) was named
@@ -1965,7 +2009,7 @@ Model advertises streaming, GPU device             // dictate.streaming
       such as a CPU) -> process.log names the reason once per capture, and the
       Labs card names the catalog's streaming models (Linux: or says Speech
       engine is set to CPU)
-  Labs + labs.live_typing (Linux Wayland) -> The same text is the focused field's preedit  // labs.live-typing
+  Labs + labs.live_typing (Linux Wayland preedit; macOS marked text through HexInput) -> The same text is in the focused field  // labs.live-typing
   ├── Begin at the intentional start, before the stream opens; destroyed at Finish or Cancel, so another input method keeps the seat
   ├── Non-streaming model -> No words while speaking, but the final text still commits through the input method
   ├── Finish -> The owner wins the commit claim, clears the preedit, commits the processed text, no clipboard

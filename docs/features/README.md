@@ -966,7 +966,11 @@ Completed output                         // output
 │   │   and taskbars keep the words on the clipboard and report "copied" (dictation.md)
 │   ├── Labs > Keep dictation on clipboard (every OS, off) -> the dictation stays on the clipboard (labs.md)
 │   │   └── Windows -> kept as an ordinary entry, in history too
-│   └── Labs > Copy dictation only (macOS, Windows, off) -> clipboard only: no paste, typing, or restore (labs.md)
+│   ├── Labs > Copy dictation only (macOS, Windows, off) -> clipboard only: no paste, typing, or restore (labs.md)
+│   └── Labs > Live typing (off; Wayland on Linux, macOS with Hex's HexInput input method added)
+│       -> while speaking the words sit in the field as marked text, and the finished text is
+│          typed there (insertText) instead of pasted; the input method missing, a password
+│          field's secure input, or a lost ack falls back to this paste (labs.md)
 ├── Paste Last Dictation                  // menu or Option-Shift-V / saved binding
 │   ├── Last completed dictation
 │   ├── A failed paste still keeps its text (every OS, unless cancelled; dictation.md)
@@ -2173,6 +2177,11 @@ Linux beta                               // not macOS feature parity
 │   ├── Final text committed through the input method; no active input, another input method, multi-line, or no answer -> Paste  // labs.live-typing
 │   ├── CPU engine or non-streaming model -> No words while speaking; the final text still commits there
 │   └── Hex's first-run practice field on Linux takes the preedit and commit too while on
+├── Labs › Live typing on macOS too (labs.live_typing) -> the bundled HexInput input method
+│   ├── Copy Hex.app/Contents/Library/Input Methods/HexInput.app to ~/Library/Input Methods,
+│   │   log out once, then add "Hex" under System Settings › Keyboard › Input Sources
+│   ├── Words as marked text while speaking; final text inserted at Finish, clipboard untouched
+│   └── Missing, secure input, failed switch, or no ack -> the ordinary paste  // labs.live-typing
 ├── Speech engine (General › Advanced › Dictation; transcription_device) -> Auto | GPU | CPU (#856)
 │   ├── Auto -> best GPU unless gpu-failures.json lists it under its current driver
 │   │   (kernel + Vulkan driver libraries), then another GPU, then the CPU;
