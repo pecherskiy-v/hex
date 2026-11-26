@@ -1,8 +1,11 @@
 //! Live typing's channel to the HexInput input method: a user-only Unix
 //! socket in Hex's data folder plus the TIS calls that select HexInput while
-//! a capture records. Everything here runs on the live-typing owner thread
-//! and is bounded: reads and writes carry deadlines, and a peer that breaks
-//! the protocol drops the connection, so the next dictation pastes normally.
+//! a capture records. A connection counts only after its peer proves it is
+//! HexInput — the executable it runs and the code signature it carries both
+//! match — so nothing else receives text or answers for it. Everything here
+//! runs on the live-typing owner thread and is bounded: reads and writes
+//! carry deadlines, and a peer that breaks the protocol drops the
+//! connection, so the next dictation pastes normally.
 
 use std::ffi::c_void;
 use std::io::{self, BufRead, BufReader, Write};
@@ -94,12 +97,17 @@ impl Server {
         })
     }
 
-    /// Takes a waiting HexInput connection, if one queued. Never blocks: the
-    /// owner thread polls this as it handles each command.
+    /// Takes a waiting HexInput connection, if one queued. The peer proves
+    /// it is HexInput before the connection counts; anything else closes
+    /// with one log line and no reply. Never blocks: the owner thread polls
+    /// this as it handles each command.
     pub(super) fn accept(&self) -> io::Result<Option<Connection>> {
         self.listener.set_nonblocking(true)?;
         match self.listener.accept() {
             Ok((stream, _)) => {
+                if !peer_is_hex_input(&stream) {
+                    return Ok(None);
+                }
                 stream.set_nonblocking(false)?;
                 stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
                 Ok(Some(Connection {
@@ -117,6 +125,227 @@ impl Drop for Server {
         // A stale socket file must not outlive its (dead) listener.
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// The executable path, inside its bundle, a genuine HexInput runs from.
+const HEX_INPUT_EXECUTABLE: &str = "HexInput.app/Contents/MacOS/HexInput";
+/// The bundle identifiers a genuine HexInput signs itself with: the
+/// shipping bundle's, or the test build's.
+const HEX_INPUT_IDENTIFIERS: [&str; 2] = ["anomaly.hex.input", "anomaly.hex.test.input"];
+
+/// Whether `executable` is where HexInput runs from, inside its bundle.
+fn is_hex_input_executable(executable: &Path) -> bool {
+    executable.ends_with(HEX_INPUT_EXECUTABLE)
+}
+
+/// Whether `identifier` is an identity HexInput signs itself with.
+fn is_hex_input_identifier(identifier: &str) -> bool {
+    HEX_INPUT_IDENTIFIERS.contains(&identifier)
+}
+
+/// Whether the socket peer is HexInput, proven twice: it must run
+/// HexInput's own executable, and the code running there must carry
+/// HexInput's identity. A path alone is spoofable by any binary copied
+/// there, and an identity alone matches any code signed with it, so a
+/// peer that fails either closes without receiving text or counting.
+///
+/// The unit tests connect from the test process, which is never HexInput,
+/// so test builds take any local peer.
+#[cfg(not(test))]
+fn peer_is_hex_input(stream: &UnixStream) -> bool {
+    match verified_peer(stream) {
+        Ok(()) => true,
+        Err(reason) => {
+            tracing::warn!(
+                %reason,
+                "the live typing socket refused a connection that is not HexInput; it was closed"
+            );
+            false
+        }
+    }
+}
+
+/// Test builds take any peer: the tests connect from the test process.
+#[cfg(test)]
+fn peer_is_hex_input(_stream: &UnixStream) -> bool {
+    true
+}
+
+/// The checks behind [`peer_is_hex_input`]: the PID the socket names, the
+/// executable that PID runs, and the identity its code is signed with.
+#[cfg(not(test))]
+fn verified_peer(stream: &UnixStream) -> Result<(), String> {
+    let Some(pid) = peer_pid(stream) else {
+        return Err("the kernel did not name the peer's process".into());
+    };
+    let executable = peer_executable(pid)
+        .ok_or_else(|| format!("pid {pid} is gone, so its executable cannot be read"))?;
+    if !is_hex_input_executable(&executable) {
+        return Err(format!(
+            "pid {pid} runs {}, which is not HexInput's executable",
+            executable.display()
+        ));
+    }
+    match signed_identifier(pid) {
+        Some(identifier) if is_hex_input_identifier(&identifier) => Ok(()),
+        Some(identifier) => Err(format!(
+            "pid {pid} carries code signed as {identifier}, not HexInput"
+        )),
+        None => Err(format!("pid {pid} has no code identity Hex could check")),
+    }
+}
+
+/// The PID at the other end of `stream`, from the socket's local peer-PID
+/// option.
+#[cfg(not(test))]
+fn peer_pid(stream: &UnixStream) -> Option<i32> {
+    use std::os::fd::AsRawFd;
+    let mut pid = 0_i32;
+    let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    // SAFETY: getsockopt writes one pid into `pid`, sized `length`.
+    let status = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_LOCAL,
+            libc::LOCAL_PEERPID,
+            (&raw mut pid).cast(),
+            &raw mut length,
+        )
+    };
+    (status == 0 && pid > 0).then_some(pid)
+}
+
+/// The executable `pid` was started from (`proc_pidpath`).
+#[cfg(not(test))]
+fn peer_executable(pid: i32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let mut buffer = vec![0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: the buffer holds the size passed.
+    let length =
+        unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+    let length = usize::try_from(length).ok().filter(|&length| length > 0)?;
+    buffer.truncate(length);
+    Some(PathBuf::from(std::ffi::OsString::from_vec(buffer)))
+}
+
+/// The identity `pid`'s running code is signed with, through the Security
+/// framework: the guest code for the PID, its static code on disk, and that
+/// code's signing information (`kSecCodeInfoIdentifier`, the bundle
+/// identifier `codesign` gave the bundle).
+#[cfg(not(test))]
+fn signed_identifier(pid: i32) -> Option<String> {
+    // SAFETY: each +1 CF result is wrapped in `Owned` and released; the
+    // PID's value outlives the number; a failed call leaves its out-slot
+    // null, which reads as None.
+    unsafe {
+        let pid_number = Owned(CFNumberCreate(
+            ptr::null(),
+            CF_NUMBER_SINT32,
+            (&raw const pid).cast(),
+        ));
+        if pid_number.0.is_null() {
+            return None;
+        }
+        let attributes = Owned(CFDictionaryCreateMutable(
+            ptr::null(),
+            1,
+            (&raw const kCFTypeDictionaryKeyCallBacks).cast(),
+            (&raw const kCFTypeDictionaryValueCallBacks).cast(),
+        ));
+        if attributes.0.is_null() {
+            return None;
+        }
+        CFDictionarySetValue(attributes.0, kSecGuestAttributePid, pid_number.0);
+        let mut code = ptr::null();
+        if SecCodeCopyGuestWithAttributes(
+            ptr::null(),
+            attributes.0,
+            K_SEC_CS_DEFAULT_FLAGS,
+            &raw mut code,
+        ) != 0
+        {
+            return None;
+        }
+        let code = Owned(code);
+        let mut static_code = ptr::null();
+        if SecCodeCopyStaticCode(code.0, K_SEC_CS_DEFAULT_FLAGS, &raw mut static_code) != 0 {
+            return None;
+        }
+        let static_code = Owned(static_code);
+        let mut information = ptr::null();
+        if SecCodeCopySigningInformation(
+            static_code.0,
+            K_SEC_CS_SIGNING_INFORMATION,
+            &raw mut information,
+        ) != 0
+        {
+            return None;
+        }
+        let information = Owned(information);
+        let identifier = CFDictionaryGetValue(information.0, kSecCodeInfoIdentifier);
+        (!identifier.is_null()).then(|| {
+            // SAFETY: the signing information owns the identifier CFString,
+            // alive through the `information` above.
+            (&*identifier.cast::<objc2_core_foundation::CFString>()).to_string()
+        })
+    }
+}
+
+/// `kSecCSDefaultFlags`.
+#[cfg(not(test))]
+const K_SEC_CS_DEFAULT_FLAGS: u32 = 0;
+/// `kSecCSSigningInformation`: the signing information carries the code's
+/// identity.
+#[cfg(not(test))]
+const K_SEC_CS_SIGNING_INFORMATION: u32 = 1;
+/// `kCFNumberSInt32Type`.
+#[cfg(not(test))]
+const CF_NUMBER_SINT32: isize = 3;
+
+/// `CFDictionaryKeyCallBacks`/`CFDictionaryValueCallBacks`, passed by
+/// address only: the same shape, never read.
+#[cfg(not(test))]
+#[repr(C)]
+struct DictionaryCallbacks {
+    version: isize,
+    retain: Ref,
+    release: Ref,
+    copy_description: Ref,
+    equal: Ref,
+    hash: Ref,
+}
+
+// The Security framework, to read the code identity a connected PID runs
+// (rustdoc does not document extern blocks, so this is a plain comment).
+#[cfg(not(test))]
+#[link(name = "Security", kind = "framework")]
+unsafe extern "C" {
+    static kSecGuestAttributePid: Ref;
+    static kSecCodeInfoIdentifier: Ref;
+    fn SecCodeCopyGuestWithAttributes(
+        host: Ref,
+        attributes: Ref,
+        flags: u32,
+        guest: *mut Ref,
+    ) -> i32;
+    fn SecCodeCopyStaticCode(code: Ref, flags: u32, static_code: *mut Ref) -> i32;
+    fn SecCodeCopySigningInformation(code: Ref, flags: u32, information: *mut Ref) -> i32;
+}
+
+#[cfg(not(test))]
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFTypeDictionaryKeyCallBacks: DictionaryCallbacks;
+    static kCFTypeDictionaryValueCallBacks: DictionaryCallbacks;
+    fn CFDictionaryCreateMutable(
+        allocator: Ref,
+        capacity: isize,
+        key_callbacks: Ref,
+        value_callbacks: Ref,
+    ) -> Ref;
+    fn CFDictionarySetValue(dictionary: Ref, key: Ref, value: Ref);
+    fn CFDictionaryGetValue(dictionary: Ref, key: Ref) -> Ref;
+    fn CFNumberCreate(allocator: Ref, the_type: isize, value_ptr: *const c_void) -> Ref;
 }
 
 /// HexInput's connection: newline-delimited JSON with bounded lines.
@@ -405,6 +634,26 @@ mod tests {
             .write_all(b"{\"v\":1,\"t\":\"ack\",\"id\":4,\"ok\":true}\n")
             .unwrap();
         assert!(hex.expect_ack(4, Duration::from_secs(5)).unwrap());
+    }
+
+    #[test]
+    fn only_hex_inputs_own_executable_and_identity_verify() {
+        assert!(is_hex_input_executable(Path::new(
+            "/Applications/Hex.app/Contents/PlugIns/HexInput.app/Contents/MacOS/HexInput",
+        )));
+        assert!(is_hex_input_executable(Path::new(
+            "HexInput.app/Contents/MacOS/HexInput",
+        )));
+        assert!(!is_hex_input_executable(Path::new(
+            "/Applications/Hex.app/Contents/MacOS/HexInput",
+        )));
+        assert!(!is_hex_input_executable(Path::new(
+            "/usr/local/bin/HexInput"
+        )));
+        assert!(is_hex_input_identifier(input_source_id()));
+        assert!(is_hex_input_identifier("anomaly.hex.test.input"));
+        assert!(!is_hex_input_identifier("anomaly.hex"));
+        assert!(!is_hex_input_identifier("anomaly.hex.input.evil"));
     }
 
     #[test]
