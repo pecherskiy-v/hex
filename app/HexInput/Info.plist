@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>HexInput</string>
+  <key>CFBundleIdentifier</key>
+  <string>anomaly.hex.input</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>HexInput</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>0</string>
+  <!-- The Mach name IMKServer listens on; the input method's controller
+       class comes from NSPrincipalClass. -->
+  <key>InputMethodConnectionName</key>
+  <string>HexInput_Connection</string>
+  <key>LSBackgroundOnly</key>
+  <true/>
+  <key>NSPrincipalClass</key>
+  <string>HexInputController</string>
+  <!-- The input source the person adds under System Settings › Keyboard ›
+       Input Sources, listed as "Hex". -->
+  <key>tsInputSourceID</key>
+  <string>anomaly.hex.input</string>
+  <key>tsInputSourceLocalizedName</key>
+  <string>Hex</string>
+  <key>tsInputSourceType</key>
+  <string>Input Method</string>
+  <key>tsInputMethodCharacterRepertoire</key>
+  <array>
+    <string>Latn</string>
+  </array>
+</dict>
+</plist>

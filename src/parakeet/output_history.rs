@@ -12,6 +12,7 @@ pub(super) fn deliver_completed(
     paste: &mut impl FnMut(&str, PasteMode) -> Result<String>,
     last_transcript: &mut Option<LastDictation>,
     history: Option<&History>,
+    typing: Option<crate::macos_live_typing::Session>,
 ) -> Result<String, String> {
     let paste_started = Instant::now();
     let timings = completed.timings;
@@ -34,6 +35,7 @@ pub(super) fn deliver_completed(
         target,
         return_to,
         send_gate: timings.send_gate,
+        typing,
         paste,
         last_transcript,
         history,
@@ -59,6 +61,9 @@ struct MacOutputAdapter<'a, F> {
     target: TranscriptionTarget,
     return_to: Option<i32>,
     send_gate: Option<crate::dictation::yolo_mode::SendGate>,
+    /// Labs › Live typing: the capture's input-method session, which commits
+    /// the final text instead of pasting.
+    typing: Option<crate::macos_live_typing::Session>,
     paste: &'a mut F,
     last_transcript: &'a mut Option<LastDictation>,
     history: Option<&'a History>,
@@ -67,6 +72,12 @@ struct MacOutputAdapter<'a, F> {
 impl<F: FnMut(&str, PasteMode) -> Result<String>> OutputAdapter for MacOutputAdapter<'_, F> {
     fn clipboard_text(&mut self) -> Option<String> {
         crate::dictation::clipboard_phrase::system_text()
+    }
+
+    fn cancel_pending(&mut self) {
+        if let Some(session) = self.typing.take() {
+            session.cancel();
+        }
     }
 
     fn insert(&mut self, text: &str, plan: InsertPlan) -> Result<InsertResult, String> {
@@ -85,6 +96,28 @@ impl<F: FnMut(&str, PasteMode) -> Result<String>> OutputAdapter for MacOutputAda
                 standalone: false,
             } => (PasteMode::Continue, false),
         };
+        if matches!(plan, InsertPlan::Paste { .. }) {
+            // Labs › Live typing: the final text is committed through the
+            // input method, marked text and all, after returning to its app;
+            // a failed or absent session falls back to the clipboard paste,
+            // which needs its own keystroke grant below. It never sends.
+            if let Err(error) = crate::paste::return_to_app::bring_to_front(self.return_to) {
+                tracing::warn!(
+                    %error,
+                    "a dictation found another app in front and couldn't return to its own"
+                );
+                self.cancel_pending();
+                return Err(error.to_string());
+            }
+            if let Some(session) = self.typing.take()
+                && session.finish(text)
+            {
+                return Ok(InsertResult::default());
+            }
+        } else {
+            // A copy-only dictation never types: its preedit clears.
+            self.cancel_pending();
+        }
         // A posting refusal means no keystroke can land, so say so before
         // another app is brought forward (macOS 27.3's keystroke grant).
         if !matches!(mode, PasteMode::CopyOnly) {

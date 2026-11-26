@@ -47,6 +47,14 @@ pub const CHORD_BREAKER_KEY_CODE: u16 = 0x44;
 pub const SYNTHETIC_EVENT_MARKER: i64 = 0x0056_4f49_4345;
 static KEY_CODES: LayoutSnapshot = LayoutSnapshot::new();
 static LAYOUT_ACCESS: Mutex<()> = Mutex::new(());
+
+/// The lock every TIS caller takes off the main thread, so live typing's
+/// owner never races the layout readers.
+pub(crate) fn layout_access() -> std::sync::MutexGuard<'static, ()> {
+    LAYOUT_ACCESS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
 #[cfg(test)]
 pub(crate) static INPUT_SOURCE_QUERIES: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);

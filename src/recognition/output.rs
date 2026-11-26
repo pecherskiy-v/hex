@@ -12,6 +12,7 @@ use crate::dictation::context::ContextSnapshot;
 use crate::dictation::indicator::DictationIndicatorEvent;
 use crate::dictation::{DictationClip, Finish};
 use crate::feedback::{self, Tone};
+use crate::macos_live_typing;
 use crate::parakeet::{DictationJobId, DictationWorker, TranscriptionTarget};
 
 use super::{DictationSink, FinishResult};
@@ -34,12 +35,15 @@ pub(super) fn interrupted_dictation(
     } else {
         TranscriptionTarget::CopyOnlyPaste
     };
+    // The app or call that disrupted the microphone may have taken focus, so
+    // nothing is typed: a salvage copies, and the failure pastes nothing.
+    macos_live_typing::cancel();
     let mut silent = false;
     if let Some((clip, context)) = salvaged {
         let reply = print.take();
         let submit = |clip| match reply {
             Some(reply) => worker.transcribe_printed(clip, reply, raw, context, None),
-            None => worker.transcribe(clip, target, context, None),
+            None => worker.transcribe(clip, target, context, None, None),
         };
         if salvage_dictation(clip, submit, device, events, indicator)?.is_some() {
             // The capture ended with a job, not a failure: the HUD keeps
@@ -111,7 +115,18 @@ pub(super) fn finish_dictation(
                 TranscriptionTarget::RawPaste if salvaged => TranscriptionTarget::RawCopyOnlyPaste,
                 target => target,
             };
-            worker.transcribe(clip, target, context.clone(), stop_phrase)
+            // Labs › Live typing: only a job that pastes commits through the
+            // input method; a copied or printed one cancels its preedit.
+            let typing = match target {
+                TranscriptionTarget::Paste | TranscriptionTarget::RawPaste => {
+                    macos_live_typing::take_session()
+                }
+                _ => {
+                    macos_live_typing::cancel();
+                    None
+                }
+            };
+            worker.transcribe(clip, target, context.clone(), typing, stop_phrase)
         },
         device,
         events,
@@ -146,6 +161,9 @@ pub(super) fn finish_dictation_with(
             );
         }
         finish => {
+            // Nothing is submitted: the capture's preedit, if any began,
+            // clears now (a short tap never began one).
+            macos_live_typing::cancel();
             events.dictation(DictationPhase::Discarded, "")?;
             indicator.send(DictationIndicatorEvent::Discarded);
             return Ok(match finish {
