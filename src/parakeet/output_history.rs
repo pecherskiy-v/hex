@@ -151,6 +151,59 @@ pub(super) fn record_history(
     crate::dictation::modes::output::record_history(history, target, sent, &mut input)
 }
 
+/// Labs › Home Assistant commands: a transcript Home Assistant took (or a
+/// wake word it couldn't be sent to) shows its reply beside the HUD, records
+/// a `Command` in History — which Paste Last skips — and never pastes, so
+/// Paste Last keeps the last pasted dictation.
+pub(super) fn deliver_command(
+    job_id: DictationJobId,
+    command: crate::dictation::home_command::Executed,
+    context: ContextSnapshot,
+    timings: JobTimings,
+    recording: Option<crate::history::Recording>,
+    history: Option<&History>,
+) -> WorkerEvent {
+    let crate::dictation::home_command::Executed {
+        command: text,
+        notice,
+        failed,
+    } = command;
+    crate::rune_ui::live_text::show_notice(
+        notice.clone(),
+        crate::dictation::home_command::REPLY_VISIBLE,
+    );
+    tracing::info!(
+        command = text,
+        failed,
+        audio_ms = timings.audio_ms,
+        inference_ms = timings.inference_ms,
+        total_ms = timings.total_started.elapsed().as_millis(),
+        "home assistant command finished"
+    );
+    let draft = crate::history::HistoryDraft {
+        kind: crate::history::HistoryKind::Command,
+        raw_text: text.clone(),
+        final_text: text.clone(),
+        application: context.application,
+        processing: None,
+        audio_ms: timings.audio_ms,
+        inference_ms: timings.inference_ms as u64,
+        total_ms: timings.total_started.elapsed().as_millis() as u64,
+        recording,
+        model: crate::history::dictation_model(),
+    };
+    if let Some(history) = history
+        && let Err(error) = history.record(draft)
+    {
+        tracing::warn!(%error, "could not record home assistant command history");
+    }
+    WorkerEvent::Command {
+        job_id,
+        command: text,
+        failed: failed.then_some(notice),
+    }
+}
+
 pub(super) fn recover_output(
     history: Option<&History>,
     last: &mut Option<LastDictation>,

@@ -20,6 +20,7 @@ mod confirm_cancel;
 mod failures;
 mod french;
 mod history;
+mod home_commands;
 mod hud_height;
 mod hungarian;
 mod labs;
@@ -420,6 +421,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(onboarding::TRANSLATIONS)
         .chain(menu::TRANSLATIONS)
         .chain(history::TRANSLATIONS)
+        .chain(home_commands::TRANSLATIONS)
         .chain(screenshots::TRANSLATIONS)
         .chain(routing::TRANSLATIONS)
 }

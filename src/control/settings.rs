@@ -73,6 +73,12 @@ fn unavailable_under(name: &str, policy: crate::policy::Policy) -> Option<Contro
             format!("`{name}` belongs to Labs › Screenshots, which only macOS has"),
         ));
     }
+    if name.starts_with("home_assistant.") && !cfg!(target_os = "macos") {
+        return Some(ControlError::new(
+            "unsupported",
+            format!("`{name}` belongs to Labs › Home Assistant commands, which only macOS has"),
+        ));
+    }
     if name == "extra_dictation_hotkeys" && !cfg!(target_os = "macos") {
         return Some(ControlError::new(
             "unsupported",

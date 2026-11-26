@@ -612,6 +612,27 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: holding the middle mouse button for half a second starts a hands-free dictation and the next long press finishes it; clicks still reach the app, and Escape cancels a hands-free dictation and stays out of the app (macOS)",
     ),
     key(
+        "labs.home_assistant_commands",
+        Kind::Bool,
+        "Labs: a dictation that starts with the wake word \"Алёша\", or one of at most \
+         home_assistant.short_phrase_words words, goes to Home Assistant instead of pasting; \
+         the reply shows beside the HUD (macOS)",
+    ),
+    key(
+        "home_assistant.url",
+        Kind::Text,
+        "Labs: where Home Assistant is, as http://host:port; \"http://ha.lan:8123\" by default (macOS)",
+    ),
+    key(
+        "home_assistant.short_phrase_words",
+        Kind::Integer {
+            min: *crate::app_settings::SHORT_PHRASE_WORDS.start() as u64,
+            max: *crate::app_settings::SHORT_PHRASE_WORDS.end() as u64,
+        },
+        "Labs: how many words a dictation may have and still be offered to Home Assistant; \
+         6 by default (macOS)",
+    ),
+    key(
         "labs.caps_lock_light",
         Kind::Choice(&["steady", "slow_blink"]),
         "Labs: whether the Caps Lock light stays solid or blinks slowly while recording (macOS)",

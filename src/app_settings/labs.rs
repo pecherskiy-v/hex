@@ -357,6 +357,10 @@ pub struct LabsSettings {
     /// A spoken phrase at the end of a hands-free dictation finishes it as if
     /// the shortcut were pressed again, and never reaches the pasted text.
     pub stop_phrase: bool,
+    /// A dictation that starts with the wake word "Алёша", or is short
+    /// enough, goes to Home Assistant instead of pasting (macOS; its URL and
+    /// word count are `home_assistant.*`).
+    pub home_assistant_commands: bool,
     /// The phrase that finishes a hands-free dictation: at least two words
     /// and six letters, or the default. Another value fails to load, so the
     /// field returns to its default.
@@ -595,6 +599,7 @@ impl Default for LabsSettings {
             dictation_style_choice: DictationStyle::Polished,
             stop_phrase: false,
             stop_phrase_text: crate::dictation::stop_phrase::DEFAULT_PHRASE.to_owned(),
+            home_assistant_commands: false,
             confirm_long_cancels: false,
             signature: false,
             signature_text: crate::dictation::signature::DEFAULT_TEXT.to_owned(),

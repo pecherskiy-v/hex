@@ -432,6 +432,7 @@ fn dictation_label(phase: &DictationPhase) -> &'static str {
         DictationPhase::Pasted => "paste sent",
         DictationPhase::Copied => "copied",
         DictationPhase::Printed => "printed",
+        DictationPhase::Command => "home assistant",
         DictationPhase::Edited => "edited",
         DictationPhase::VoiceAction => "voice action",
         DictationPhase::Logged => "logged",
@@ -448,6 +449,7 @@ fn dictation_color(phase: &DictationPhase) -> Color {
         DictationPhase::Pasted
         | DictationPhase::Copied
         | DictationPhase::Printed
+        | DictationPhase::Command
         | DictationPhase::Edited
         | DictationPhase::VoiceAction
         | DictationPhase::Logged

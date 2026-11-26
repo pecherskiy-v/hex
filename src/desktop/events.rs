@@ -128,6 +128,9 @@ pub enum DictationPhase {
     Copied,
     /// `hex dictation stop --print` received the text instead of a paste.
     Printed,
+    /// Labs › Home Assistant commands: the text went to Home Assistant
+    /// instead of a paste (macOS).
+    Command,
     Edited,
     VoiceAction,
     // Retained so activity readers can decode records written by older releases.

@@ -52,6 +52,14 @@ pub enum WorkerEvent {
         job_id: DictationJobId,
         stage: DictationJobStage,
     },
+    /// Labs › Home Assistant commands: the transcript went to Home
+    /// Assistant instead of pasting. `failed` says why the command did not
+    /// run (unreachable, timeout, or HTTP error), if it didn't.
+    Command {
+        job_id: DictationJobId,
+        command: String,
+        failed: Option<String>,
+    },
     Pasted {
         kind: PasteKind,
         result: Result<String, String>,
@@ -153,6 +161,16 @@ struct CompletedTranscript {
     recording: Option<crate::history::Recording>,
 }
 
+/// Labs › Home Assistant commands: one taken command on its way to the
+/// output worker, boxed to keep `OutputJob` small.
+struct CommandJob {
+    job_id: DictationJobId,
+    command: Box<crate::dictation::home_command::Executed>,
+    context: ContextSnapshot,
+    timings: JobTimings,
+    recording: Option<crate::history::Recording>,
+}
+
 enum OutputJob {
     PreparePaste,
     Skipped {
@@ -170,6 +188,13 @@ enum OutputJob {
         target: TranscriptionTarget,
         result: Box<Result<CompletedTranscript, String>>,
     },
+    /// Labs › Home Assistant commands: the transcript went to Home
+    /// Assistant, so it shows its reply and records a command instead of
+    /// pasting (macOS).
+    Command {
+        ticket: OutputTicket,
+        job: Box<CommandJob>,
+    },
     Paste {
         ticket: OutputTicket,
         kind: PasteKind,
@@ -184,6 +209,7 @@ impl OutputJob {
             #[cfg(hex_capture)]
             Self::Recent { ticket, .. } => ticket.sequence(),
             Self::Completed { ticket, .. } => ticket.sequence(),
+            Self::Command { ticket, .. } => ticket.sequence(),
             Self::Paste { ticket, .. } => ticket.sequence(),
         }
     }
@@ -194,6 +220,7 @@ impl OutputJob {
             #[cfg(hex_capture)]
             Self::Recent { ticket, .. } => ticket.disarm(),
             Self::Completed { ticket, .. } => ticket.disarm(),
+            Self::Command { ticket, .. } => ticket.disarm(),
             Self::Paste { ticket, .. } => ticket.disarm(),
         }
     }
@@ -845,6 +872,30 @@ fn run_inference_worker(
             send_gate: job.send_gate,
         };
         let target = job.target;
+        // Labs › Home Assistant commands: the wake word or a short phrase
+        // goes to Home Assistant before mode processing and the paste
+        // (macOS), and a command it took never pastes.
+        if target.inserts()
+            && let crate::dictation::home_command::Decision::Handled(command) =
+                crate::dictation::home_command::run(result.as_deref().unwrap_or(""))
+        {
+            if output
+                .send(OutputJob::Command {
+                    ticket: job.ticket,
+                    job: Box::new(CommandJob {
+                        job_id: job.job_id,
+                        command,
+                        context: job.context,
+                        timings,
+                        recording: job.recording,
+                    }),
+                })
+                .is_err()
+            {
+                break;
+            }
+            continue;
+        }
         match result {
             Ok(text) if target.processes() && !text.trim().is_empty() => {
                 if processor_jobs
@@ -1042,6 +1093,20 @@ fn finish_output(
             };
             ticket.settle();
             WorkerEvent::Pasted { kind, result }
+        }
+        OutputJob::Command { ticket, job } => {
+            let CommandJob {
+                job_id,
+                command,
+                context,
+                timings,
+                recording,
+            } = *job;
+            let event = output_history::deliver_command(
+                job_id, *command, context, timings, recording, history,
+            );
+            ticket.settle();
+            event
         }
     }
 }

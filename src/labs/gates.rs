@@ -507,6 +507,14 @@ pub fn stop_phrase_text() -> String {
         .clone()
 }
 
+/// Labs › Home Assistant commands' URL and short-phrase word count, or None
+/// while the lab is off (macOS; read as each transcript finishes, before
+/// mode processing and paste, in `dictation::home_command`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn home_assistant_commands() -> Option<crate::app_settings::HomeAssistantSettings> {
+    feature_on(Feature::HomeAssistantCommands).then(crate::app_settings::home_assistant_settings)
+}
+
 /// Labs › Signature: a normal dictation's final text carries the saved
 /// signature on its own line at the end, before it is pasted, kept in
 /// History, and remembered for Paste Last (every OS; read as each output
