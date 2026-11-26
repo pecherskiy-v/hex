@@ -49,8 +49,8 @@ final class HexInputCenter {
     }
 
     /// The focused field HexInput would type into, if it takes marked text.
-    private var field: NSTextInputClient? {
-        controller?.client() as? NSTextInputClient
+    private var field: (IMKTextInput & NSObjectProtocol)? {
+        controller?.client()
     }
 
     private func handle(_ message: HexMessage) {
@@ -61,13 +61,13 @@ final class HexInputCenter {
         case "preedit":
             field?.setMarkedText(
                 message.text,
-                selectedRange: NSRange(location: (message.text as NSString).length, length: 0),
+                selectionRange: NSRange(location: (message.text as NSString).length, length: 0),
                 replacementRange: NSRange(location: NSNotFound, length: NSNotFound)
             )
         case "cancel":
             field?.setMarkedText(
                 "",
-                selectedRange: NSRange(location: 0, length: 0),
+                selectionRange: NSRange(location: 0, length: 0),
                 replacementRange: NSRange(location: NSNotFound, length: NSNotFound)
             )
         case "commit":
