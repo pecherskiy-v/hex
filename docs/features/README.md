@@ -77,7 +77,8 @@ CSV file into the Vocabulary sheet and exports the list as one.
 models another app already downloaded; its Labs › Smaller model files toggle
 (off by default, macOS) also accepts imports quantized to Q6_K, Q5_K, or Q4_K.
 [Network server](network-server.md) documents this fork's optional remote ASR
-engine, settings, deadlines and installed-local fallback (Labs, off by default).
+engine, optional live streaming, settings, deadlines and installed-local fallback
+(Labs, off by default).
 [Annotate](capture.md) (macOS, Linux,
 and Windows) records the screen while you draw and talk and sends it to an agent;
 its Labs › Agent tools for captures toggle (off by default, every OS) adds

@@ -9,7 +9,7 @@
 
 use std::collections::VecDeque;
 mod slot;
-mod streaming;
+pub(crate) mod streaming;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
@@ -1402,13 +1402,12 @@ impl Worker {
         let Some(model) = self.slot.model_mut() else {
             return;
         };
-        let trailing_silence = stream_trailing_silence(model);
-        let closing_mark = stream_requires_closing_mark(model);
-        let opening_slack = stream_opening_slack(model);
-        let ended = model.with_stream(&options, cancel, |stream| {
-            let mut capped = PauseCap::new(stream, trailing_silence)
+        let mut closing_mark = false;
+        let ended = model.with_live(&options, cancel, |stream, policy| {
+            closing_mark = policy.closing_mark;
+            let mut capped = PauseCap::new(stream, policy.trailing_silence)
                 .ignoring_head(head_ignored)
-                .opening_slack(opening_slack);
+                .opening_slack(policy.opening_slack);
             let ended = drive_stream(
                 id,
                 &mut capped,
@@ -1498,7 +1497,7 @@ impl Worker {
         let Some(model) = self.slot.model_mut() else {
             return;
         };
-        let ended = model.with_stream(&options, cancel, |stream| {
+        let ended = model.with_live(&options, cancel, |stream, _policy| {
             drive_yielding(id, stream, commands, yielding, next)
         });
         match ended {

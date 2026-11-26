@@ -1,10 +1,35 @@
 use super::*;
 
+/// Policy of the stream actually opened, including a network engine's local fallback.
+pub(crate) struct LiveOptions {
+    pub(crate) trailing_silence: usize,
+    pub(crate) closing_mark: bool,
+    pub(crate) opening_slack: usize,
+}
+
+impl LiveOptions {
+    pub(crate) fn for_model(model: &mut Model) -> Self {
+        Self {
+            trailing_silence: stream_trailing_silence(model),
+            closing_mark: stream_requires_closing_mark(model),
+            opening_slack: stream_opening_slack(model),
+        }
+    }
+
+    pub(crate) fn network() -> Self {
+        Self {
+            trailing_silence: 0,
+            closing_mark: false,
+            opening_slack: UNTRANSCRIBED_SLACK_SAMPLES,
+        }
+    }
+}
+
 /// Feeds whatever part of the clip the stream has not seen, then finalizes.
 /// The clip is authoritative: a stream fed well past its trimmed end, or one
 /// that produced nothing, is reported unusable so the caller falls back.
 /// The live stream as the worker drives it.
-pub(super) trait StreamFeed {
+pub(crate) trait StreamFeed {
     fn feed(&mut self, samples: &[f32]) -> Result<(), String>;
     fn finalize(&mut self) -> Result<String, String>;
     fn partial(&self) -> Partial;
@@ -238,7 +263,7 @@ pub(super) const UNTRANSCRIBED_SPEECH_SAMPLES: usize = 4_800;
 /// capture's own sounds (the pre-roll, the start tone) are ignored at the
 /// head. A raw decode carrying two different language tags means it changed
 /// language mid-clip, so the whole clip decides too.
-pub(super) struct PauseCap<'a, S> {
+pub(crate) struct PauseCap<'a, S: ?Sized> {
     stream: &'a mut S,
     speech: crate::transcription::pause_segmenter::SpeechFrames,
     /// Samples not yet a whole 20 ms frame.
@@ -264,8 +289,8 @@ pub(super) struct PauseCap<'a, S> {
     opening_slack: usize,
 }
 
-impl<'a, S: StreamFeed> PauseCap<'a, S> {
-    pub(super) fn new(stream: &'a mut S, trailing_silence: usize) -> Self {
+impl<'a, S: StreamFeed + ?Sized> PauseCap<'a, S> {
+    pub(crate) fn new(stream: &'a mut S, trailing_silence: usize) -> Self {
         Self {
             stream,
             speech: Default::default(),
@@ -323,7 +348,7 @@ impl<'a, S: StreamFeed> PauseCap<'a, S> {
     }
 }
 
-impl<S: StreamFeed> StreamFeed for PauseCap<'_, S> {
+impl<S: StreamFeed + ?Sized> StreamFeed for PauseCap<'_, S> {
     fn raise_ignored_head(&mut self, head: usize) {
         self.head_ignored = self.head_ignored.max(head);
     }
@@ -544,7 +569,7 @@ pub(super) struct FeedStats {
 /// command interrupts the stream.
 pub(super) fn drive_stream(
     id: u64,
-    stream: &mut impl StreamFeed,
+    stream: &mut (impl StreamFeed + ?Sized),
     commands: &Receiver<Command>,
     stalled: &AtomicBool,
     partials: Option<&Partials>,
@@ -631,7 +656,7 @@ pub(super) fn drive_stream(
 /// begin or finish, model work, shutdown) closes it and is returned.
 pub(super) fn drive_yielding(
     id: u64,
-    stream: &mut impl StreamFeed,
+    stream: &mut (impl StreamFeed + ?Sized),
     commands: &Receiver<Command>,
     yielding: Yielding,
     deferred: &mut VecDeque<Command>,
@@ -675,7 +700,7 @@ pub(super) fn drive_yielding(
 }
 
 pub(super) fn finish_stream(
-    stream: &mut impl StreamFeed,
+    stream: &mut (impl StreamFeed + ?Sized),
     clip: &[f32],
     fed: usize,
 ) -> Result<String, String> {

@@ -157,6 +157,7 @@ fn network_model_has_no_artifact_streaming_or_native_timestamps() {
         selection: selection.clone(),
         fallback: Fallback::default(),
         last_fallback: None,
+        capabilities: Default::default(),
     };
     #[cfg(target_os = "macos")]
     let model = {

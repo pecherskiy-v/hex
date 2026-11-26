@@ -36,7 +36,7 @@ impl LocalTranscriber {
     pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
         match self {
             Self::Gguf(m) => m.stream_options(),
-            Self::Network(_) => None,
+            Self::Network(m) => m.stream_options(),
         }
     }
 
@@ -75,18 +75,19 @@ impl LocalTranscriber {
         }
     }
 
-    pub(crate) fn with_stream<R>(
+    pub(crate) fn with_live<R>(
         &mut self,
         options: &transcribe_cpp::StreamOptions,
         cancel: &transcribe_cpp::CancelToken,
-        drive: impl FnOnce(&mut transcribe_cpp::Stream<'_>) -> R,
+        drive: impl FnOnce(
+            &mut dyn super::super::engine::streaming::StreamFeed,
+            super::super::engine::streaming::LiveOptions,
+        ) -> R,
     ) -> transcribe_cpp::Result<R> {
+        let policy = super::super::engine::streaming::LiveOptions::for_model(self);
         match self {
-            Self::Gguf(m) => m.with_stream(options, cancel, drive),
-            // TODO: implement server streaming here when a protocol is selected.
-            Self::Network(_) => Err(transcribe_cpp::Error::NotImplemented(
-                "Network server does not stream".into(),
-            )),
+            Self::Gguf(m) => m.with_stream(options, cancel, |stream| drive(stream, policy)),
+            Self::Network(m) => m.with_live(cancel, drive),
         }
     }
 

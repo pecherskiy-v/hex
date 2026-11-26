@@ -287,6 +287,7 @@ impl WarmTranscriber {
     pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.stream_options(),
+            Some(Transcriber::NetworkServer(model)) => model.stream_options(),
             _ => None,
         }
     }
@@ -302,14 +303,18 @@ impl WarmTranscriber {
         }
     }
 
-    pub(crate) fn with_stream<R>(
+    pub(crate) fn with_live<R>(
         &mut self,
         stream_options: &transcribe_cpp::StreamOptions,
         cancel: &transcribe_cpp::CancelToken,
-        drive: impl FnOnce(&mut transcribe_cpp::Stream<'_>) -> R,
+        drive: impl FnOnce(&mut dyn engine::streaming::StreamFeed, engine::streaming::LiveOptions) -> R,
     ) -> transcribe_cpp::Result<R> {
+        let policy = engine::streaming::LiveOptions::for_model(self);
         match &mut self.active {
-            Some(Transcriber::Gguf(model)) => model.with_stream(stream_options, cancel, drive),
+            Some(Transcriber::Gguf(model)) => {
+                model.with_stream(stream_options, cancel, |stream| drive(stream, policy))
+            }
+            Some(Transcriber::NetworkServer(model)) => model.with_live(cancel, drive),
             _ => Err(transcribe_cpp::Error::NotImplemented(
                 "the active transcriber cannot stream".into(),
             )),

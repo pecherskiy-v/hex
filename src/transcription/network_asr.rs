@@ -1,4 +1,7 @@
-//! Whole-clip OpenAI-compatible ASR. Never logs credentials or response bodies.
+//! OpenAI-compatible ASR with optional live streams. Never logs credentials or text.
+
+mod capabilities;
+mod stream;
 
 use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant};
@@ -77,6 +80,7 @@ pub struct NetworkAsr {
     pub(crate) selection: TranscriptionSelection,
     fallback: Fallback,
     last_fallback: Option<Instant>,
+    capabilities: capabilities::Capabilities,
 }
 
 impl NetworkAsr {
@@ -86,10 +90,12 @@ impl NetworkAsr {
             selection: selection.clone(),
             fallback: Fallback::default(),
             last_fallback: None,
+            capabilities: capabilities::Capabilities::load(),
         })
     }
 
     pub(crate) fn refresh(&mut self) {
+        self.capabilities.refresh();
         if self
             .last_fallback
             .is_some_and(|used| used.elapsed() >= CACHE_IDLE)
@@ -97,6 +103,67 @@ impl NetworkAsr {
             self.fallback = Fallback::default();
             self.last_fallback = None;
         }
+    }
+
+    pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
+        self.capabilities.options()
+    }
+
+    pub(crate) fn with_live<R>(
+        &mut self,
+        cancel: &transcribe_cpp::CancelToken,
+        drive: impl FnOnce(
+            &mut dyn super::engine::streaming::StreamFeed,
+            super::engine::streaming::LiveOptions,
+        ) -> R,
+    ) -> transcribe_cpp::Result<R> {
+        use super::engine::streaming::LiveOptions;
+        let fail = |message: &str| transcribe_cpp::Error::NotImplemented(message.into());
+        if !crate::labs::network_server() || self.stream_options().is_none() {
+            return Err(fail("Network server streaming is unavailable"));
+        }
+        let settings = SETTINGS.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let entries = crate::dictation::vocabulary::transcription_entries();
+        match stream::NetworkStream::open(
+            &settings,
+            &self.selection.language,
+            &prompt(&entries),
+            cancel,
+        ) {
+            Ok(mut stream) => return Ok(drive(&mut stream, LiveOptions::network())),
+            Err(_) if cancel.is_cancelled() => return Err(fail("Network stream abandoned")),
+            Err(_) => {
+                tracing::warn!("Network stream unavailable; trying the installed local fallback")
+            }
+        }
+        let selection =
+            fallback_selection(&settings, &self.selection.language, models::is_installed)
+                .map_err(|_| fail("No installed local streaming fallback"))?;
+        if self
+            .fallback
+            .active()
+            .is_some_and(|m| !m.matches_selection(&selection))
+        {
+            self.fallback = Fallback::default();
+        }
+        self.last_fallback = Some(Instant::now());
+        let model = self
+            .fallback
+            .activate(&selection)
+            .map_err(|_| fail("Could not load the local streaming fallback"))?;
+        #[cfg(target_os = "macos")]
+        let model = {
+            let _ = model;
+            &mut self.fallback
+        };
+        model.refresh_stream();
+        let options = model
+            .stream_options()
+            .cloned()
+            .ok_or_else(|| fail("The local fallback cannot stream on its device"))?;
+        let result = model.with_live(&options, cancel, drive);
+        self.last_fallback = Some(Instant::now());
+        result
     }
 
     pub(crate) fn transcribe(&mut self, samples: &[f32]) -> Result<Transcript> {
