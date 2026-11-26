@@ -173,7 +173,7 @@ pub(super) fn deliver_command(
         crate::dictation::home_command::REPLY_VISIBLE,
     );
     tracing::info!(
-        command = text,
+        words = text.split_whitespace().count(),
         failed,
         audio_ms = timings.audio_ms,
         inference_ms = timings.inference_ms,
