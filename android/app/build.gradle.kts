@@ -228,5 +228,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // The keyboard's emoji panel (Apache 2.0): categories, recents and skin tones, all kept on the device.
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
+    // Settings › Dictation › Dictation model's Fluid Speech Pro and GigaAM: onnx-asr's int8 models, run offline
+    // through ONNX Runtime's Android package (MIT; its model files are pushed to the phone, never bundled).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     testImplementation("junit:junit:4.13.2")
+    // The decode paths run on the JVM in tests, against the same model files the phone will have: the desktop
+    // package's classes are the Android package's, so main's onnxruntime code resolves against them in tests.
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
 }

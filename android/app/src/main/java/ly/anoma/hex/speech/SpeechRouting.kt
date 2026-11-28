@@ -2,11 +2,12 @@ package ly.anoma.hex.speech
 
 import android.content.Context
 
-/** The recognizer every dictation runs on, whichever made it (the keyboard, Home, the Quick Settings sheet): the
- * phone's model, or with Settings › Dictation › Network server switched on, that server while it answers and the
- * phone's model whenever it doesn't. The switch is read as each dictation starts, so turning it changes the next
- * one without restarting the keyboard. */
-internal fun speechRecognizer(app: Context): Recognizer = NetworkSpeech(app, LocalSpeech(app))
+/** The recognizer every dictation runs on, whichever made it (the keyboard, Home, the Quick Settings sheet): with
+ * Settings › Dictation › Network server switched on, that server while it answers, and whenever it doesn't the
+ * phone's model — the one chosen in Settings › Dictation › Dictation model (Whisper, or one of the onnx-asr models
+ * when it can run), through [OnnxDictation]'s own fallback to Whisper. The switches are read as each dictation
+ * starts, so turning either changes the next one without restarting the keyboard. */
+internal fun speechRecognizer(app: Context): Recognizer = NetworkSpeech(app, OnnxDictation(app))
 
 /** The model a dictation runs on: today's ([Standard]) or Labs › Faster English dictation's ([English]). */
 internal enum class Engine { Standard, English }
@@ -33,7 +34,7 @@ internal sealed interface EnglishResult {
 
 /** The model that wrote a dictation, for Labs › Diagnostics' last dictation: today's, the faster one, or today's after the
  * faster one couldn't run ([Unready] says why) or failed. */
-internal enum class RanOn { Standard, Faster, NoFile, LowMemory, LoadFailed, FasterFailed }
+internal enum class RanOn { Standard, Faster, NoFile, LowMemory, LoadFailed, FasterFailed, Onnx }
 
 /** What Labs › Automatic listens for the language chose for a dictation among [candidates] (the keyboard's language first):
  * the one it was written in ([chosen], an index), each candidate's probability among them and the choice's microseconds.
