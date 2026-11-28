@@ -25,7 +25,7 @@ internal sealed interface EnglishResult {
 
 /** The model that wrote a dictation, for Labs › Diagnostics' last dictation: today's, the faster one, or today's after the
  * faster one couldn't run ([Unready] says why) or failed. */
-internal enum class RanOn { Standard, Faster, NoFile, LowMemory, LoadFailed, FasterFailed }
+internal enum class RanOn { Standard, Faster, NoFile, LowMemory, LoadFailed, FasterFailed, Onnx }
 
 /** What Labs › Automatic listens for the language chose for a dictation among [candidates] (the keyboard's language first):
  * the one it was written in ([chosen], an index), each candidate's probability among them and the choice's microseconds.

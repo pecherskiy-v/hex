@@ -61,14 +61,14 @@ import ly.anoma.hex.words.WordsStore
 private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
     Labs(R.string.settings_labs),
-    Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
+    Language(R.string.settings_dictation_language), Models(R.string.dictation_model), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color);
     val parent get() = when (this) {
         Diagnostics, KeyColors -> Labs
-        Language, Styles, Replacements, WordsFile -> Dictation
+        Language, Models, Styles, Replacements, WordsFile -> Dictation
         Layout, Height -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -140,6 +140,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val selectedLayout = remember(revision) { typing.layout }
     val height = remember(revision) { typing.height }
     val style = remember(revision) { speech.style }
+    val dictationModel = remember(revision) { DictationModelStore(context).model }
     val translate = remember(revision) { speech.translation }
     val translatable = remember(revision, LocalConfiguration.current) { speech.translatable }
     val clean = remember(revision) { speech.clean }
@@ -378,6 +379,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 ModelStore.State.Available -> null
                             } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
                             if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
+                        }
+                        Card {
+                            // Which model dictation runs on: Whisper as it always was, or one of the two onnx-asr
+                            // models once its files are on the phone (its page says which, and where they go).
+                            Entry(stringResource(R.string.dictation_model), value = dictationModel.label, action = { open(Page.Models) })
                         }
                     }
                     Page.Keyboard -> {
@@ -683,6 +689,30 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Style.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
+                        }
+                    }
+                    Page.Models -> Card {
+                        // The files are pushed with adb (never bundled in the APK); a model without them says so and
+                        // dictation falls back to Whisper, with a note in the strip when it does.
+                        val present = remember(revision) {
+                            listOf(DictationModel.FluidSpeechPro to FluidSpeechPro.present(context),
+                                DictationModel.GigaAm to GigaAm.present(context))
+                        }
+                        DictationModel.entries.forEachIndexed { i, it ->
+                            if (i != 0) Rule()
+                            val title = when (it) {
+                                DictationModel.Whisper -> stringResource(R.string.dictation_model_whisper)
+                                DictationModel.FluidSpeechPro -> stringResource(R.string.dictation_model_fluid)
+                                DictationModel.GigaAm -> stringResource(R.string.dictation_model_gigaam)
+                            }
+                            val note = when (it) {
+                                DictationModel.Whisper -> stringResource(R.string.dictation_model_whisper_detail)
+                                DictationModel.FluidSpeechPro, DictationModel.GigaAm ->
+                                    if (present.first { p -> p.first == it }.second) stringResource(R.string.dictation_model_files, it.dir ?: "")
+                                    else stringResource(R.string.dictation_model_missing, it.dir ?: "")
+                            }
+                            Entry(title, note, if (it == dictationModel) "✓" else "",
+                                { DictationModelStore(context).model = it; open(Page.Dictation) }, noteLines = 4)
                         }
                     }
                     Page.Language, Page.Layout -> Card {

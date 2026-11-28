@@ -58,6 +58,16 @@
     <string name="model_waiting_wifi">190 MB. Starts by itself on Wi-Fi.</string>
     <string name="model_use_mobile_data">Use mobile data</string>
     <string name="model_download">Download</string>
+    <!-- Settings › Dictation › Dictation model: the onnx-asr models run from files pushed to the phone, never bundled -->
+    <string name="dictation_model">Dictation model</string>
+    <string name="dictation_model_whisper">Whisper</string>
+    <string name="dictation_model_whisper_detail">Built in. Every language Hex dictates.</string>
+    <string name="dictation_model_fluid">Fluid Speech Pro</string>
+    <string name="dictation_model_fluid_detail">Russian and English, on this phone.</string>
+    <string name="dictation_model_gigaam">GigaAM</string>
+    <string name="dictation_model_gigaam_detail">Russian, on this phone. The faster fallback.</string>
+    <string name="dictation_model_files">Files found (%1$s)</string>
+    <string name="dictation_model_missing">Files not found. Copy them to Android/data/ly.anoma.hex/files/models/%1$s</string>
     <string name="model_try_again">Try again</string>
 
     <!-- Home -->

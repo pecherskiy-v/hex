@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the dictation benchmark (speech/BenchReceiver.kt says how it is called), never shipped in the
+     Play or Preview builds, which register none of it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name="ly.anoma.hex.speech.BenchReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="ly.anoma.hex.BENCH" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
