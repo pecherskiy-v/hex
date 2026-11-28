@@ -593,8 +593,7 @@ fn areas(url: &str, token: &str) -> Result<Vec<Area>, String> {
 /// API: "" when the device has no area.
 fn device_area(url: &str, device_id: &str, token: &str) -> Result<String, String> {
     let template = format!(
-        "{{% set area = area_id(device_id(\"{device_id}\")) %}}\
-         {{% if area %}}{{{{ area_name(area) }}}}{{% endif %}}"
+        "{{{{ area_name(\"{device_id}\") or '' }}}}"
     );
     let body = json!({ "template": template }).to_string();
     let name = render_template(url, &body, token)?;
