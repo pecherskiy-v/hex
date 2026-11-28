@@ -505,12 +505,27 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          home_assistant.device_id rides in every request's body, so a command with no
                                          room in it acts in that device's area; empty, or anything that isn't 32
                                          hexadecimal characters (one process-log warning, the value never echoed),
-                                         sends no device id
+                                         sends no device id. A wake word that says where the laptop is — "я в
+                                         <комната>", "я на", "я сейчас в", "ноутбук в", or "переходим в" (case, ё/е,
+                                         and trailing punctuation ignored) — never reaches the conversation agent: the
+                                         room is resolved against Home Assistant's areas (listed through its
+                                         template API), matching said whole, said first, or by the name's stem
+                                         opening a word of it ("в ванной"→"ванная", "прихожей на первом этаже"→
+                                         "прихожая"), preferring the longest, most exact match, and the device is
+                                         moved there over the WebSocket API (REST has no endpoint for a device's
+                                         area; 3 s timeout), answering "Теперь я в <area>" or "Не знаю комнату «…»"
+                                         with the failure tone when nothing or two areas match. A short phrase
+                                         without the wake word is never read as a room switch, and without a saved
+                                         device id a switch answers "Set home_assistant.device_id first".
+                                         `hex ha room` prints the device's current area and `hex ha room <name>`
+                                         moves it the same way, in the CLI process
                                          // checks: the tests in dictation/home_command.rs (wake word stripping in
-                                         // either spelling and any punctuation, word counting, answer parsing
+                                         // either spelling and any punctuation, word counting, room-phrase parsing
+                                         // and area matching through case endings and extra words, answer parsing
                                          // including no_intent_match, and stub-server runs for recognised,
-                                         // unrecognised, unreachable, and silent servers, and for a saved, trimmed,
-                                         // empty, and invalid device_id in the request bodies);
+                                         // unrecognised, unreachable, and silent servers, for a saved, trimmed,
+                                         // empty, and invalid device_id in the request bodies, and for the room
+                                         // switch's template fetch and WebSocket move against a stub server);
                                          // scripts/ha-stub.py stands
                                          // in for a real Home Assistant on 127.0.0.1:18123; no request ran against a
                                          // real Home Assistant install, and the keychain read is untested on a real

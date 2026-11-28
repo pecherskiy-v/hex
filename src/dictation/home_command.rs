@@ -5,12 +5,22 @@
 //!
 //! - A wake-word dictation is always sent and never pasted, whatever Home
 //!   Assistant answers; its reply shows beside the HUD.
+//! - A wake word that says where the laptop is — "я в <room>", "я на <room>",
+//!   "я сейчас в <room>", "ноутбук в <room>", or "переходим в <room>" — never
+//!   reaches the conversation API: the room is resolved against Home
+//!   Assistant's areas (listed through its template API) and the saved
+//!   device is moved there over its WebSocket API (REST has no endpoint for
+//!   a device's area), answering "Теперь я в <area>" beside the HUD, or
+//!   "Не знаю комнату «…»" with the failure tone when nothing (or two areas
+//!   equally well) matches. `hex ha room` reads and moves the same room.
 //! - A short dictation (at most `home_assistant.short_phrase_words` words,
 //!   6 by default) is sent, and pastes as normal when Home Assistant doesn't
-//!   take it, so no dictation is ever lost to the lab.
-//! - Home Assistant that can't be reached, times out (1.5 s), or answers an
-//!   HTTP error leaves a short dictation pasting as normal; a wake-word one
-//!   says so beside the HUD and plays the failure tone.
+//!   take it, so no dictation is ever lost to the lab; a short phrase alone
+//!   is never read as a room switch, only the wake word is.
+//! - Home Assistant that can't be reached, times out (1.5 s per call, 3 s
+//!   for the WebSocket move), or answers an HTTP error leaves a short
+//!   dictation pasting as normal; a wake-word one says so beside the HUD and
+//!   plays the failure tone.
 //!
 //! The access token never lives in `settings.json`: it comes from the macOS
 //! keychain's generic password `hex-home-assistant` (account `token`), with
@@ -18,7 +28,9 @@
 //! as off for short phrases, and a wake word says to add one. A saved
 //! `home_assistant.device_id` (32 hexadecimal characters) rides in every
 //! request, so Home Assistant resolves a command with no room in it to that
-//! device's area; anything else is sent without one.
+//! device's area; anything else is sent without one. Moving rooms needs it
+//! too: the WebSocket move names the device, so without one a room switch
+//! says to set it.
 
 use std::io::Read;
 use std::time::Duration;
@@ -37,6 +49,14 @@ const WAKE_PUNCTUATION: &str = ",.!?;:—–-";
 /// How long Home Assistant has, connection to reply body, before the
 /// command reads as unreachable.
 const TIMEOUT: Duration = Duration::from_millis(1_500);
+
+/// How long the WebSocket room move has, connection to its result, before
+/// it reads as failed.
+const MOVE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// The template that renders Home Assistant's areas as `id|name`, one a
+/// line, through POST /api/template.
+const AREAS_TEMPLATE: &str = "{% for a in areas() %}{{a}}|{{area_name(a)}}\n{% endfor %}";
 
 /// How long Home Assistant's reply shows beside the HUD.
 pub(crate) const REPLY_VISIBLE: Duration = Duration::from_secs(3);
@@ -150,6 +170,146 @@ pub(crate) fn classify(transcript: &str, short_phrase_words: u16) -> Intent {
         };
     }
     Intent::None
+}
+
+/// The wordings a wake-word command names a room with, in their normalized
+/// spelling (lowercase, ё as е): what follows one of them is the room.
+const ROOM_PHRASES: [&str; 5] = ["я сейчас в", "я в", "я на", "ноутбук в", "переходим в"];
+
+/// `text` as room matching sees it: lowercase, ё as е, each word's edge
+/// punctuation gone, single spaces between words.
+fn normalize(text: &str) -> String {
+    text.to_lowercase()
+        .replace('ё', "е")
+        .split_whitespace()
+        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The room a wake-word command names, when it says where the laptop is:
+/// the words after one of [`ROOM_PHRASES`], normalized (case, ё/е, and
+/// edge punctuation ignored). None when the command is anything else: the
+/// phrase must end at a word boundary, so "я включу" is not "я в" plus a
+/// room, and something must follow it.
+pub(crate) fn parse_room_phrase(command: &str) -> Option<String> {
+    let normalized = normalize(command);
+    let room = ROOM_PHRASES
+        .iter()
+        .find_map(|phrase| normalized.strip_prefix(phrase))?;
+    let room = room.strip_prefix(' ')?;
+    let room = room.trim_end();
+    (!room.is_empty()).then(|| room.to_owned())
+}
+
+/// One of Home Assistant's areas: its id, as `config/device_registry/update`
+/// takes it, and its name, as a person says it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Area {
+    id: String,
+    name: String,
+}
+
+/// The areas a template reply lists, one `id|name` a line; lines that don't
+/// name both are skipped.
+fn parse_areas(body: &str) -> Vec<Area> {
+    body.lines()
+        .filter_map(|line| {
+            let (id, name) = line.split_once('|')?;
+            let (id, name) = (id.trim(), name.trim());
+            (!id.is_empty() && !name.is_empty()).then(|| Area {
+                id: id.to_owned(),
+                name: name.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// What matching a spoken room against Home Assistant's areas came to.
+#[derive(Debug, Eq, PartialEq)]
+enum Resolution {
+    /// The one area the phrase names.
+    Match(Area),
+    /// No area sounds like the phrase.
+    None,
+    /// More than one area matches the phrase equally well.
+    Ambiguous,
+}
+
+/// How well the normalized phrase `room` names the normalized area `name`:
+/// said whole beats said first, which beats a name's stem opening one of
+/// the phrase's words. The count is how specific the match is, so the
+/// longest wins within a rank; None names nothing.
+fn area_score(room: &str, name: &str) -> Option<(u8, usize)> {
+    if name.is_empty() {
+        return None;
+    }
+    if room == name {
+        return Some((3, name.chars().count()));
+    }
+    if room
+        .strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    {
+        return Some((2, name.chars().count()));
+    }
+    stems(name)
+        .into_iter()
+        .flatten()
+        .filter(|stem| {
+            room.split_whitespace()
+                .any(|word| word.starts_with(stem.as_str()))
+        })
+        .map(|stem| (1, stem.chars().count()))
+        .max_by_key(|(_, length)| *length)
+}
+
+/// The stems an area's name matches by: itself less its last one or two
+/// characters, each only while at least four characters remain, so the case
+/// ending Russian inflects a room's name with still names it — "в ванной"
+/// names "ванная" (stem "ванн"), "в кухне" names "кухня" ("кухн").
+fn stems(name: &str) -> [Option<String>; 2] {
+    let characters: Vec<char> = name.chars().collect();
+    let stem = |drop: usize| {
+        (characters.len() >= drop + 4)
+            .then(|| characters[..characters.len() - drop].iter().collect())
+    };
+    [stem(1), stem(2)]
+}
+
+/// Which of `areas` the spoken `room` names, preferring the longest, most
+/// exact match. Two areas matching equally well — or none at all — name no
+/// room, so the caller can say it doesn't know it.
+fn resolve_room(room: &str, areas: &[Area]) -> Resolution {
+    let room = normalize(room);
+    if room.is_empty() {
+        return Resolution::None;
+    }
+    let mut best: Option<((u8, usize), usize)> = None;
+    let mut ambiguous = false;
+    for (index, area) in areas.iter().enumerate() {
+        let Some(score) = area_score(&room, &normalize(&area.name)) else {
+            continue;
+        };
+        best = match best {
+            None => Some((score, index)),
+            Some((seen, _)) if score > seen => {
+                ambiguous = false;
+                Some((score, index))
+            }
+            Some((seen, _)) if score == seen => {
+                ambiguous = true;
+                Some((score, index))
+            }
+            Some(seen) => Some(seen),
+        };
+    }
+    match best {
+        Some((_, index)) if !ambiguous => Resolution::Match(areas[index].clone()),
+        Some(_) => Resolution::Ambiguous,
+        None => Resolution::None,
+    }
 }
 
 /// Home Assistant's answer, parsed from its reply JSON: `response_type`
@@ -309,6 +469,11 @@ pub(crate) fn decide(
             let Some(token) = token else {
                 return handled(command, "Add a Home Assistant token".into(), false);
             };
+            // A wake word that says where the laptop is moves the device
+            // instead of asking the conversation API.
+            if let Some(room) = parse_room_phrase(&command) {
+                return switch_room(&command, &room, config, token);
+            }
             match ask(&config.url(), config.device_id(), token, &command) {
                 Ok(answer) => handled(
                     command,
@@ -320,6 +485,48 @@ pub(crate) fn decide(
                     handled(command, "Home Assistant isn't reachable".into(), true)
                 }
             }
+        }
+    }
+}
+
+/// A wake-word command that names the room the laptop is in: resolve the
+/// room against Home Assistant's areas and move the saved device there.
+/// Whatever happens, the dictation counts as a command and never pastes.
+fn switch_room(
+    command: &str,
+    room: &str,
+    config: &HomeAssistantSettings,
+    token: &str,
+) -> Decision {
+    let handled = |notice: String, failed: bool| {
+        Decision::Handled(Box::new(Executed {
+            command: command.to_owned(),
+            notice,
+            failed,
+        }))
+    };
+    let Some(device_id) = config.device_id() else {
+        return handled("Set home_assistant.device_id first".into(), false);
+    };
+    let rooms = match areas(&config.url(), token) {
+        Ok(rooms) => rooms,
+        Err(reason) => {
+            tracing::warn!(%reason, "Home Assistant's areas could not be read");
+            return handled("Home Assistant isn't reachable".into(), true);
+        }
+    };
+    match resolve_room(room, &rooms) {
+        Resolution::Match(area) => match move_device(&config.url(), device_id, &area.id, token) {
+            Ok(()) => handled(format!("Теперь я в {}", area.name), false),
+            Err(reason) => {
+                tracing::warn!(%reason, "the device could not be moved between areas");
+                handled("Home Assistant couldn't move the device".into(), true)
+            }
+        },
+        // No area sounds like the room, or two match equally well: the room
+        // stays as it is, and the failure tone says so.
+        Resolution::None | Resolution::Ambiguous => {
+            handled(format!("Не знаю комнату «{room}»"), true)
         }
     }
 }
@@ -374,11 +581,259 @@ fn ask(url: &str, device_id: Option<&str>, token: &str, text: &str) -> Result<An
 /// A reply bigger than this reads as unrecognised rather than read whole.
 const MAX_REPLY_BYTES: u64 = 64 * 1024;
 
+/// Home Assistant's areas, listed through its template API. The error is a
+/// person-readable reason, never the token.
+fn areas(url: &str, token: &str) -> Result<Vec<Area>, String> {
+    let body = json!({ "template": AREAS_TEMPLATE }).to_string();
+    let text = render_template(url, &body, token)?;
+    Ok(parse_areas(&text))
+}
+
+/// The name of the area `device_id` sits in, rendered through the template
+/// API: "" when the device has no area.
+fn device_area(url: &str, device_id: &str, token: &str) -> Result<String, String> {
+    let template = format!(
+        "{{% set area = area_id(device_id(\"{device_id}\")) %}}\
+         {{% if area %}}{{{{ area_name(area) }}}}{{% endif %}}"
+    );
+    let body = json!({ "template": template }).to_string();
+    let name = render_template(url, &body, token)?;
+    Ok(name.trim().to_owned())
+}
+
+/// POSTs `body` to Home Assistant's template API and reads the text it
+/// rendered, with `ask`'s agent, token, and timeout handling.
+fn render_template(url: &str, body: &str, token: &str) -> Result<String, String> {
+    let endpoint = format!("{url}/api/template");
+    let agent = crate::net::agent(&endpoint, |config| {
+        config
+            .http_status_as_error(false)
+            .timeout_global(Some(TIMEOUT))
+    });
+    let mut response = agent
+        .post(&endpoint)
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Content-Type", "application/json")
+        .send(body)
+        .map_err(|error| crate::net::unreachable(&endpoint, &error))?;
+    if !response.status().is_success() {
+        return Err(crate::net::unreachable(
+            &endpoint,
+            &ureq::Error::StatusCode(response.status().as_u16()),
+        ));
+    }
+    let mut text = String::new();
+    response
+        .body_mut()
+        .with_config()
+        .limit(MAX_REPLY_BYTES + 1)
+        .reader()
+        .take(MAX_REPLY_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|error| format!("the reply could not be read ({error})"))?;
+    if text.len() > MAX_REPLY_BYTES as usize {
+        return Err("the reply was too large".into());
+    }
+    Ok(text)
+}
+
+/// `url` as Home Assistant's WebSocket endpoint: http becomes ws, https
+/// wss, and the WebSocket API rides at /api/websocket.
+fn websocket_endpoint(url: &str) -> Result<String, String> {
+    url.strip_prefix("https://")
+        .map(|rest| ("wss", rest))
+        .or_else(|| url.strip_prefix("http://").map(|rest| ("ws", rest)))
+        .map(|(scheme, rest)| format!("{scheme}://{rest}/api/websocket"))
+        .ok_or_else(|| format!("{url} is not an http Home Assistant URL"))
+}
+
+/// Moves the device to the area over Home Assistant's WebSocket API — its
+/// REST API has no endpoint for a device's area — authenticating with the
+/// token. The whole exchange has [`MOVE_TIMEOUT`] to finish; the error is a
+/// person-readable reason, never the token.
+fn move_device(url: &str, device_id: &str, area_id: &str, token: &str) -> Result<(), String> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use tungstenite::client::IntoClientRequest;
+    use tungstenite::Message;
+
+    let endpoint = websocket_endpoint(url)?;
+    let address = url::Url::parse(&endpoint)
+        .ok()
+        .and_then(|url| Some((url.host_str()?.to_owned(), url.port_or_known_default()?)))
+        .ok_or_else(|| format!("couldn't read where {endpoint} is"))?;
+    let deadline = std::time::Instant::now() + MOVE_TIMEOUT;
+    let remaining = || {
+        deadline
+            .saturating_duration_since(std::time::Instant::now())
+            .max(Duration::from_millis(1))
+    };
+    let addresses = address
+        .to_socket_addrs()
+        .map_err(|_| "the name couldn't be looked up (DNS)".to_owned())?
+        .collect::<Vec<_>>();
+    let mut connection = None;
+    for address in &addresses {
+        if remaining().is_zero() {
+            return Err("the connection timed out".into());
+        }
+        if let Ok(socket) = TcpStream::connect_timeout(address, remaining()) {
+            connection = Some(socket);
+            break;
+        }
+    }
+    let socket = connection.ok_or("the connection failed".to_owned())?;
+    let setup = |error: std::io::Error| format!("the socket couldn't be set up ({error})");
+    socket.set_read_timeout(Some(remaining())).map_err(setup)?;
+    socket.set_write_timeout(Some(remaining())).map_err(setup)?;
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(MAX_REPLY_BYTES as usize))
+        .max_frame_size(Some(MAX_REPLY_BYTES as usize));
+    // Platform TLS and trusted roots, as net's ureq transport uses.
+    let request = endpoint
+        .as_str()
+        .into_client_request()
+        .map_err(|_| "the request couldn't be built".to_owned())?;
+    let (mut socket, _) = tungstenite::client_tls_with_config(request, socket, Some(config), None)
+        .map_err(|error| format!("the WebSocket handshake failed ({error})"))?;
+    // The handshake: Home Assistant speaks first (auth_required), the token
+    // answers, and auth_ok (or auth_invalid) ends it.
+    loop {
+        match socket.read() {
+            Ok(Message::Text(text)) => {
+                let kind = serde_json::from_str::<serde_json::Value>(&text)
+                    .ok()
+                    .and_then(|message| {
+                        message
+                            .get("type")
+                            .and_then(|kind| kind.as_str())
+                            .map(str::to_owned)
+                    });
+                match kind.as_deref() {
+                    Some("auth_required") => {
+                        ws_send(&mut socket, &json!({ "type": "auth", "access_token": token }))?
+                    }
+                    Some("auth_ok") => break,
+                    Some("auth_invalid") => return Err("the token was refused".into()),
+                    _ => return Err("the WebSocket API answered unexpectedly".into()),
+                }
+            }
+            Ok(Message::Ping(_)) => socket.flush().map_err(|error| ws_reason(&error))?,
+            Ok(Message::Pong(_)) => {}
+            Ok(_) => return Err("the WebSocket API closed before it authenticated".into()),
+            Err(error) => return Err(ws_reason(&error)),
+        }
+    }
+    ws_send(
+        &mut socket,
+        &json!({
+            "id": 1,
+            "type": "config/device_registry/update",
+            "device_id": device_id,
+            "area_id": area_id,
+        }),
+    )?;
+    loop {
+        match socket.read() {
+            Ok(Message::Text(text)) => {
+                let Ok(message) = serde_json::from_str::<serde_json::Value>(&text) else {
+                    continue;
+                };
+                if message.get("id").and_then(|id| id.as_u64()) != Some(1) {
+                    continue;
+                }
+                return if message
+                    .get("success")
+                    .and_then(|success| success.as_bool())
+                    .unwrap_or(false)
+                {
+                    let _ = socket.close(None);
+                    Ok(())
+                } else {
+                    Err("Home Assistant refused the move".into())
+                };
+            }
+            Ok(Message::Ping(_)) => socket.flush().map_err(|error| ws_reason(&error))?,
+            Ok(Message::Pong(_)) => {}
+            Ok(_) => return Err("the WebSocket API closed before answering".into()),
+            Err(error) => return Err(ws_reason(&error)),
+        }
+    }
+}
+
+/// Why a WebSocket step failed, in a person's words, never the token.
+fn ws_reason(error: &tungstenite::Error) -> String {
+    match error {
+        tungstenite::Error::Io(detail) if detail.kind() == std::io::ErrorKind::WouldBlock => {
+            "the connection timed out".into()
+        }
+        tungstenite::Error::Io(detail) => format!("the connection failed ({detail})"),
+        tungstenite::Error::Tls(detail) => format!(
+            "the certificate isn't trusted or the secure connection failed ({detail})"
+        ),
+        error => error.to_string(),
+    }
+}
+
+/// Sends `message` as the socket's next JSON text.
+fn ws_send(
+    socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
+    message: &serde_json::Value,
+) -> Result<(), String> {
+    socket
+        .send(tungstenite::Message::Text(message.to_string().into()))
+        .map_err(|error| ws_reason(&error))
+}
+
+/// `hex ha room`: the saved device's current area name, or "" when it sits
+/// in none, read from the saved settings in this process.
+pub(crate) fn current_area() -> Result<String, String> {
+    let (config, token) = cli_setup()?;
+    let device_id = config
+        .device_id()
+        .ok_or("home_assistant.device_id doesn't name this laptop's device")?
+        .to_owned();
+    device_area(&config.url(), &device_id, &token)
+}
+
+/// `hex ha room <name>`: resolve `name` against Home Assistant's areas and
+/// move the saved device there, as the wake word would; Ok carries the
+/// reply line.
+pub(crate) fn move_to_room(name: &str) -> Result<String, String> {
+    let (config, token) = cli_setup()?;
+    let device_id = config
+        .device_id()
+        .ok_or("home_assistant.device_id doesn't name this laptop's device")?
+        .to_owned();
+    let rooms = areas(&config.url(), &token)?;
+    match resolve_room(name, &rooms) {
+        Resolution::Match(area) => {
+            move_device(&config.url(), &device_id, &area.id, &token)?;
+            Ok(format!("Теперь я в {}", area.name))
+        }
+        Resolution::None | Resolution::Ambiguous => {
+            Err(format!("Не знаю комнату «{}»", normalize(name)))
+        }
+    }
+}
+
+/// What the `hex ha` commands need in this process: the saved Home
+/// Assistant settings and the token, with the reasons they may be missing.
+fn cli_setup() -> Result<(HomeAssistantSettings, String), String> {
+    let config = crate::app_settings::AppSettings::load()
+        .map_err(|error| format!("couldn't read settings: {error:#}"))?
+        .home_assistant;
+    let token = token().ok_or(
+        "no Home Assistant token: add the macOS keychain's hex-home-assistant \"token\" \
+         (HEX_HA_TOKEN overrides it)",
+    )?;
+    Ok((config, token))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write as _;
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
 
     fn config(url: String, words: u16) -> HomeAssistantSettings {
         HomeAssistantSettings {
@@ -460,6 +915,136 @@ mod tests {
         // count never reach Home Assistant.
         assert_eq!(classify("Алёша", 6), Intent::None);
         assert_eq!(classify("   ", 6), Intent::None);
+    }
+
+    #[test]
+    fn room_phrases_parse_after_any_wording_case_or_punctuation() {
+        for (command, room) in [
+            ("я в ванной", "ванной"),
+            ("Я сейчас в прихожей на первом этаже", "прихожей на первом этаже"),
+            ("я на кухне", "кухне"),
+            ("Ноутбук в спальне.", "спальне"),
+            ("ПЕРЕХОДИМ В ГОСТИНУЮ", "гостиную"),
+            // ё reads as е, and trailing punctuation goes.
+            ("я сейчас в третьём этаже", "третьем этаже"),
+            ("я в ванной,", "ванной"),
+        ] {
+            assert_eq!(parse_room_phrase(command), Some(room.into()), "{command}");
+        }
+    }
+
+    #[test]
+    fn anything_else_is_not_a_room_phrase() {
+        for command in [
+            "включи свет",
+            // The phrase must end at a word boundary, so "я включу" is not
+            // "я в" plus a room.
+            "я включу свет",
+            "я вкурсе дела",
+            "я в",
+            "ноутбук",
+            "мы переходим к делу",
+            "перехожу на кухню",
+            "",
+        ] {
+            assert_eq!(parse_room_phrase(command), None, "{command}");
+        }
+    }
+
+    #[test]
+    fn areas_parse_from_the_template_reply_skipping_partial_lines() {
+        assert_eq!(
+            parse_areas("abc123|Кухня\ndef456|Ванная\n"),
+            vec![
+                Area {
+                    id: "abc123".into(),
+                    name: "Кухня".into()
+                },
+                Area {
+                    id: "def456".into(),
+                    name: "Ванная".into()
+                }
+            ]
+        );
+        // Blank lines, and lines without both an id and a name, are skipped.
+        assert_eq!(
+            parse_areas("\nabc123|Кухня\n|Ванная\nx|\njunk"),
+            vec![Area {
+                id: "abc123".into(),
+                name: "Кухня".into()
+            }]
+        );
+    }
+
+    #[test]
+    fn rooms_resolve_through_case_endings_and_extra_words() {
+        let rooms = parse_areas(
+            "kitchen|Кухня\nbath|Ванная\nbed|Спальня\nhall|Прихожая\nliving|Гостиная\nkids|Детская\n",
+        );
+        for (room, id, name) in [
+            ("ванной", "bath", "Ванная"),
+            ("прихожей на первом этаже", "hall", "Прихожая"),
+            ("спальне", "bed", "Спальня"),
+            ("кухне", "kitchen", "Кухня"),
+            ("гостиной", "living", "Гостиная"),
+            ("детской", "kids", "Детская"),
+            // Said whole, in either case.
+            ("Кухня", "kitchen", "Кухня"),
+            ("ванная", "bath", "Ванная"),
+        ] {
+            assert_eq!(
+                resolve_room(room, &rooms),
+                Resolution::Match(Area {
+                    id: id.into(),
+                    name: name.into()
+                }),
+                "{room}"
+            );
+        }
+        // No area sounds like these.
+        for room in ["шоке", "гараже", ""] {
+            assert_eq!(resolve_room(room, &rooms), Resolution::None, "{room}");
+        }
+    }
+
+    #[test]
+    fn rooms_prefer_the_most_exact_area_and_two_equally_good_name_none() {
+        // Said whole beats said first, which beats a stem opening a word.
+        let rooms = parse_areas("bath|Ванная\nbath_room|Ванная комната\n");
+        assert_eq!(
+            resolve_room("ванная", &rooms),
+            Resolution::Match(Area {
+                id: "bath".into(),
+                name: "Ванная".into()
+            })
+        );
+        assert_eq!(
+            resolve_room("ванная комната", &rooms),
+            Resolution::Match(Area {
+                id: "bath_room".into(),
+                name: "Ванная комната".into()
+            })
+        );
+        let rooms = parse_areas("bed|Спальня\nbed_kids|Спальня детей\n");
+        assert_eq!(
+            resolve_room("спальня детей", &rooms),
+            Resolution::Match(Area {
+                id: "bed_kids".into(),
+                name: "Спальня детей".into()
+            })
+        );
+        // A stem still names the shorter area when nothing more exact
+        // matches.
+        assert_eq!(
+            resolve_room("спальне", &rooms),
+            Resolution::Match(Area {
+                id: "bed".into(),
+                name: "Спальня".into()
+            })
+        );
+        // Two areas matching equally well name no room at all.
+        let rooms = parse_areas("one|Спальня\ntwo|Спальня2\n");
+        assert_eq!(resolve_room("спальне", &rooms), Resolution::Ambiguous);
     }
 
     #[test]
@@ -563,6 +1148,159 @@ mod tests {
             ),
             Decision::Paste
         );
+        // A room switch asks the same.
+        assert_eq!(
+            decide("Алёша, я в ванной", &config, None),
+            Decision::Handled(Box::new(Executed {
+                command: "я в ванной".into(),
+                notice: "Add a Home Assistant token".into(),
+                failed: false
+            }))
+        );
+    }
+
+    #[test]
+    fn a_room_switch_needs_a_saved_device_id() {
+        let config = config("http://ha.lan:8123".into(), 6);
+        assert_eq!(
+            decide("Алёша, я в ванной", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "я в ванной".into(),
+                notice: "Set home_assistant.device_id first".into(),
+                failed: false
+            }))
+        );
+    }
+
+    #[test]
+    fn a_room_command_that_names_no_area_says_so_with_the_failure_tone() {
+        let (url, served) = stub("200 OK", "kitchen|Кухня\n");
+        let config = HomeAssistantSettings {
+            device_id: "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6".into(),
+            ..config(url, 6)
+        };
+        assert_eq!(
+            decide("Алёша, я в ванной", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "я в ванной".into(),
+                notice: "Не знаю комнату «ванной»".into(),
+                failed: true
+            }))
+        );
+        // The areas came from the template API, not the conversation one.
+        let (authorization, body) = served.join().unwrap();
+        assert_eq!(authorization, "Bearer t");
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(sent["template"].as_str().unwrap().contains("areas()"));
+    }
+
+    #[test]
+    fn a_room_command_moves_the_device_over_the_websocket_api() {
+        use tungstenite::Message;
+
+        // One listener serves the areas template over HTTP, then speaks the
+        // WebSocket API's handshake and takes the move.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let areas = "bath|Ванная\nkitchen|Кухня\n".to_owned();
+        let served = std::thread::spawn(move || {
+            let (mut http, _) = listener.accept().unwrap();
+            let (authorization, body) = read_request(&mut http);
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{areas}",
+                areas.len()
+            );
+            http.write_all(reply.as_bytes()).unwrap();
+            let (stream, _) = listener.accept().unwrap();
+            let mut socket = tungstenite::accept(stream).unwrap();
+            socket
+                .send(Message::Text(r#"{"type":"auth_required"}"#.into()))
+                .unwrap();
+            let auth = match socket.read().unwrap() {
+                Message::Text(text) => text.to_string(),
+                _ => panic!("no auth message"),
+            };
+            socket
+                .send(Message::Text(r#"{"type":"auth_ok"}"#.into()))
+                .unwrap();
+            let moved = match socket.read().unwrap() {
+                Message::Text(text) => text.to_string(),
+                _ => panic!("no move message"),
+            };
+            socket
+                .send(Message::Text(
+                    r#"{"id":1,"type":"result","success":true,"result":{}}"#.into(),
+                ))
+                .unwrap();
+            (authorization, body, auth, moved)
+        });
+        let device = "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6";
+        let config = HomeAssistantSettings {
+            device_id: device.into(),
+            ..config(url, 6)
+        };
+        assert_eq!(
+            decide("Алёша, я в ванной", &config, Some("test-token")),
+            Decision::Handled(Box::new(Executed {
+                command: "я в ванной".into(),
+                notice: "Теперь я в Ванная".into(),
+                failed: false
+            }))
+        );
+        let (authorization, body, auth, moved) = served.join().unwrap();
+        assert_eq!(authorization, "Bearer test-token");
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(sent["template"].as_str().unwrap().contains("areas()"));
+        let auth: serde_json::Value = serde_json::from_str(&auth).unwrap();
+        assert_eq!(auth["type"], "auth");
+        assert_eq!(auth["access_token"], "test-token");
+        let moved: serde_json::Value = serde_json::from_str(&moved).unwrap();
+        assert_eq!(moved["type"], "config/device_registry/update");
+        assert_eq!(moved["device_id"], device);
+        assert_eq!(moved["area_id"], "bath");
+    }
+
+    #[test]
+    fn a_short_phrase_alone_is_a_conversation_attempt_not_a_room_switch() {
+        // "я в ванной" without the wake word never moves rooms: Home
+        // Assistant's conversation agent answers it like any short phrase.
+        let (url, served) = stub("200 OK", r#"{"response":{"response_type":"action_done"}}"#);
+        let config = HomeAssistantSettings {
+            device_id: "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6".into(),
+            ..config(url, 6)
+        };
+        assert_eq!(
+            decide("я в ванной", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "я в ванной".into(),
+                notice: "Done".into(),
+                failed: false
+            }))
+        );
+        let (_, body) = served.join().unwrap();
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(sent["text"], "я в ванной");
+    }
+
+    #[test]
+    fn an_unreachable_home_assistant_never_moves_rooms() {
+        // A port with no listener: the connection is refused at once.
+        let port = {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let config = HomeAssistantSettings {
+            device_id: "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6".into(),
+            ..config(format!("http://127.0.0.1:{port}"), 6)
+        };
+        assert_eq!(
+            decide("Алёша, я в ванной", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "я в ванной".into(),
+                notice: "Home Assistant isn't reachable".into(),
+                failed: true
+            }))
+        );
     }
 
     /// A stub Home Assistant: one request answered with `status` and `json`,
@@ -574,36 +1312,43 @@ mod tests {
         let json = json.to_owned();
         let served = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut request = String::new();
-            let mut byte = [0u8; 1];
-            while !request.ends_with("\r\n\r\n") {
-                stream.read_exact(&mut byte).unwrap();
-                request.push(byte[0] as char);
-            }
-            let length = request
-                .lines()
-                .find(|line| line.to_ascii_lowercase().starts_with("content-length:"))
-                .and_then(|line| line.split(':').nth(1))
-                .and_then(|value| value.trim().parse::<usize>().ok())
-                .unwrap_or(0);
-            let mut body = vec![0u8; length];
-            stream.read_exact(&mut body).unwrap();
-            let authorization = request
-                .lines()
-                .find(|line| line.to_ascii_lowercase().starts_with("authorization:"))
-                .unwrap_or_default()
-                .split_once(' ')
-                .map(|(_, token)| token.to_owned())
-                .unwrap_or_default();
+            let (authorization, body) = read_request(&mut stream);
             let reply = format!(
                 "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 json.len(),
                 json
             );
             stream.write_all(reply.as_bytes()).unwrap();
-            (authorization, String::from_utf8(body).unwrap())
+            (authorization, body)
         });
         (url, served)
+    }
+
+    /// Reads one HTTP request's head and body, handing back the
+    /// Authorization header and body it saw.
+    fn read_request(stream: &mut TcpStream) -> (String, String) {
+        let mut request = String::new();
+        let mut byte = [0u8; 1];
+        while !request.ends_with("\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            request.push(byte[0] as char);
+        }
+        let length = request
+            .lines()
+            .find(|line| line.to_ascii_lowercase().starts_with("content-length:"))
+            .and_then(|line| line.split(':').nth(1))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let mut body = vec![0u8; length];
+        stream.read_exact(&mut body).unwrap();
+        let authorization = request
+            .lines()
+            .find(|line| line.to_ascii_lowercase().starts_with("authorization:"))
+            .unwrap_or_default()
+            .split_once(' ')
+            .map(|(_, token)| token.to_owned())
+            .unwrap_or_default();
+        (authorization, String::from_utf8(body).unwrap())
     }
 
     #[test]

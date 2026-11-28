@@ -166,6 +166,12 @@ pub enum ControlCli {
         #[command(subcommand)]
         command: VocabularyCommand,
     },
+    /// Read and move this laptop's Home Assistant room (Labs › Home
+    /// Assistant commands), in this process.
+    Ha {
+        #[command(subcommand)]
+        command: HaCommand,
+    },
     /// Read retained dictation history without starting the app, or clear
     /// it in the running Hex (`hex history clear --yes`).
     #[command(args_conflicts_with_subcommands = true)]
@@ -421,6 +427,16 @@ pub enum VocabularyCommand {
     },
 }
 
+#[derive(Subcommand, Debug)]
+pub enum HaCommand {
+    /// Print the area the saved home_assistant.device_id sits in, or none.
+    Room {
+        /// Move the device to this area instead, named as you'd say it to
+        /// the wake word ("ванной", "прихожей на первом этаже").
+        name: Option<String>,
+    },
+}
+
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum Toggle {
     On,
@@ -580,6 +596,25 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
             ),
             VocabularyCommand::Remove { term, output } => {
                 send(ControlCommand::VocabularyRemove { term }, output)
+            }
+        },
+        ControlCli::Ha { command } => match command {
+            HaCommand::Room { name: None } => match crate::dictation::home_command::current_area()
+            {
+                Ok(name) => {
+                    println!("{}", if name.is_empty() { "none" } else { &name });
+                    0
+                }
+                Err(message) => fail(&message),
+            },
+            HaCommand::Room { name: Some(name) } => {
+                match crate::dictation::home_command::move_to_room(&name) {
+                    Ok(reply) => {
+                        println!("{reply}");
+                        0
+                    }
+                    Err(message) => fail(&message),
+                }
             }
         },
         ControlCli::Logs {
