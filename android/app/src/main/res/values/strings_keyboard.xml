@@ -42,6 +42,8 @@
     <string name="keyboard_caps_lock_on">Caps lock enabled</string>
     <string name="keyboard_more_characters">Show more characters</string>
     <string name="keyboard_type_held">Type %1$s</string>
+    <!-- Settings › Keyboard › Russian layout's language key, beside space. %1$s is the layout it switches to. -->
+    <string name="keyboard_language_key">Switch to %1$s</string>
     <string name="keyboard_space_language_action">Dictation language, %1$s</string>
     <string name="keyboard_transcribing">Transcribing</string>
     <string name="keyboard_recording">Recording</string>
@@ -125,4 +127,6 @@
     <!-- Hex's settings › Keyboard. -->
     <string name="settings_auto_capitalisation">Auto-capitalisation</string>
     <string name="settings_auto_capitalisation_detail">Capitalises the start of sentences</string>
+    <string name="settings_russian_layout">Russian layout</string>
+    <string name="settings_russian_layout_detail">A language key beside space switches between Russian and the Latin keys</string>
 </resources>

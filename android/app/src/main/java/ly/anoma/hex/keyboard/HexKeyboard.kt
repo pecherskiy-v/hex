@@ -37,6 +37,7 @@ import ly.anoma.hex.diagnostics.Diagnostics
 import ly.anoma.hex.speech.LOW_MEMORY_NOTE
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
 import ly.anoma.hex.speech.DictationFixStore
+import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.MicCapture
 import ly.anoma.hex.speech.Signature
@@ -110,9 +111,14 @@ class HexKeyboard : InputMethodService() {
     internal var nextEnglish: Boolean? = null
     /** The options the dictation in flight started with: its language decides mid-sentence case. */
     internal val feedback by lazy { TypingPreferences(this) }
-    internal val layoutLanguage get() = feedback.layout ?: preferences.spoken.layout ?: Spoken.English
+    /** The Latin layout the language key beside space switches back to: the one pinned in Settings ›
+     * Keyboard › Keyboard layout, else the dictation language's own, else English. */
+    internal val latinLayout get() = RussianLayout.latin(feedback.layout, preferences.spoken.layout)
+    internal val layoutLanguage get() = RussianLayout.layout(feedback.russianLayout, feedback.russianKeys,
+        feedback.layout, preferences.spoken.layout)
     /** The keys' typing model, or none when the layout is only English's stand-in for a dictation language
-     * without one: English keys and accents, but no English next words or autocorrections for its text. */
+     * without one (or the Russian keys, which have no model of their own): English keys and accents, but no
+     * English next words or autocorrections for its text. */
     internal val typingLanguage get() = typingLayout(feedback.layout, preferences.spoken)?.layoutCode
     // Android's personal dictionary is read off the main thread, and again whenever it changes.
     private val words = Executors.newSingleThreadExecutor { Thread(it, "Hex personal words") }
@@ -133,6 +139,7 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
         if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR) recolor()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
+        if (key == TypingPreferences.RUSSIAN_LAYOUT) relayout()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
         if (key == TypingPreferences.KEYBOARD_TOOLS) { engine.keyboardToolsChanged(); watchClipboard() }
@@ -418,6 +425,24 @@ class HexKeyboard : InputMethodService() {
         if (isInputViewShown) { engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint()) }
     }
 
+    /** Settings › Keyboard › Russian layout changed: the language key beside space comes or goes, so the
+     * keys are built again, at once unless a dictation is running (its bar stays until it ends; the next
+     * time the keyboard opens has them). The key's own choice changes no keys, only their labels. */
+    private fun relayout() {
+        val old = view ?: return
+        if (capture.phase != SpeechPhase.Idle) return
+        old.cancelGestures(); old.reset()
+        setInputView(inputView())
+        if (isInputViewShown) { engine.configureTyping(); view?.status(capture.phase, idleHint()); viewing = true; watchClipboard() }
+    }
+
+    /** The language key beside space (Settings › Keyboard › Russian layout): switch the keys between the
+     * Russian rows and the Latin ones, and remember the side for the next field and the next keyboard. */
+    internal fun switchLayout() {
+        feedback.russianKeys = RussianLayout.pressed(feedback.russianKeys)
+        engine.configureTyping()
+    }
+
     internal fun nextIme() {
         capture.cancel()
         if (!switchToNextInputMethod(false)) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
@@ -428,9 +453,11 @@ class HexKeyboard : InputMethodService() {
         else -> R.string.keyboard_hint_hold
     })
     /** A swipe in a dictation language without a typing model types nothing: the strip names the language until typing
-     * starts, a tap or its ✕ (in place of Hex Preview's update line, which comes back in the next field). */
+     * starts, a tap or its ✕ (in place of Hex Preview's update line, which comes back in the next field). The Russian
+     * keys have no model of their own either, so a swipe there names Russian. */
     private fun swipeUnavailable() {
-        val language = swipeUnreadableIn(feedback.layout, preferences.spoken) ?: return
+        val language = if (layoutLanguage == Spoken.Russian) DictationLanguage.Russian
+            else swipeUnreadableIn(feedback.layout, preferences.spoken) ?: return
         view?.notice(StripNotice(getString(R.string.keyboard_note_swipe, language.label), getString(R.string.keyboard_note_dismiss),
             tap = {}, dismiss = {}))
     }

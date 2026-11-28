@@ -11,6 +11,17 @@ internal class TypingPreferences(context: Context) {
     var layout: Spoken?
         get() = Spoken.matching(prefs.getString("layout", null))
         set(value) { prefs.edit().putString("layout", value?.layoutCode).apply() }
+    /** Settings › Keyboard › Russian layout: the language key beside space, which switches the keys
+     * between the Russian ЙЦУКЕН rows and the Latin ones. On by default; off, the keyboard is the
+     * Latin one it always was and nothing Russian is read. */
+    var russianLayout: Boolean
+        get() = prefs.getBoolean(RUSSIAN_LAYOUT, true)
+        set(value) { prefs.edit().putBoolean(RUSSIAN_LAYOUT, value).apply() }
+    /** The language key's own choice, kept between fields and keyboards: Russian (true) or the Latin
+     * layout (false). Only read while [russianLayout] is on. */
+    var russianKeys: Boolean
+        get() = prefs.getBoolean(RUSSIAN_KEYS, false)
+        set(value) { prefs.edit().putBoolean(RUSSIAN_KEYS, value).apply() }
     /** Settings › Keyboard › Auto-capitalisation: shift comes on where the field asks for a capital. On by default. */
     var autoCapitalize: Boolean
         get() = prefs.getBoolean("autoCapitalize", true)
@@ -145,6 +156,8 @@ internal class TypingPreferences(context: Context) {
     }
     companion object {
         const val SUGGEST_SWEAR_WORDS = "suggestSwearWords"
+        const val RUSSIAN_LAYOUT = "russianLayout"
+        const val RUSSIAN_KEYS = "russianKeys"
         const val NUMBER_ROW = "numberRow"
         const val LOCAL_CURRENCY = "localCurrency"
         const val EMOJI_SUGGESTIONS = "emojiSuggestions"

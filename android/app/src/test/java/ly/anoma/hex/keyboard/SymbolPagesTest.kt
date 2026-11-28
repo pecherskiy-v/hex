@@ -65,8 +65,10 @@ class SymbolPagesTest {
     }
 
     @Test fun everyPrintableAsciiCharacterTypesOnEveryLayout() {
-        val ascii = ('!'..'~').toList()
         for (language in Spoken.entries) for (currency in currencies) {
+            // A Cyrillic layout has no Latin letters of its own (RussianLayout holds its rows); everything
+            // else in ASCII still types, from the symbol pages and the letters' holds as on any layout.
+            val ascii = ('!'..'~').filter { language != Spoken.Russian || !it.isLetter() }
             val typed = LinkedHashSet<Char>()
             typed += letters(language)
             typed += symbols(page(language, more = false, currency = currency))

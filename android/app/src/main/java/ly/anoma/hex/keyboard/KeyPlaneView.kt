@@ -29,6 +29,7 @@ import androidx.core.view.children
 import androidx.emoji2.emojipicker.EmojiPickerView
 import ly.anoma.hex.R
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
 import ly.anoma.hex.typing.KeyRect
@@ -39,7 +40,9 @@ import kotlin.math.roundToInt
 
 /** The keys: three rows from the page's layout, then ?123, comma, space, period and enter. Every
  * point of the area types a key (KeyRowLayout); the bottom row stays mounted across page changes.
- * Keys that type as they lift do so in the order the fingers went down ([Rollover]). */
+ * Keys that type as they lift do so in the order the fingers went down ([Rollover]). With Settings ›
+ * Keyboard › Russian layout on, a language key sits between emoji and space and switches the keys
+ * between the Russian rows and the Latin ones. */
 internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, private val host: KeyboardView,
                             private val feedback: LetterFeedback, size: KeySize) : LinearLayout(context) {
     private companion object {
@@ -109,6 +112,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val comma: KeyCap
     private val emojiKey: KeyCap
     private val period: KeyCap
+    // Settings › Keyboard › Russian layout's language key, beside space: built only while the setting
+    // is on, so the row it sits in is laid out once (space gives up a cell to it).
+    private var languageKey: KeyCap? = null
     // The emoji panel: AndroidX's picker where the strip and the letter rows are, then ABC, space and delete.
     private var picker: EmojiPickerView? = null
     private val emojiBottom = KeyRowLayout(context, 10f, side, gap, insetTop, insetBottom + bottomExtra)
@@ -249,9 +255,19 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enterIcon.setImageResource(R.drawable.ic_enter)
         enterIcon.imageTintList = ColorStateList.valueOf(ink)
         enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        // The language key between emoji and space, and space gives up a cell to it (showPage labels it).
+        languageKey = if (ime.feedback.russianLayout)
+            caps.cap("", context.getString(R.string.keyboard_language_key, Spoken.Russian.label), modifier, 15f) { ime.switchLayout() }
+                .also { key ->
+                    key.textEntry = false
+                    typesOnLift(key, preview = { null }, holds = { emptyList() }, type = { key.performClick() })
+                } else null
+        val language = languageKey
         var at = 0f
-        for ((key, width) in listOf(modeKey to KeyboardMetrics.MODE, comma to KeyboardMetrics.COMMA, emojiKey to KeyboardMetrics.EMOJI,
-                spaceKey to KeyboardMetrics.SPACE, period to KeyboardMetrics.PERIOD, enterKey to KeyboardMetrics.ENTER)) { bottom.add(key, at, width); at += width }
+        for ((key, width) in listOf(modeKey to KeyboardMetrics.MODE, comma to KeyboardMetrics.COMMA, emojiKey to KeyboardMetrics.EMOJI) +
+            (if (language == null) emptyList() else listOf(language to KeyboardMetrics.LANGUAGE)) +
+            listOf(spaceKey to KeyboardMetrics.SPACE - if (language == null) 0f else KeyboardMetrics.LANGUAGE,
+                period to KeyboardMetrics.PERIOD, enterKey to KeyboardMetrics.ENTER)) { bottom.add(key, at, width); at += width }
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
             modifier, 17f) { host.closeEmoji(); ime.engine.letters() }
@@ -415,6 +431,12 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val periodLabel = page.periodText
         period.label?.text = periodLabel
         period.contentDescription = if (periodLabel == ".") context.getString(R.string.keyboard_period) else periodLabel
+        // The language key names the layout it switches to, so it reads the other way on the Russian rows.
+        languageKey?.let { key ->
+            val target = if (language == Spoken.Russian) ime.latinLayout else Spoken.Russian
+            key.label?.text = RussianLayout.label(language, ime.latinLayout)
+            key.contentDescription = context.getString(R.string.keyboard_language_key, target.label)
+        }
         // An app's own label, else Gboard's symbol for the editor's action.
         val label = page.enter.label
         enterKey.label?.text = label.orEmpty(); enterKey.requestLayout()

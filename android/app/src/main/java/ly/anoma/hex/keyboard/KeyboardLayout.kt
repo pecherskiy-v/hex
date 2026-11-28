@@ -127,6 +127,8 @@ internal object KeyboardMetrics {
     const val MODE = 1.5f
     const val COMMA = 1f
     const val EMOJI = 1f
+    /** Settings › Keyboard › Russian layout's language key, which takes one of space's four cells. */
+    const val LANGUAGE = 1f
     const val SPACE = 4f
     const val PERIOD = 1f
     const val ENTER = 1.5f

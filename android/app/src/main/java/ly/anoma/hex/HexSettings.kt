@@ -200,6 +200,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     LaunchedEffect(page, learnFixes) { if (page != Page.Labs || !learnFixes) forgetting = false }
     LaunchedEffect(page) { if (page != Page.Labs) resettingTouch = false }
     val autoCapitalize = remember(revision) { typing.autoCapitalize }
+    val russianLayout = remember(revision) { typing.russianLayout }
     val autocorrect = remember(revision) { typing.autocorrect }
     val swearWords = remember(revision) { typing.suggestSwearWords }
     val spatial = remember(revision) { typing.spatial }
@@ -420,6 +421,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,
                                 selectedLayout?.label ?: stringResource(R.string.settings_automatic), { open(Page.Layout) })
                             Rule(); Entry(stringResource(R.string.settings_keyboard_height), value = stringResource(height.label), action = { open(Page.Height) })
+                            Rule(); Toggle(stringResource(R.string.settings_russian_layout), stringResource(R.string.settings_russian_layout_detail),
+                                russianLayout) { typing.russianLayout = it }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
@@ -748,9 +751,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.Language, Page.Layout -> Card {
                         val layout = page == Page.Layout
-                        // Layouts and dictation languages are separate lists that happen to match today.
+                        // Layouts and dictation languages are separate lists that happen to match today. Русский is
+                        // not among the layouts: its keys are the language key's own choice (Russian layout below).
                         val choices: List<Triple<String?, Boolean, () -> Unit>> =
-                            if (layout) (listOf(null) + Spoken.entries).map { Triple(it?.label, it == selectedLayout, { typing.layout = it }) }
+                            if (layout) (listOf(null) + Spoken.entries.filter { it != Spoken.Russian })
+                                .map { Triple(it?.label, it == selectedLayout, { typing.layout = it }) }
                             else (listOf(null) + DictationLanguage.entries).map { Triple(it?.label, it == selectedLanguage, { speech.language = it }) }
                         choices.forEachIndexed { i, (label, chosen, pick) ->
                             if (i != 0) Rule()
