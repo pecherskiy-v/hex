@@ -649,12 +649,12 @@ pub(super) const KEYS: &[Key] = &[
         Kind::Bool,
         "Labs: a dictation that starts with the wake word \"Алёша\", or one of at most \
          home_assistant.short_phrase_words words, goes to Home Assistant instead of pasting; \
-         the reply shows beside the HUD (macOS)",
+         the reply shows beside the HUD (macOS and Windows)",
     ),
     key(
         "home_assistant.url",
         Kind::Text,
-        "Labs: where Home Assistant is, as http://host:port; \"http://ha.lan:8123\" by default (macOS)",
+        "Labs: where Home Assistant is, as http://host:port; \"http://ha.lan:8123\" by default (macOS and Windows)",
     ),
     key(
         "home_assistant.short_phrase_words",
@@ -663,13 +663,13 @@ pub(super) const KEYS: &[Key] = &[
             max: *crate::app_settings::SHORT_PHRASE_WORDS.end() as u64,
         },
         "Labs: how many words a dictation may have and still be offered to Home Assistant; \
-         6 by default (macOS)",
+         6 by default (macOS and Windows)",
     ),
     key(
         "home_assistant.device_id",
         Kind::Text,
         "Labs: the Home Assistant device id (32 hexadecimal characters) whose area answers \
-         a command with no room in it; empty sends none (macOS)",
+         a command with no room in it; empty sends none (macOS and Windows)",
     ),
     key(
         "labs.caps_lock_light",

@@ -1,7 +1,8 @@
-//! Labs › Home Assistant commands (macOS): a finished transcript that starts
-//! with the wake word "Алёша", or one short enough, is offered to Home
-//! Assistant's conversation API before any mode processing or paste
-//! (`crate::parakeet`'s inference worker, where the stop phrase is stripped).
+//! Labs › Home Assistant commands (macOS and Windows): a finished transcript
+//! that starts with the wake word "Алёша", or one short enough, is offered to
+//! Home Assistant's conversation API before any mode processing or paste
+//! (`crate::parakeet`'s inference worker on macOS, the Windows listener's
+//! output worker, where the stop phrase is stripped).
 //!
 //! - A wake-word dictation is always sent and never pasted, whatever Home
 //!   Assistant answers; its reply shows beside the HUD.
@@ -23,9 +24,11 @@
 //!   plays the failure tone.
 //!
 //! The access token never lives in `settings.json`: it comes from the macOS
-//! keychain's generic password `hex-home-assistant` (account `token`), with
-//! `HEX_HA_TOKEN` overriding it for tests. Without a token the lab behaves
-//! as off for short phrases, and a wake word says to add one. A saved
+//! keychain's generic password `hex-home-assistant` (account `token`), or
+//! Windows Credential Manager's generic credential of that name (user
+//! `token`), with `HEX_HA_TOKEN` overriding it for tests. Without a token
+//! the lab behaves as off for short phrases, and a wake word says to add
+//! one. A saved
 //! `home_assistant.device_id` (32 hexadecimal characters) rides in every
 //! request, so Home Assistant resolves a command with no room in it to that
 //! device's area; anything else is sent without one. Moving rooms needs it
@@ -68,8 +71,9 @@ const LANGUAGE: &str = "ru";
 /// command behaves as it does in HA's own UI.
 const AGENT_ID: &str = "conversation.home_assistant";
 
-/// The keychain item the token is read from: generic password service
-/// `hex-home-assistant`, account `token`.
+/// The credential the token is read from: macOS keychain generic password
+/// service `hex-home-assistant` (account `token`), or Windows Credential
+/// Manager generic credential of that target name (user `token`).
 const KEYCHAIN_SERVICE: &str = "hex-home-assistant";
 const KEYCHAIN_ACCOUNT: &str = "token";
 
@@ -383,8 +387,8 @@ pub(crate) fn parse_answer(body: &str) -> Answer {
     }
 }
 
-/// The access token: `HEX_HA_TOKEN` when it names one, else the macOS
-/// keychain's, read once per process.
+/// The access token: `HEX_HA_TOKEN` when it names one, else the OS
+/// credential store's, read once per process.
 pub(crate) fn token() -> Option<String> {
     if let Ok(token) = std::env::var(TOKEN_ENV) {
         let token = token.trim().to_owned();
@@ -417,15 +421,77 @@ fn keychain_token() -> Option<String> {
     (!token.is_empty()).then(|| token.to_owned())
 }
 
-/// Other OSes have no keychain to read: the lab behaves as off for short
-/// phrases, and a wake word says to add a token.
-#[cfg(not(target_os = "macos"))]
+/// The token from Windows Credential Manager's generic credential
+/// `hex-home-assistant` (written with user `token`), or None when it is
+/// missing.
+#[cfg(target_os = "windows")]
+fn keychain_token() -> Option<String> {
+    use windows::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredFree, CredReadW};
+    use windows::core::PCWSTR;
+
+    let target: Vec<u16> = KEYCHAIN_SERVICE.encode_utf16().chain([0]).collect();
+    let mut credential = std::ptr::null_mut();
+    // SAFETY: `target` is a NUL-terminated UTF-16 string that outlives the
+    // call, and `credential` only receives what CredReadW allocated, which
+    // CredFree below releases on every path.
+    let read = unsafe {
+        CredReadW(
+            PCWSTR(target.as_ptr()),
+            CRED_TYPE_GENERIC,
+            None,
+            &mut credential,
+        )
+    };
+    if read.is_err() {
+        return None;
+    }
+    // SAFETY: CredReadW succeeded, so `credential` points at one
+    // `CREDENTIALW`; the blob is `CredentialBlobSize` bytes, and CredFree
+    // takes the buffer back whatever the blob decoded into.
+    unsafe {
+        let blob = if (*credential).CredentialBlob.is_null() {
+            &[][..]
+        } else {
+            std::slice::from_raw_parts(
+                (*credential).CredentialBlob,
+                (*credential).CredentialBlobSize as usize,
+            )
+        };
+        let token = decode_credential(blob);
+        CredFree(credential.cast());
+        token
+    }
+}
+
+/// A Credential Manager blob as the token: `cmdkey` writes the password's
+/// own bytes (UTF-8 for the ASCII a Home Assistant token is), other tools
+/// may write UTF-16, and either is trimmed of its NUL padding. None when the
+/// bytes decode as neither, or trim to nothing.
+#[cfg(target_os = "windows")]
+fn decode_credential(blob: &[u8]) -> Option<String> {
+    let token = |text: String| {
+        let text = text.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+        (!text.is_empty()).then(|| text.to_owned())
+    };
+    if let Ok(text) = std::str::from_utf8(blob) {
+        return token(text.to_owned());
+    }
+    let units: Vec<u16> = (0..blob.len() / 2)
+        .map(|pair| u16::from_le_bytes([blob[pair * 2], blob[pair * 2 + 1]]))
+        .collect();
+    String::from_utf16(&units).ok().and_then(token)
+}
+
+/// Other OSes have no credential store to read: the lab behaves as off for
+/// short phrases, and a wake word says to add a token.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn keychain_token() -> Option<String> {
     None
 }
 
-/// The step the inference worker runs on each finished transcript: reads the
-/// lab's gate, and asks Home Assistant when the transcript says to.
+/// The step the dictation pipeline runs on each finished transcript
+/// (macOS's inference worker, the Windows listener's output worker): reads
+/// the lab's gate, and asks Home Assistant when the transcript says to.
 pub(crate) fn run(transcript: &str) -> Decision {
     let Some(config) = crate::labs::home_assistant_commands() else {
         return Decision::Paste;
@@ -815,16 +881,27 @@ pub(crate) fn move_to_room(name: &str) -> Result<String, String> {
     }
 }
 
+/// How a person adds the token on this OS, for the messages that say one is
+/// missing; `HEX_HA_TOKEN` overrides the store everywhere.
+fn token_help() -> String {
+    let command = if cfg!(target_os = "macos") {
+        "security add-generic-password -s hex-home-assistant -a token -w <token>"
+    } else if cfg!(target_os = "windows") {
+        "cmdkey /generic:hex-home-assistant /user:token /pass:<token>"
+    } else {
+        return "set HEX_HA_TOKEN".into();
+    };
+    format!("add it with `{command}`, or set HEX_HA_TOKEN")
+}
+
 /// What the `hex ha` commands need in this process: the saved Home
 /// Assistant settings and the token, with the reasons they may be missing.
 fn cli_setup() -> Result<(HomeAssistantSettings, String), String> {
     let config = crate::app_settings::AppSettings::load()
         .map_err(|error| format!("couldn't read settings: {error:#}"))?
         .home_assistant;
-    let token = token().ok_or(
-        "no Home Assistant token: add the macOS keychain's hex-home-assistant \"token\" \
-         (HEX_HA_TOKEN overrides it)",
-    )?;
+    let token =
+        token().ok_or_else(|| format!("no Home Assistant token: {}", token_help()))?;
     Ok((config, token))
 }
 
@@ -1156,6 +1233,19 @@ mod tests {
                 failed: false
             }))
         );
+    }
+
+    #[test]
+    fn the_missing_token_help_names_the_command_for_this_os() {
+        let help = token_help();
+        if cfg!(target_os = "macos") {
+            assert!(help.contains("security add-generic-password -s hex-home-assistant"));
+        } else if cfg!(target_os = "windows") {
+            assert!(help.contains("cmdkey /generic:hex-home-assistant"));
+        } else {
+            assert_eq!(help, "set HEX_HA_TOKEN");
+        }
+        assert!(help.contains("HEX_HA_TOKEN"));
     }
 
     #[test]

@@ -88,8 +88,9 @@ static MEETING_RETENTION: AtomicU8 = AtomicU8::new(RETENTION_UNSET);
 /// [`MeetingRetention::encode`]d; [`RETENTION_UNSET`] until settings apply.
 static MEETING_AUDIO_RETENTION: AtomicU8 = AtomicU8::new(RETENTION_UNSET);
 static MEETING_STOP_WHEN_CALL_ENDS: AtomicBool = AtomicBool::new(false);
-/// Labs › Home Assistant commands' URL and short-phrase word count (macOS),
-/// read where the lab's step starts (`dictation::home_command`).
+/// Labs › Home Assistant commands' URL and short-phrase word count (macOS
+/// and Windows), read where the lab's step starts
+/// (`dictation::home_command`).
 static HOME_ASSISTANT: OnceLock<RwLock<HomeAssistantSettings>> = OnceLock::new();
 
 /// The saved Home Assistant URL and short-phrase word count as the running
@@ -390,7 +391,8 @@ pub struct AppSettings {
     pub typing_wpm: u32,
     pub meetings: MeetingSettings,
     /// Labs › Home Assistant commands' URL and short-phrase word count
-    /// (macOS); the lab's switch is `labs.home_assistant_commands`.
+    /// (macOS and Windows); the lab's switch is
+    /// `labs.home_assistant_commands`.
     pub home_assistant: HomeAssistantSettings,
     #[cfg(hex_capture)]
     pub capture: CaptureSettings,

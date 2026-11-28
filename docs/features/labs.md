@@ -489,7 +489,8 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          // not observed on a real Mac or a real Linux or Windows desktop with headphones
 └── Home Assistant commands no labs.home_assistant_commands + home_assistant.url
                                          ("http://ha.lan:8123") + home_assistant.short_phrase_words (6) +
-                                         home_assistant.device_id (32 hexadecimal characters, empty) (macOS)
+                                         home_assistant.device_id (32 hexadecimal characters, empty)
+                                         (macOS and Windows)
                                          a transcript that starts with the wake word "Алёша" (either spelling, with or
                                          without a comma after it) goes to Home Assistant's conversation API instead of
                                          being pasted, and its reply shows beside the HUD for about 3 s; without the
@@ -498,7 +499,11 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          never lost; anything longer pastes as before. Executed commands land in History
                                          as Command entries, which Paste last dictation skips. The access token is read
                                          from the macOS keychain (generic password, service hex-home-assistant, account
-                                         token; HEX_HA_TOKEN overrides, for tests) and never stored in settings.json;
+                                         token; add with `security add-generic-password -s hex-home-assistant -a token
+                                         -w <token>`) or Windows Credential Manager (generic credential, target name
+                                         hex-home-assistant, user token; add with `cmdkey /generic:hex-home-assistant
+                                         /user:token /pass:<token>`; HEX_HA_TOKEN overrides, for tests) and never stored
+                                         in settings.json;
                                          with no token only the wake word is taken, answering "Add a Home Assistant
                                          token", and an unreachable Home Assistant (1.5 s timeout) answers "Home
                                          Assistant isn't reachable" with the failure tone. A saved
@@ -529,7 +534,8 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          // scripts/ha-stub.py stands
                                          // in for a real Home Assistant on 127.0.0.1:18123; no request ran against a
                                          // real Home Assistant install, and the keychain read is untested on a real
-                                         // keychain entry
+                                         // keychain entry or a real Credential Manager one; the Windows delivery
+                                         // (reply beside the HUD, Command history, tones) is type-checked only
 
 Settings › Labs                          // labs.page, a store (labs/store.rs)
 ├── Header -> "Labs", Search N labs (⌘F focuses it), Discover | Turned on · N

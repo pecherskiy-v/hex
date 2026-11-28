@@ -62,7 +62,7 @@ def areas_template() -> str:
 def render(template: str) -> str:
     if "areas()" in template:
         return areas_template()
-    if "area_id(device_id(" in template:
+    if "area_id(device_id(" in template or "area_name(" in template:
         for device, area in DEVICE_AREA.items():
             if f'"{device}"' in template:
                 return next(name for area_id, name in AREAS if area_id == area)

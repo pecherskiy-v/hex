@@ -1,8 +1,9 @@
-//! Labs › Home Assistant commands' persisted settings (macOS): where Home
-//! Assistant is, which of its devices resolves a command's area, and how
-//! many words make a short phrase. The access token is deliberately not a
-//! setting — it never touches `settings.json` — and lives in the macOS
-//! keychain instead (`crate::dictation::home_command`).
+//! Labs › Home Assistant commands' persisted settings (macOS and Windows):
+//! where Home Assistant is, which of its devices resolves a command's area,
+//! and how many words make a short phrase. The access token is deliberately
+//! not a setting — it never touches `settings.json` — and lives in the macOS
+//! keychain or Windows Credential Manager instead
+//! (`crate::dictation::home_command`).
 
 use super::*;
 

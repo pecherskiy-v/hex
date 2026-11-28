@@ -95,8 +95,13 @@ pub(super) fn process_dictation_job(
     });
     let inference_ms = inference_started.elapsed().as_millis() as u64;
     let context = job.context.finish();
+    let application = context.application.clone();
     let mut copied = false;
     let mut stop_phrase_only = false;
+    // Labs › Home Assistant commands: set when Home Assistant took the
+    // transcript, so it shows its reply and records a command instead of
+    // pasting.
+    let mut command: Option<crate::dictation::home_command::Executed> = None;
     let result = transcription.and_then(|raw_text| {
         let raw_text = match prepare_transcript(raw_text, job.stop_phrase.as_deref(), target) {
             PreparedTranscript::StopPhraseOnly => {
@@ -109,7 +114,19 @@ pub(super) fn process_dictation_job(
                 }
                 return Err(EMPTY_TRANSCRIPT_ERROR.into());
             }
-            PreparedTranscript::Ready(text) => text,
+            PreparedTranscript::Ready(text) => {
+                // Labs › Home Assistant commands: the wake word or a short
+                // phrase goes to Home Assistant before mode processing and
+                // the paste, and a command it took never pastes.
+                if target.inserts()
+                    && let crate::dictation::home_command::Decision::Handled(executed) =
+                        crate::dictation::home_command::run(&text)
+                {
+                    command = Some(*executed);
+                    return Ok(String::new());
+                }
+                text
+            }
         };
         let processed = if target.processes() {
             let mode_runtime = mode_runtime
@@ -159,6 +176,21 @@ pub(super) fn process_dictation_job(
             }
         }
     });
+    // Labs › Home Assistant commands: a transcript Home Assistant took (or a
+    // wake word it couldn't be sent to) shows its reply beside the HUD,
+    // records a `Command` in History — which Paste Last skips — and never
+    // pastes, so Paste Last keeps the last pasted dictation.
+    if let Some(command) = command {
+        return command_result(
+            job.audio_ms,
+            job.recording.take(),
+            command,
+            application,
+            history,
+            started,
+            inference_ms,
+        );
+    }
     let latency_ms = started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32;
     tracing::info!(
         audio_ms = job.audio_ms,
@@ -180,6 +212,64 @@ pub(super) fn process_dictation_job(
     done.stop_phrase_only = stop_phrase_only;
     done.copied = copied;
     done
+}
+
+/// Labs › Home Assistant commands: the Windows counterpart of the macOS
+/// output worker's `deliver_command` — the notice Home Assistant answered
+/// shows beside the HUD for `REPLY_VISIBLE`, History keeps the command, and
+/// the job reports a `Command` that never pasted.
+fn command_result(
+    audio_ms: u64,
+    recording: Option<crate::history::Recording>,
+    command: crate::dictation::home_command::Executed,
+    application: Option<String>,
+    history: Option<&crate::history::History>,
+    started: Instant,
+    inference_ms: u64,
+) -> JobResult {
+    let crate::dictation::home_command::Executed {
+        command: text,
+        notice,
+        failed,
+    } = command;
+    crate::rune_ui::live_text::show_notice(
+        notice.clone(),
+        crate::dictation::home_command::REPLY_VISIBLE,
+    );
+    tracing::info!(
+        words = text.split_whitespace().count(),
+        failed,
+        audio_ms,
+        inference_ms,
+        total_ms = started.elapsed().as_millis(),
+        "home assistant command finished"
+    );
+    let draft = crate::history::HistoryDraft {
+        kind: crate::history::HistoryKind::Command,
+        raw_text: text.clone(),
+        final_text: text.clone(),
+        application,
+        processing: None,
+        audio_ms,
+        inference_ms,
+        total_ms: started.elapsed().as_millis() as u64,
+        recording,
+        model: crate::history::dictation_model(),
+    };
+    if let Some(history) = history
+        && let Err(error) = history.record(draft)
+    {
+        tracing::warn!(%error, "could not record home assistant command history");
+    }
+    JobResult {
+        kind: OutputKind::Command,
+        text: Some(text),
+        latency_ms: started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32,
+        result: Ok(()),
+        stop_phrase_only: false,
+        copied: false,
+        command_failed: failed.then_some(notice),
+    }
 }
 
 pub(super) fn process_paste_last(
@@ -219,6 +309,7 @@ fn job_result(kind: OutputKind, result: Result<String, String>, latency_ms: u32)
             result: Ok(()),
             stop_phrase_only: false,
             copied: false,
+            command_failed: None,
         },
         Err(error) => JobResult {
             kind,
@@ -227,6 +318,7 @@ fn job_result(kind: OutputKind, result: Result<String, String>, latency_ms: u32)
             result: Err(error),
             stop_phrase_only: false,
             copied: false,
+            command_failed: None,
         },
     }
 }

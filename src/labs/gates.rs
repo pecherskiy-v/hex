@@ -513,9 +513,9 @@ pub fn stop_phrase_text() -> String {
 }
 
 /// Labs › Home Assistant commands' URL, device id, and short-phrase word
-/// count, or None while the lab is off (macOS; read as each transcript
-/// finishes, before mode processing and paste, in `dictation::home_command`).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// count, or None while the lab is off (macOS and Windows; read as each
+/// transcript finishes, before mode processing and paste, in
+/// `dictation::home_command`).
 pub fn home_assistant_commands() -> Option<crate::app_settings::HomeAssistantSettings> {
     feature_on(Feature::HomeAssistantCommands).then(crate::app_settings::home_assistant_settings)
 }

@@ -2582,8 +2582,8 @@ Finish
   │       // audio_ms and vad_ms (at debug level when speech passes)
   ├── Capacity available -> Accepted job -> Local transcription -> Mode processing
   │    -> Paste successful nonempty output once, at current focus
-  │       // Labs › Home Assistant commands (macOS): with the lab on, before
-  │       // mode processing a transcript that starts with the wake word
+  │       // Labs › Home Assistant commands (macOS and Windows): with the
+  │       // lab on, before mode processing a transcript that starts with the wake word
   │       // "Алёша", or any transcript of at most
   │       // home_assistant.short_phrase_words words, is offered to Home
   │       // Assistant's conversation API; a taken command never pastes, its

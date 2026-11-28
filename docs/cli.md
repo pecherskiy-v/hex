@@ -84,7 +84,7 @@ hex
 ├── screenshot [--pick]           Labs (macOS): shoot the display under the pointer and print the PNG's path; --pick opens the ⌘⇧4 picker
 ├── labs [on|off <feature>]       list Labs features or turn one on/off; edits settings.json (features/labs.md)
 │   └── link <feature>             macOS: print hex://labs/<feature>, the link that opens Hex's Labs page on that lab's group
-├── ha room [name]                 Labs (macOS): the area the saved home_assistant.device_id sits in, or move it to
+├── ha room [name]                 Labs (macOS and Windows): the area the saved home_assistant.device_id sits in, or move it to
 │                                  `name`, resolved as the "Алёша, я в …" wake word resolves it; runs in this process
 ├── check-for-updates              check for an update now
 ├── launch-at-login [on|off]       report or change Launch at Login (macOS: installed Hex.app only; Windows Run key; Linux XDG autostart)

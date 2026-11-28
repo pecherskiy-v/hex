@@ -93,6 +93,10 @@ enum OutputKind {
     Dictation,
     Repaste,
     Printed,
+    /// Labs › Home Assistant commands: the transcript went to Home
+    /// Assistant, so it shows its reply and records a command instead of
+    /// pasting.
+    Command,
 }
 
 struct JobResult {
@@ -106,6 +110,10 @@ struct JobResult {
     /// The text went to the clipboard instead of into a window: the shell was
     /// in front, or Labs › Copy dictation only is on.
     copied: bool,
+    /// Labs › Home Assistant commands: the notice the HUD showed, when the
+    /// command did not run (the failure tone plays; the job itself
+    /// succeeded).
+    command_failed: Option<String>,
 }
 
 pub struct WindowsDictationConfig {
@@ -872,12 +880,26 @@ pub fn run(
                 Ok(()) if nothing => events.discarded_voice_prompt()?,
                 Ok(()) => {
                     let text = result.text.unwrap_or_default();
-                    if !matches!(result.kind, OutputKind::Repaste) {
+                    if !matches!(result.kind, OutputKind::Repaste)
+                        && result.command_failed.is_none()
+                    {
                         crate::feedback::play(crate::feedback::Tone::DictationDone);
                     }
                     match result.kind {
                         OutputKind::Printed => {
                             events.dictation(DictationPhase::Printed, text)?;
+                        }
+                        // Labs › Home Assistant commands: the words went to
+                        // Home Assistant instead of the paste, and the reply
+                        // already shows beside the HUD; the log keeps the
+                        // command itself.
+                        OutputKind::Command => {
+                            if let Some(notice) = result.command_failed.clone() {
+                                crate::feedback::play(crate::feedback::Tone::Error);
+                                events.dictation(DictationPhase::Failed(notice), "")?;
+                            } else {
+                                events.dictation(DictationPhase::Command, text)?;
+                            }
                         }
                         OutputKind::Dictation => {
                             events.emit(&VoiceEvent::Transcript {

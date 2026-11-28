@@ -129,7 +129,7 @@ pub enum DictationPhase {
     /// `hex dictation stop --print` received the text instead of a paste.
     Printed,
     /// Labs › Home Assistant commands: the text went to Home Assistant
-    /// instead of a paste (macOS).
+    /// instead of a paste (macOS and Windows).
     Command,
     Edited,
     VoiceAction,

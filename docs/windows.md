@@ -232,8 +232,10 @@ start|stop|cancel|toggle` (with `stop --print`), `paste-last`, `settings`,
 `model`, `window`, `vocabulary`, `history clear`, `check-for-updates`,
 `launch-at-login` (the Run key), `onboarding reset`, `logs`, and `commands
 init|check`, `annotate`, `meetings record|stop|copy-last`, `history`, and
-`mcp`. They reach it through its local API (`local-api.json` in
-`%APPDATA%\hex` and the bearer-authenticated `POST /control`). Dictation commands go
+`mcp`. `hex ha room [name]` reads and moves the Home Assistant room in
+its own process, like `history`, so it needs no running app. They reach it
+through its local API (`local-api.json` in `%APPDATA%\hex` and the
+bearer-authenticated `POST /control`). Dictation commands go
 to the listener's own loop as a shortcut press would, and `annotate`
 start, stop, cancel, and status wait for its capture host. `history`,
 `meetings`, and `mcp` work as on macOS. `hex restart`
@@ -374,6 +376,7 @@ current-user startup registry, UI Automation, and Windows capture APIs.
 | Developer Meetings and live drafts | Missing |
 | Local transcription API and public TypeScript SDK host lifecycle on Windows | Missing; see Local Transcription Service |
 | Streaming finish with whole-clip fallback | Implemented on GPU devices with Parakeet Unified English |
+| Labs › Home Assistant commands | Implemented on the shared wake-word and conversation code: the token comes from Windows Credential Manager's generic credential `hex-home-assistant` (add with `cmdkey /generic:hex-home-assistant /user:token /pass:<token>`; `HEX_HA_TOKEN` overrides), the reply shows beside the HUD, the command lands in History as a Command, and `hex ha room` works; the Credential Manager read and the live reply are type-checked only, not run on Windows |
 
 Settings live in `%APPDATA%\hex\settings.json`, the same file macOS and
 Linux use.

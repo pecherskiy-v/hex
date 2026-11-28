@@ -196,7 +196,7 @@ enum OutputJob {
     },
     /// Labs › Home Assistant commands: the transcript went to Home
     /// Assistant, so it shows its reply and records a command instead of
-    /// pasting (macOS).
+    /// pasting (macOS; the Windows listener has its own `Command` result).
     Command {
         ticket: OutputTicket,
         job: Box<CommandJob>,
@@ -884,8 +884,9 @@ fn run_inference_worker(
         };
         let target = job.target;
         // Labs › Home Assistant commands: the wake word or a short phrase
-        // goes to Home Assistant before mode processing and the paste
-        // (macOS), and a command it took never pastes.
+        // goes to Home Assistant before mode processing and the paste, and
+        // a command it took never pastes (the Windows listener's output
+        // worker runs the same step).
         if target.inserts()
             && let crate::dictation::home_command::Decision::Handled(command) =
                 crate::dictation::home_command::run(result.as_deref().unwrap_or(""))

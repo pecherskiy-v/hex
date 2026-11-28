@@ -112,7 +112,7 @@ pub enum HistoryKind {
     /// Dictate without processing: pasted as heard, with no step run.
     Raw,
     /// Labs › Home Assistant commands: sent to Home Assistant instead of
-    /// pasted, so Paste Last skips it (macOS).
+    /// pasted, so Paste Last skips it (macOS and Windows).
     Command,
 }
 
