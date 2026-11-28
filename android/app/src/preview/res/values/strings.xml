@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Hex Preview only (the APK outside Google Play): its name, its privacy note and its updater. Every
-         translatable string here has a Simplified Chinese one in values-zh-rCN. -->
+         translatable string here has a Simplified Chinese one in values-zh-rCN and a Russian one in values-ru. -->
     <string name="app_name" translatable="false">Hex Preview</string>
     <!-- Setup names the app as Android's lists do (the launcher, the keyboard list and picker, the microphone
          prompt), so someone with Hex from Google Play as well picks the right one. "The Hex key" stays. -->
