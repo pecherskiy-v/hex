@@ -1,7 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- Hex's interface is in English, Simplified Chinese (values-zh-rCN) and Russian (values-ru). German, Spanish,
-         French, Italian and Norwegian have only the emoji picker's titles, so lint is told not to expect the rest
-         there (MissingTranslation); every string here has a Chinese one. -->
+    <!-- Hex's interface is in English, Simplified Chinese (values-zh-rCN) and Russian (values-ru); iPhone Hex's is
+         English and Simplified Chinese. German, Spanish, French, Italian and Norwegian have only the emoji picker's
+         titles, so lint is told not to expect the rest there (MissingTranslation); every string here has a Chinese
+         and a Russian one, which TranslationsTest checks. -->
     <string name="app_name" translatable="false">Hex</string>
     <string name="full_keyboard">Full keyboard</string>
     <string name="voice_only">Voice only</string>

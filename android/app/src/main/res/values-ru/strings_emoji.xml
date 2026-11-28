@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The emoji picker's section titles in Russian. -->
+    <!-- Названия разделов набора эмодзи со строчной буквы, как остальной текст Hex. -->
     <string name="emoji_category_recent" tools:override="true">Недавние</string>
     <string name="emoji_category_emotions" tools:override="true">Смайлики и эмоции</string>
     <string name="emoji_category_people" tools:override="true">Люди</string>
@@ -7,7 +7,7 @@
     <string name="emoji_category_food_drink" tools:override="true">Еда и напитки</string>
     <string name="emoji_category_travel_places" tools:override="true">Путешествия и места</string>
     <string name="emoji_category_activity" tools:override="true">Занятия и события</string>
-    <string name="emoji_category_objects" tools:override="true">Объекты</string>
+    <string name="emoji_category_objects" tools:override="true">Предметы</string>
     <string name="emoji_category_symbols" tools:override="true">Символы</string>
     <string name="emoji_category_flags" tools:override="true">Флаги</string>
 </resources>

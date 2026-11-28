@@ -1,5 +1,5 @@
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- Send feedback, in Russian (values-ru). -->
+<resources>
+    <!-- «Отправить отзыв», теми же словами, что и форма в iPhone-версии Hex. -->
     <string name="feedback_send_feedback">Отправить отзыв</string>
     <string name="feedback_problem">Проблема</string>
     <string name="feedback_idea">Идея</string>
@@ -13,25 +13,25 @@
     <string name="feedback_add_picture">Добавить картинку</string>
     <string name="feedback_picture">Картинка %1$d</string>
     <string name="feedback_remove_picture">Убрать картинку %1$d</string>
-    <string name="feedback_window_note">Первая картинка — Hex в тот момент, когда вы это открыли. Диктовка на главном экране в неё не попадает.</string>
+    <string name="feedback_window_note">Первая картинка — Hex в том виде, в каком он был, когда вы это открыли. Диктовка на главном экране на ней не видна.</string>
     <string name="feedback_picture_unreadable">Эту картинку не удалось открыть.</string>
-    <string name="feedback_email">Email для ответа (необязательно)</string>
-    <string name="feedback_sends_email">Когда вы нажимаете «Отправить», Hex отправляет ваше сообщение, картинки выше, ваш email, версию Hex, язык и модель распознавания, модель телефона, версию Android и язык, экран, с которого вы это открыли, и случайный идентификатор установки, связывающий ваши отчёты, во входящие отзывов Anomaly (Bellhop). Диктовки и напечатанное в других местах не отправляются.</string>
-    <string name="feedback_sends_anonymous">Когда вы нажимаете «Отправить», Hex отправляет ваше сообщение, картинки выше, версию Hex, язык и модель распознавания, модель телефона, версию Android и язык, а также экран, с которого вы это открыли, во входящие отзывов Anomaly (Bellhop). Без email это анонимно: идентификатор установки не отправляется, ответить нельзя. Диктовки и напечатанное в других местах не отправляются.</string>
+    <string name="feedback_email">Почта для ответа (необязательно)</string>
+    <string name="feedback_sends_email">Когда вы нажимаете «Отправить», Hex отправляет в ящик отзывов Anomaly (Bellhop) ваше сообщение, картинки выше, вашу почту, версию Hex, язык и модель, которыми вы диктуете, модель телефона, версию и язык Android, экран, с которого вы это открыли, и случайный идентификатор установки, который держит ваши отчёты вместе. То, что вы диктуете или печатаете в других местах, не отправляется.</string>
+    <string name="feedback_sends_anonymous">Когда вы нажимаете «Отправить», Hex отправляет в ящик отзывов Anomaly (Bellhop) ваше сообщение, картинки выше, версию Hex, язык и модель, которыми вы диктуете, модель телефона, версию и язык Android и экран, с которого вы это открыли. Без почты отзыв анонимный: идентификатор установки не отправляется, и ответить на него нельзя. То, что вы диктуете или печатаете в других местах, не отправляется.</string>
     <string name="feedback_send">Отправить</string>
-    <string name="feedback_sending" formatted="false">Отправка… %1$d%%</string>
-    <string name="feedback_retrying">Отправка… пробую ещё раз</string>
+    <string name="feedback_sending">Отправка… %1$d%%</string>
+    <string name="feedback_retrying">Отправка… пробуем ещё раз</string>
     <string name="feedback_message_too_long">Сообщение слишком длинное. Уложитесь в 20 000 символов.</string>
-    <string name="feedback_pictures_too_large">Картинки вместе слишком велики. Уберите одну и попробуйте снова.</string>
-    <string name="feedback_invalid_email">Этот email выглядит неверным. Исправьте его или очистите, чтобы отправить без него.</string>
-    <string name="feedback_offline">Не удалось отправить: похоже, телефон не в сети. Ваше сообщение на месте; попробуйте снова, когда появится связь.</string>
-    <string name="feedback_too_large">Это слишком велико, чтобы отправить. Уберите картинку или добавьте меньшую и попробуйте снова.</string>
-    <string name="feedback_unsupported_image">Одну из картинок не удалось прочитать. Уберите её и попробуйте снова.</string>
+    <string name="feedback_pictures_too_large">Картинки вместе занимают слишком много. Уберите одну и попробуйте ещё раз.</string>
+    <string name="feedback_invalid_email">Похоже, в адресе почты ошибка. Исправьте его или очистите поле, чтобы отправить без почты.</string>
+    <string name="feedback_offline">Не удалось отправить: похоже, телефон не в сети. Ваше сообщение на месте; попробуйте ещё раз, когда появится связь.</string>
+    <string name="feedback_too_large">Для отправки это слишком много. Уберите картинку или добавьте меньшую и попробуйте ещё раз.</string>
+    <string name="feedback_unsupported_image">Одну из картинок не удалось прочитать. Уберите её и попробуйте ещё раз.</string>
     <string name="feedback_try_later">Сейчас слишком много отчётов. Попробуйте немного позже.</string>
-    <string name="feedback_unavailable">Отзыв недоступен в этой версии Hex.</string>
+    <string name="feedback_unavailable">В этой версии Hex отправка отзыва недоступна.</string>
     <string name="feedback_failed">Не удалось отправить отзыв. Попробуйте немного позже.</string>
     <string name="feedback_thanks_title">Спасибо за отзыв</string>
-    <string name="feedback_thanks_email">Он у команды Hex. Если ответят, придёт письмо на %1$s — один раз нужно будет подтвердить адрес из этого письма. Пока ничего не отправлено по почте.</string>
-    <string name="feedback_thanks_anonymous">Он у команды Hex. Вы не добавили email, поэтому он отправлен анонимно, и ответить на него нельзя.</string>
+    <string name="feedback_thanks_email">Он у команды Hex. Если она ответит, придёт письмо на %1$s, и адрес нужно будет подтвердить один раз из этого письма. Пока ничего не отправлено.</string>
+    <string name="feedback_thanks_anonymous">Он у команды Hex. Вы не указали почту, поэтому отзыв отправлен анонимно, и ответить на него нельзя.</string>
     <string name="feedback_thanks">Он у команды Hex.</string>
 </resources>

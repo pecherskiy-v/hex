@@ -1,42 +1,36 @@
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- The keyboard's own strings, in Russian (values-ru). -->
+<resources>
+    <!-- Строки самой клавиатуры, отдельно от строк приложения. -->
     <string name="keyboard_hint_hold">Удерживайте Hex, чтобы говорить</string>
-    <string name="keyboard_hint_password">Диктовка выключена в полях пароля</string>
-    <string name="keyboard_hint_microphone">Разрешите Hex доступ к микрофону</string>
-    <!-- Labs › Keyboard › Voice-only mode's bar. -->
-    <string name="voice_only_hint">Скажите, что хотите напечатать</string>
+    <string name="keyboard_hint_password">В полях пароля диктовка выключена</string>
+    <string name="keyboard_hint_microphone">Разрешите Hex пользоваться микрофоном</string>
+    <string name="voice_only_hint">Скажите то, что хотите набрать</string>
     <string name="voice_only_listening">Слушаю…</string>
     <string name="voice_only_unavailable">Здесь диктовка не начнётся</string>
-    <string name="voice_only_back">Вернуться к своей клавиатуре</string>
-    <!-- Labs › Keyboard › Voice bar from the Hex menu's bar. -->
-    <string name="voice_bar_hint">Нажмите Hex, чтобы говорить</string>
+    <string name="voice_only_back">Вернуться к вашей клавиатуре</string>
+    <string name="voice_bar_hint">Нажмите Hex и говорите</string>
     <string name="voice_bar_show_keyboard">Показать клавиатуру</string>
-    <string name="voice_bar_kept">Диктовка ждёт. Покажите клавиатуру, чтобы вставить её</string>
-    <!-- Dictation's notes, the same sentences MicCapture sends (HexKeyboard.speechNote). -->
+    <string name="voice_bar_kept">Диктовка ждёт. Покажите клавиатуру, чтобы её вставить</string>
     <string name="keyboard_note_microphone">Микрофон недоступен. Попробуйте ещё раз.</string>
     <string name="keyboard_note_transcribe">Не удалось распознать. Попробуйте ещё раз.</string>
     <string name="keyboard_note_no_speech">Речь не услышана</string>
     <string name="keyboard_note_model">Модель распознавания недоступна</string>
-    <!-- A recording reached its 1-minute limit: its text is inserted with this note. -->
     <string name="keyboard_note_minute">Остановлено на 1-й минуте</string>
-    <string name="keyboard_note_swipe">Ввод свайпом пока недоступен для %1$s</string>
-    <string name="keyboard_note_dismiss">Закрыть</string>
-    <!-- Settings › Dictation › Network server: the server couldn’t be reached, so the phone’s model answered. -->
-    <string name="keyboard_note_server">Сервер недоступен: использована модель на этом телефоне.</string>
-    <!-- Fluid Speech Pro, the phone’s only model: its files aren’t there, or it wouldn’t load. -->
+    <string name="keyboard_note_swipe">Набор жестами для %1$s пока недоступен</string>
+    <string name="keyboard_note_dismiss">Скрыть</string>
+    <string name="keyboard_note_server">Сервер недоступен: использована модель этого телефона.</string>
+    <!-- Fluid Speech Pro, единственная модель телефона: файлов нет или она не загрузилась. -->
     <string name="keyboard_note_model_missing">Модель не загружена. Добавьте её файлы в настройках (Диктовка)</string>
     <string name="keyboard_note_model_failed">Модель не загрузилась. Попробуйте ещё раз.</string>
-    <!-- A language Fluid Speech Pro doesn’t know, with no server to send it to. -->
+    <!-- Язык, которого Fluid Speech Pro не знает, и нет сервера, куда его отправить. -->
     <string name="keyboard_note_language">Для этого языка нужен сетевой сервер (Настройки › Диктовка).</string>
     <string name="keyboard_cancel_dictation">Отменить диктовку</string>
     <string name="keyboard_finish_dictation">Завершить диктовку</string>
-    <string name="keyboard_undo_dictation">Отменить диктовку</string>
-    <!-- The strip's offer of a dictation whose field went away. -->
+    <string name="keyboard_undo_dictation">Убрать диктовку</string>
     <string name="keyboard_kept">Вставить диктовку</string>
     <string name="keyboard_kept_discard">Отбросить диктовку</string>
     <string name="keyboard_pane">Клавиатура Hex, %1$s</string>
     <string name="keyboard_shift_on">Shift включён</string>
-    <string name="keyboard_caps_lock_on">Caps lock включён</string>
+    <string name="keyboard_caps_lock_on">Caps Lock включён</string>
     <string name="keyboard_more_characters">Показать остальные символы</string>
     <string name="keyboard_type_held">Ввести %1$s</string>
     <string name="keyboard_language_key">Переключить на %1$s</string>
@@ -60,20 +54,20 @@
     <string name="keyboard_space">Пробел</string>
     <string name="keyboard_period">Точка</string>
     <string name="keyboard_comma">Запятая</string>
-    <string name="keyboard_at">Собачка</string>
+    <string name="keyboard_at">Собака</string>
     <string name="keyboard_slash">Косая черта</string>
     <string name="keyboard_correction">Исправление %1$s</string>
     <string name="keyboard_return">Ввод</string>
-    <string name="keyboard_more_symbols">Остальные символы</string>
-    <string name="keyboard_pad">Цифровая панель</string>
-    <string name="keyboard_phone_symbols">Символы телефона</string>
-    <string name="keyboard_phone_keypad">Телефонная клавиатура</string>
+    <string name="keyboard_more_symbols">Ещё символы</string>
+    <string name="keyboard_pad">Цифровая клавиатура</string>
+    <string name="keyboard_phone_symbols">Символы набора номера</string>
+    <string name="keyboard_phone_keypad">Клавиатура набора номера</string>
     <string name="keyboard_symbols">Символы</string>
     <string name="keyboard_pause">Пауза</string>
     <string name="keyboard_wait">Ожидание</string>
-    <string name="keyboard_caps_lock">Caps lock</string>
+    <string name="keyboard_caps_lock">Caps Lock</string>
     <string name="keyboard_shift">Shift</string>
-    <string name="keyboard_delete">Удалить</string>
+    <string name="keyboard_delete">Стереть</string>
     <string name="keyboard_action_done">Готово</string>
     <string name="keyboard_action_go">Перейти</string>
     <string name="keyboard_action_next">Далее</string>
@@ -82,17 +76,17 @@
     <string name="keyboard_action_send">Отправить</string>
     <string name="keyboard_menu_style">Стиль</string>
     <string name="keyboard_menu_language">Язык</string>
-    <string name="keyboard_menu_feedback">Отклик клавиатуры</string>
-    <string name="keyboard_menu_accents">Остальные символы</string>
+    <string name="keyboard_menu_feedback">Отклик при наборе</string>
+    <string name="keyboard_menu_accents">Ещё символы</string>
     <string name="keyboard_menu_clipboard">Буфер обмена</string>
     <string name="keyboard_menu_volume">Громкость</string>
-    <string name="keyboard_clipboard_empty">Скопированный текст будет здесь час</string>
+    <string name="keyboard_clipboard_empty">Скопированный текст хранится здесь час</string>
     <string name="keyboard_clipboard_hint">Нажмите, чтобы вставить; удерживайте, чтобы закрепить или удалить</string>
     <plurals name="keyboard_clipboard_clear_confirm">
-        <item quantity="one">Очистить %d текст? Закреплённые останутся.</item>
-        <item quantity="few">Очистить %d текста? Закреплённые останутся.</item>
-        <item quantity="many">Очистить %d текстов? Закреплённые останутся.</item>
-        <item quantity="other">Очистить %d текстов? Закреплённые останутся.</item>
+        <item quantity="one">Очистить %d скопированный текст? Закреплённые останутся.</item>
+        <item quantity="few">Очистить %d скопированных текста? Закреплённые останутся.</item>
+        <item quantity="many">Очистить %d скопированных текстов? Закреплённые останутся.</item>
+        <item quantity="other">Очистить %d скопированных текстов? Закреплённые останутся.</item>
     </plurals>
     <string name="keyboard_clipboard_pin">Закрепить</string>
     <string name="keyboard_clipboard_unpin">Открепить</string>
@@ -101,14 +95,13 @@
     <string name="keyboard_clipboard_cancel">Отмена</string>
     <string name="keyboard_clipboard_clear">Очистить</string>
     <string name="keyboard_menu_automatic">Автоматически</string>
-    <string name="keyboard_menu_clean">Обрабатывать сказанное</string>
+    <string name="keyboard_menu_clean">Убирать лишнее из речи</string>
     <string name="keyboard_menu_popups">Всплывающие буквы</string>
     <string name="keyboard_menu_haptics">Вибрация клавиш</string>
     <string name="keyboard_on">Вкл</string>
     <string name="keyboard_off">Выкл</string>
-    <!-- Hex's settings › Keyboard. -->
-    <string name="settings_auto_capitalisation">Автопрописные</string>
-    <string name="settings_auto_capitalisation_detail">Пишет начало предложений с большой буквы</string>
+    <string name="settings_auto_capitalisation">Заглавные автоматически</string>
+    <string name="settings_auto_capitalisation_detail">Начинает предложения с заглавной буквы</string>
     <string name="settings_russian_layout">Русская раскладка</string>
     <string name="settings_russian_layout_detail">Клавиша языка рядом с пробелом переключает русские и латинские клавиши</string>
 </resources>
