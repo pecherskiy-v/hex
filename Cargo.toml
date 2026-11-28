@@ -98,6 +98,7 @@ symphonia = { version = "0.5.5", default-features = false, features = ["wav", "a
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 transcribe-cpp = "=0.4.1"
+tungstenite = { version = "0.28", default-features = false, features = ["handshake", "native-tls"] }
 transcribe-rs = { git = "https://github.com/cjpais/transcribe-rs", rev = "e37c66b6df43af51fde8dec34f98a07aaf09564c", features = ["onnx"], optional = true }
 unicode-normalization = "0.1.25"
 unicode-segmentation = "1.13.3"
