@@ -103,6 +103,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n ly.anoma.hex/.MainActivity
 ```
 
+The debug build also carries the dictation benchmark ([BenchReceiver](app/src/main/java/ly/anoma/hex/speech/BenchReceiver.kt), never the Play or Preview builds):
+`adb shell am broadcast -a ly.anoma.hex.BENCH --es model fluid --es path /path/to/clip.wav` (also `gigaam` and `whisper`; the WAV is 16 kHz mono PCM) tags `HexBench` and appends the run to `Android/data/ly.anoma.hex/files/bench.txt` — the time, the phone, the model, its load and wall times, the audio’s real time, the process’s PSS and peak RSS, and the text. The file is what a run leaves behind where Huawei’s EMUI drops the app’s own log lines and blocks background broadcasts; there, run it with Hex in front instead ([BenchActivity](app/src/debug/java/ly/anoma/hex/speech/BenchActivity.kt), debug source set only):
+`adb shell am start -n ly.anoma.hex/.speech.BenchActivity --es model fluid --es path /path/to/clip.wav`, which shows the same lines on screen and closes on a tap.
+
 On the headless Studio, start an ARM64 AVD with `-audio none -grpc 8566 -grpc-use-token`. [inject.py](benchmark/inject.py) uses the matching emulator discovery record and streams paced mono PCM16 into the guest microphone. Generate the bindings from the SDK emulator’s `lib/emulator_controller.proto` with `grpcio-tools`, then put them on `PYTHONPATH`. No recording or transcript is injected directly into the application.
 
 For the upload bundle, run `./gradlew :app:bundleRelease`. Release packaging requires a private properties file at `~/.config/hex-android/keystore.properties` or the path in `HEX_ANDROID_KEYSTORE_PROPERTIES`. It must contain `storeFile` (relative to that file, or absolute), `keyAlias`, `storePassword` and `keyPassword`. Release uses R8 and resource shrinking and never falls back to the debug key. Gradle writes `app/build/outputs/bundle/release/app-release.aab`.
