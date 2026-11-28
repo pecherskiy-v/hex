@@ -22,7 +22,7 @@ class DictationContinuationTest {
         val continuation = DictationContinuation()
         val signed = dictate(continuation, "a\nSent from Hex", before = "", signature = true)
         assertEquals("a\nSent from Hex", signed)
-        // No leading space, and the capital Whisper gave it stays: it is a line of its own, not the
+        // No leading space, and the capital the recognizer gave it stays: it is a line of its own, not the
         // signature's continuation.
         assertEquals("\nGood news.", dictate(continuation, "Good news.", before = signed))
     }

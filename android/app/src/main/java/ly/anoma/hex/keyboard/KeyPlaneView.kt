@@ -957,14 +957,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         pendingAccents?.let(::removeCallbacks); pendingAccents = null; feedback.clear()
     }
     fun refreshSpace() {
-        val next = ime.preferences.options(ime.nextEnglish)
-        // Translation is always from Spanish, also while Automatic listens for it among other languages.
-        val label = if (next.translate) context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
-            else next.spoken.label
+        val label = ime.preferences.spoken.label
         spaceKey.contentDescription = context.getString(R.string.keyboard_space)
         spaceKey.longClickLabel = context.getString(R.string.keyboard_space_language_action, label)
         spaceKey.label?.text = label
-        spaceKey.labelSize = if (next.translate) 12f else 14f
         spaceKey.requestLayout() // A longer language name is fitted to the bar again.
     }
     fun cancelGestures() {

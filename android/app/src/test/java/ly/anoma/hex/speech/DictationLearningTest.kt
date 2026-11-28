@@ -209,13 +209,12 @@ class DictationLearningTest {
 
     @Test fun learnedWordsAreHintsNotForcedSpellings() {
         val fix = DictationFix("their", "there", 2, 0)
-        val hints = recognitionHints(listOf("iPhone"), listOf(fix), learning = true, translated = false)
+        val hints = recognitionHints(listOf("iPhone"), listOf(fix), learning = true)
         assertEquals(listOf("iPhone", "there"), hints)
-        assertEquals(listOf("iPhone"), forcedSpellings(listOf("iPhone"), listOf(fix), learning = true, translated = false))
+        assertEquals(listOf("iPhone"), forcedSpellings(listOf("iPhone"), listOf(fix), learning = true))
         assertEquals(listOf("iPhone", "Claude"),
-            forcedSpellings(listOf("iPhone"), listOf(DictationFix("cloud", "Claude", 2, 0)), learning = true, translated = false))
-        assertEquals(listOf("iPhone"), forcedSpellings(listOf("iPhone"), listOf(fix), learning = false, translated = false))
-        assertEquals(listOf("iPhone"), forcedSpellings(listOf("iPhone"), listOf(fix), learning = true, translated = true))
+            forcedSpellings(listOf("iPhone"), listOf(DictationFix("cloud", "Claude", 2, 0)), learning = true))
+        assertEquals(listOf("iPhone"), forcedSpellings(listOf("iPhone"), listOf(fix), learning = false))
         val options = SpeechOptions(Style.Polished, DictationLanguage.English, false, false,
             vocabulary = listOf("iPhone"), fixes = listOf(fix), learnFixes = true, hints = hints)
         assertEquals(listOf("iPhone"), options.vocabulary)
@@ -223,17 +222,11 @@ class DictationLearningTest {
         assertEquals("There it is. I went there.", SpokenText.format("There it is. I went their.", options))
     }
 
-    @Test fun hintsFallBackToVocabularyWhenOffAndOnlyTermsWhenTranslated() {
+    @Test fun hintsFallBackToVocabularyWhenTheLabIsOff() {
         val fix = DictationFix("their", "there", 2, 0)
-        assertEquals(listOf("iPhone"), recognitionHints(listOf("iPhone"), listOf(fix), learning = false, translated = false))
-        assertEquals(listOf("iPhone"), recognitionHints(listOf("iPhone"), listOf(fix), learning = true, translated = true))
-        val off = SpeechOptions(Style.Verbatim, DictationLanguage.English, false, false, vocabulary = listOf("iPhone"))
+        assertEquals(listOf("iPhone"), recognitionHints(listOf("iPhone"), listOf(fix), learning = false))
+        val off = SpeechOptions(Style.Verbatim, DictationLanguage.English, false, vocabulary = listOf("iPhone"))
         assertEquals(listOf("iPhone"), off.recognitionHints)
-        val translated = SpeechOptions(Style.Verbatim, DictationLanguage.English, false, true,
-            vocabulary = listOf("iPhone"), fixes = listOf(fix), hints = listOf("iPhone", "there"))
-        assertEquals(listOf("iPhone"), translated.recognitionHints)
-        assertEquals("cloud", SpokenText.format("cloud", SpeechOptions(Style.Verbatim, DictationLanguage.English,
-            false, true, fixes = listOf(cloud))))
     }
 
     @Test fun aLearnedCapitalKeepsItsSpelling() {

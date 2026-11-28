@@ -14,11 +14,11 @@ import ly.anoma.hex.R
 
 /** Debug builds' bench that runs with Hex itself in front, where EMUI's BroadcastQueue stops the
  * receiver's broadcast ever arriving:
- * `adb shell am start -n ly.anoma.hex/.speech.BenchActivity --es model fluid --es path /path/to/clip.wav`
- * (also "gigaam" and "whisper"; the WAV is 16 kHz mono PCM). It runs the same bench the receiver does
- * (Bench.run) on a background thread, appends it to bench.txt beside the log's lines and shows them on
- * screen; a tap, back, or half a minute of nobody looking closes it, and the file keeps the run. Debug
- * source set and debug manifest only: the Play and Preview builds have neither. */
+ * `adb shell am start -n ly.anoma.hex/.speech.BenchActivity --es path /path/to/clip.wav`
+ * (the WAV is 16 kHz mono PCM). It runs the same bench the receiver does (Bench.run) with Fluid Speech
+ * Pro, appends it to bench.txt beside the log's lines and shows them on screen; a tap, back, or half a
+ * minute of nobody looking closes it, and the file keeps the run. Debug source set and debug manifest
+ * only: the Play and Preview builds have neither. */
 internal class BenchActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val close = Runnable { finish() }
@@ -38,16 +38,15 @@ internal class BenchActivity : Activity() {
             setBackgroundColor(getColor(R.color.page))
             addView(lines, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
-        val model = intent.getStringExtra("model") ?: "fluid"
         val path = intent.getStringExtra("path")
         if (path == null) {
-            show("--es path /path/to/clip.wav is missing (16 kHz mono PCM WAV; model fluid, gigaam or whisper)")
+            show("--es path /path/to/clip.wav is missing (16 kHz mono PCM WAV)")
             return
         }
-        show("$model: benchmarking $path…")
+        show("fluid: benchmarking $path…")
         // The bench holds the model and the audio, and outlives this activity only as long as it needs to.
         Thread({
-            val run = Bench.run(applicationContext, model, path)
+            val run = Bench.run(applicationContext, path)
             Bench.append(applicationContext, run)
             main.post { if (!isDestroyed) show(run.lines.joinToString("\n")) }
         }, "Hex bench screen").start()

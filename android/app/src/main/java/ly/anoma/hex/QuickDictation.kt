@@ -42,7 +42,6 @@ import ly.anoma.hex.keyboard.speechNote
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.speechRecognizer
 import ly.anoma.hex.speech.MicCapture
-import ly.anoma.hex.speech.OfflineScreen
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.keepAwake
@@ -106,8 +105,8 @@ class QuickDictationTile : TileService() {
 
 /** The sheet: it starts listening as it opens, with the keyboard's dictation (the same language, style, model, notes
  * and 1-minute stop), and copies the text. ✕, Back or a tap outside it discard the dictation: nothing is copied. It
- * makes no network request: it neither resumes the model download ([OfflineScreen]) nor checks for updates. */
-class QuickDictationActivity : ComponentActivity(), OfflineScreen {
+ * makes no network request. */
+class QuickDictationActivity : ComponentActivity() {
     private val speech by lazy { SpeechPreferences(this) }
     private val setupPrefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private lateinit var capture: MicCapture
@@ -153,7 +152,7 @@ class QuickDictationActivity : ComponentActivity(), OfflineScreen {
         note = null; copied = false; micNeedsSettings = false
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         when {
-            granted -> capture.start(speech.options(null))
+            granted -> capture.start(speech.options())
             // Setup's own record of having asked: refused for good, Android won't ask again.
             setupPrefs.getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) -> {
                 micNeedsSettings = true

@@ -57,18 +57,20 @@ import ly.anoma.hex.words.WordReplacementsPage
 import ly.anoma.hex.words.WordsFilePage
 import ly.anoma.hex.words.WordsRows
 import ly.anoma.hex.words.WordsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
     Labs(R.string.settings_labs),
-    Language(R.string.settings_dictation_language), Models(R.string.dictation_model), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
+    Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color);
     val parent get() = when (this) {
         Diagnostics, KeyColors -> Labs
-        Language, Models, Styles, Replacements, WordsFile -> Dictation
+        Language, Styles, Replacements, WordsFile -> Dictation
         Layout, Height -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -95,28 +97,17 @@ internal val KeyboardHeight.label get() = when (this) {
     KeyboardHeight.ExtraTall -> R.string.keyboard_height_extra_tall
 }
 
-/** Faster English dictation's download problem, on its Labs row and the Dictation page's line. */
-private fun fastEnglishProblem(problem: ModelStore.Problem) = when (problem) {
-    ModelStore.Problem.Connection -> R.string.fast_english_no_connection
-    ModelStore.Problem.Space -> R.string.fast_english_no_space
-    ModelStore.Problem.Server -> R.string.fast_english_stopped
-}
-
 /** Licence files the credits name, in the order they appear in assets/licenses. */
 private fun licenceFiles(context: Context) =
     context.assets.list("licenses").orEmpty().filter { it != "credits.txt" }.sorted()
 
 @Composable
 internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: TypingPreferences,
-                         model: ModelStore.State, download: () -> Unit, phase: SpeechPhase, transcript: String,
+                         phase: SpeechPhase, transcript: String,
                          notice: String?, dictate: () -> Unit, cancel: () -> Unit, clear: () -> Unit, setupPage: (Int) -> Unit,
                          systemSettings: () -> Unit, startPage: String? = null) {
     var page by rememberSaveable {
-        mutableStateOf(when (startPage) {
-            MainActivity.PAGE_KEYBOARD -> Page.Keyboard
-            MainActivity.PAGE_DIAGNOSTICS -> Page.Diagnostics
-            else -> Page.Home
-        })
+        mutableStateOf(if (startPage == MainActivity.PAGE_KEYBOARD) Page.Keyboard else Page.Home)
     }
     var licence by rememberSaveable { mutableStateOf("") }
     var practice by remember { mutableStateOf("") }
@@ -125,24 +116,16 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // Observe them even while trying the keyboard inside this page.
     var revision by remember { mutableIntStateOf(0) }
     DisposableEffect(context) {
-        val stores = listOf("speech", "typing", AdaptiveTouchStore.FILE, ModelChoiceStore.FILE).map { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
+        val stores = listOf("speech", "typing", AdaptiveTouchStore.FILE).map { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
         val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
         stores.forEach { it.registerOnSharedPreferenceChangeListener(changed) }
         onDispose { stores.forEach { it.unregisterOnSharedPreferenceChangeListener(changed) } }
     }
     val automatic = remember(revision, LocalConfiguration.current) { speech.spoken }
-    // What Automatic dictates in: one language, or with Labs › Automatic listens for the language those it chooses among.
-    val automaticChoices = remember(revision, LocalConfiguration.current) { speech.automaticCandidates }
-    val listenForLanguage = remember(revision) { speech.listenForLanguage }
     val selectedLanguage = remember(revision) { speech.language }
-    val listening = selectedLanguage == null && automaticChoices.size > 1
-    val languageList = automaticChoices.joinToString(stringResource(R.string.language_list_separator)) { it.label }
     val selectedLayout = remember(revision) { typing.layout }
     val height = remember(revision) { typing.height }
     val style = remember(revision) { speech.style }
-    val dictationModel = remember(revision) { DictationModelStore(context).model }
-    val translate = remember(revision) { speech.translation }
-    val translatable = remember(revision, LocalConfiguration.current) { speech.translatable }
     val clean = remember(revision) { speech.clean }
     val lowercase = remember(revision) { speech.lowercase }
     val endWithPeriod = remember(revision) { speech.endWithPeriod }
@@ -153,15 +136,22 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val networkServer = remember(revision) { speech.networkServer }
     var networkDraft by remember(networkServer) { mutableStateOf(speech.networkUrl) }
     val networkProblem = remember(networkDraft) { NetworkAsr.urlProblem(networkDraft.trim()) }
+    // Whether the server answers, asked off the main thread each time the address or the switch changes: the row's
+    // line under the address. Null while it is being asked (or there is nothing to ask).
+    var serverReachable by remember(networkServer, networkDraft) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(networkServer, networkDraft) {
+        serverReachable = null
+        if (networkServer && networkDraft.isNotBlank() && networkProblem == null)
+            serverReachable = withContext(Dispatchers.IO) { NetworkServerStatus.reachable(networkDraft.trim()) }
+    }
+    // Fluid Speech Pro's files on this phone: present with their size, or missing with the line that says where
+    // they go. Re-read when the page is revisited, so pushing the files with adb shows up without a restart.
+    val fluid = remember(page) { if (page == Page.Dictation) FluidSpeechPro.status(context) else null }
     // An import or its Undo changes the terms under the editor, so it reloads them.
     val words = remember(context) { WordsStore(context) }
     val imports = remember(revision) { words.imports }
     var vocabularyDraft by remember(imports) { mutableStateOf(speech.vocabularyTerms.joinToString("\n")) }
     val signature = remember(revision) { speech.signature }
-    val fastEnglish = remember(revision) { speech.fastEnglish }
-    val pickModel = remember(revision) { speech.pickModel }
-    // Labs › Pick the English model for this phone chose faster English dictation, and nobody turned it off since.
-    val chosenForPhone = remember(revision) { pickModel && !speech.fastEnglishOffByHand && ModelChoiceStore(context).state.decided }
     val learnFixes = remember(revision) { speech.learnFixes }
     val fixStore = remember(context) { DictationFixStore(context) }
     val learnedFixes = remember(revision, learnFixes) { if (learnFixes) fixStore.learned() else emptyList() }
@@ -169,7 +159,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // The lab off stops learning and applying, not the records already on the phone: Delete stays reachable.
     val storedFixes = remember(revision) { fixStore.hasRecords() }
     var forgetting by remember { mutableStateOf(false) }
-    val english = ModelStore.english.state.collectAsState().value
     var signatureDraft by remember { mutableStateOf(speech.signatureText) }
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val keyboardTools = remember(revision) { typing.keyboardTools }
@@ -268,8 +257,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         val steps = listOf(setup.mic, setup.chosen).count { !it }
                         val status = when {
                             steps > 0 -> pluralStringResource(R.plurals.home_finish_setup, steps, steps)
-                            // Setup's download still running after it: the first dictations use the smaller built-in model.
-                            model is ModelStore.State.Loading -> stringResource(R.string.home_ready_downloading, model.percent)
                             else -> stringResource(R.string.home_ready)
                         }
                         Row((if (steps > 0) Modifier.clickable(role = Role.Button) { setupPage(1) } else Modifier)
@@ -342,18 +329,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.dictation_end_with_period), stringResource(R.string.dictation_end_with_period_detail),
                                 endWithPeriod) { speech.endWithPeriod = it }
                             Rule(); Entry(stringResource(R.string.settings_dictation_language),
-                                if (selectedLanguage == null) languageList else null,
+                                if (selectedLanguage == null) automatic.label else null,
                                 selectedLanguage?.label ?: stringResource(R.string.settings_automatic), { open(Page.Language) })
                         }
                         Card {
-                            // Whisper translates only into English, and Hex offers it only for Spanish: say which pair, and when
-                            // the Dictation language means the switch does nothing.
-                            Toggle(stringResource(R.string.settings_translate), stringResource(when {
-                                !translatable -> R.string.settings_translate_needs_spanish
-                                listening -> R.string.settings_translate_heard
-                                else -> R.string.settings_translate_detail
-                            }), translate, noteLines = 3) { speech.translation = it }
-                            Rule(); Toggle(stringResource(R.string.settings_clean), stringResource(R.string.settings_clean_detail), clean) { speech.clean = it }
+                            Toggle(stringResource(R.string.settings_clean), stringResource(R.string.settings_clean_detail), clean) { speech.clean = it }
                             Rule(); Toggle(stringResource(R.string.dictation_vocabulary), stringResource(R.string.dictation_vocabulary_detail),
                                 customVocabulary) { speech.customVocabulary = it }
                             if (customVocabulary) {
@@ -368,26 +348,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
-                        Card {
-                            val action = modelAction(model)
-                            Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
-                                if (action != null) download else null)
-                            // Not while Automatic chooses among several languages: those dictations all use today's model.
-                            // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
-                            // true now: waiting for Wi-Fi, downloading, stopped, or in use.
-                            val size = ModelStore.english.megabytes
-                            val line = if (!fastEnglish || listening) null else if (chosenForPhone) when (english) {
-                                ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
-                                ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
-                                is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)
-                                is ModelStore.State.Retry -> stringResource(R.string.fast_english_chosen_problem, stringResource(fastEnglishProblem(english.problem)))
-                                ModelStore.State.Available -> null
-                            } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
-                            if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
-                        }
-                        // Network server: the person's own transcriber, asked first; the phone's chosen model answers
-                        // when it can't be reached. The address is checked as it is typed, and plain http only ever
-                        // names a host on the phone's own network (NetworkAsr refuses the rest in code).
+                        // Network server: the person's own transcriber, asked first; Fluid Speech Pro on this phone
+                        // answers when it can't be reached. The address is checked as it is typed, and plain http only
+                        // ever names a host on the phone's own network (NetworkAsr refuses the rest in code).
                         Card {
                             Toggle(stringResource(R.string.network_server), stringResource(R.string.network_server_detail),
                                 networkServer, noteLines = 3) { speech.networkServer = it }
@@ -407,12 +370,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     else -> R.string.network_server_scheme
                                 }), size = 13, muted = true, lines = Int.MAX_VALUE,
                                     mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+                                else serverReachable?.let { reachable ->
+                                    Label(stringResource(if (reachable) R.string.network_server_reachable else R.string.network_server_unreachable),
+                                        size = 13, muted = true, mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+                                }
                             }
                         }
                         Card {
-                            // Which model dictation falls back to: Whisper as it always was, or one of the two onnx-asr
-                            // models once its files are on the phone (its page says which, and where they go).
-                            Entry(stringResource(R.string.dictation_model), value = dictationModel.label, action = { open(Page.Models) })
+                            // The phone's only model, and the only thing left to check by hand: its files, pushed with
+                            // adb rather than downloaded (never bundled in the APK), so the row says where they go.
+                            Entry(stringResource(R.string.dictation_model_fluid), stringResource(R.string.dictation_model_fluid_detail),
+                                fluidStatus(fluid ?: FluidSpeechPro.Status(false, 0)), noteLines = Int.MAX_VALUE)
                         }
                     }
                     Page.Keyboard -> {
@@ -456,7 +424,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             listOf(R.string.learn_fixes to R.string.settings_privacy_lab_fixes,
                                 R.string.adaptive_touch to R.string.settings_privacy_lab_touch,
-                                R.string.pick_model to R.string.settings_privacy_lab_model,
                                 R.string.clipboard_history to R.string.settings_privacy_lab_clipboard,
                                 R.string.imported_words to R.string.settings_privacy_lab_words).forEachIndexed { i, (name, keeps) ->
                                 if (i != 0) Rule()
@@ -482,55 +449,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Label(stringResource(R.string.labs_dictation), muted = true, size = 14,
                                 mod = Modifier.padding(start = 16.dp))
                             Card {
-                                val size = ModelStore.english.megabytes
-                                                // Its line says what the download is and what stays as it was, and is never cut off, however
-                                // large the font.
-                                Toggle(stringResource(R.string.fast_english), stringResource(R.string.fast_english_detail, size),
-                                    fastEnglish, noteLines = Int.MAX_VALUE) {
-                                    speech.fastEnglish = it
-                                    // Off is the person's choice: Labs › Pick the English model for this phone never turns it
-                                    // on again.
-                                    speech.fastEnglishOffByHand = ModelChoice.offByHandWhenFasterEnglishTurned(it, speech.fastEnglishOffByHand)
-                                    // Off stops a download under way and drops its partial file; a finished one stays
-                                    // until Delete download.
-                                    if (!it && english != ModelStore.State.Ready) ModelStore.english.delete(context)
-                                }
-                                if (fastEnglish) {
-                                    Rule()
-                                    // The download starts on this tap, with its size on the row, or by itself when Labs › Pick the
-                                    // English model for this phone chose it. Like the first model's, it waits for Wi-Fi on a
-                                    // network that charges for data, unless the person taps Use mobile data.
-                                    when (english) {
-                                        ModelStore.State.Available -> Entry(stringResource(R.string.fast_english_download, size), value = "",
-                                            action = { ModelStore.english.download(context) })
-                                        ModelStore.State.WaitingForWifi -> Entry(stringResource(R.string.fast_english_waiting_wifi, size),
-                                            value = stringResource(R.string.model_use_mobile_data), action = { ModelStore.english.useMobileData(context) }, titleLines = 2)
-                                        is ModelStore.State.Loading -> Entry(stringResource(R.string.fast_english_loading, size, english.percent))
-                                        is ModelStore.State.Retry -> Entry(stringResource(fastEnglishProblem(english.problem)),
-                                            value = stringResource(R.string.model_try_again), action = { ModelStore.english.download(context) })
-                                        ModelStore.State.Ready -> Entry(stringResource(R.string.fast_english_ready, size),
-                                            value = stringResource(R.string.fast_english_delete),
-                                            action = {
-                                                ModelStore.english.delete(context); speech.fastEnglish = false
-                                                speech.fastEnglishOffByHand = ModelChoice.offByHandWhenFasterEnglishTurned(false, speech.fastEnglishOffByHand)
-                                            })
-                                    }
-                                }
-                                Rule()
-                                // Labs › Pick the English model for this phone: off, nothing is measured or kept, and turning it
-                                // off deletes its numbers. A setting or download it already made stays, as an ordinary one.
-                                // On is a new request: an earlier by-hand off of faster English dictation no longer holds it.
-                                Toggle(stringResource(R.string.pick_model), stringResource(R.string.pick_model_detail, size),
-                                    pickModel, noteLines = Int.MAX_VALUE) {
-                                    speech.fastEnglishOffByHand = ModelChoice.offByHandWhenLabTurned(it, speech.fastEnglishOffByHand)
-                                    speech.pickModel = it
-                                    if (!it) ModelChoiceStore(context).clear()
-                                }
-                                Rule()
-                                // Labs › Automatic listens for the language: off, Automatic dictates in one language, as before.
-                                Toggle(stringResource(R.string.listen_for_language), stringResource(R.string.listen_for_language_detail),
-                                    listenForLanguage, noteLines = Int.MAX_VALUE) { speech.listenForLanguage = it }
-                                Rule()
                                 // Labs › Learn from my fixes: off, the keyboard tracks nothing, applies nothing and
                                 // offers no hints; on, the learned word pairs are listed with a switch each.
                                 Toggle(stringResource(R.string.learn_fixes), stringResource(R.string.learn_fixes_detail),
@@ -725,30 +643,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
                         }
                     }
-                    Page.Models -> Card {
-                        // The files are pushed with adb (never bundled in the APK); a model without them says so and
-                        // dictation falls back to Whisper, with a note in the strip when it does.
-                        val present = remember(revision) {
-                            listOf(DictationModel.FluidSpeechPro to FluidSpeechPro.present(context),
-                                DictationModel.GigaAm to GigaAm.present(context))
-                        }
-                        DictationModel.entries.forEachIndexed { i, it ->
-                            if (i != 0) Rule()
-                            val title = when (it) {
-                                DictationModel.Whisper -> stringResource(R.string.dictation_model_whisper)
-                                DictationModel.FluidSpeechPro -> stringResource(R.string.dictation_model_fluid)
-                                DictationModel.GigaAm -> stringResource(R.string.dictation_model_gigaam)
-                            }
-                            val note = when (it) {
-                                DictationModel.Whisper -> stringResource(R.string.dictation_model_whisper_detail)
-                                DictationModel.FluidSpeechPro, DictationModel.GigaAm ->
-                                    if (present.first { p -> p.first == it }.second) stringResource(R.string.dictation_model_files, it.dir ?: "")
-                                    else stringResource(R.string.dictation_model_missing, it.dir ?: "")
-                            }
-                            Entry(title, note, if (it == dictationModel) "✓" else "",
-                                { DictationModelStore(context).model = it; open(Page.Dictation) }, noteLines = 4)
-                        }
-                    }
                     Page.Language, Page.Layout -> Card {
                         val layout = page == Page.Layout
                         // Layouts and dictation languages are separate lists that happen to match today. Русский is
@@ -760,11 +654,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         choices.forEachIndexed { i, (label, chosen, pick) ->
                             if (i != 0) Rule()
                             // Automatic dictates in one language it picks, never the one spoken: its entry says which, now.
-                            // With Labs › Automatic listens for the language, it lists the ones it chooses among.
                             Entry(label ?: stringResource(R.string.settings_automatic),
                                 if (label != null) null else if (layout) stringResource(R.string.settings_layout_automatic_detail)
-                                else if (automaticChoices.size > 1) languageList
-                                else languageList + " · " + stringResource(R.string.dictation_language_automatic_detail),
+                                else automatic.label + " · " + stringResource(R.string.dictation_language_automatic_detail),
                                 if (chosen) "✓" else "", { pick(); open(page.parent) })
                         }
                     }

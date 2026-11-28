@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- Hex's interface is in English and Simplified Chinese (values-zh-rCN), as iPhone Hex's is. German, Spanish,
+    <!-- Hex's interface is in English, Simplified Chinese (values-zh-rCN) and Russian (values-ru). German, Spanish,
          French, Italian and Norwegian have only the emoji picker's titles, so lint is told not to expect the rest
          there (MissingTranslation); every string here has a Chinese one. -->
     <string name="app_name" translatable="false">Hex</string>
@@ -18,7 +18,6 @@
     <string name="setup_keyboard_enabled">Choose Hex in the list</string>
     <string name="setup_keyboard_off">Turn it on in Android’s list, then come back</string>
     <string name="setup_keyboard_warning">Android warns about every keyboard you turn on. Hex keeps what you type on this phone.</string>
-    <string name="setup_model_size">190 MB, the only download Hex needs</string>
     <string name="setup_language">Language</string>
     <string name="setup_language_phone">%1$s, your phone’s language</string>
     <!-- Automatic dictates in the phone's first language Hex has; the others are a hold of the space bar away. -->
@@ -37,42 +36,20 @@
     <string name="setup_try_title">Try the keyboard</string>
     <string name="setup_try_detail">Hold the Hex key, say a few words, then let go.</string>
     <string name="setup_try_hint">Your words appear here</string>
-    <string name="setup_try_model_loading">Speech model %1$d%%. Until it’s done, Hex uses the smaller built-in one.</string>
     <string name="setup_try_done">That’s Hex. Hold the Hex key in any app.</string>
-    <string name="setup_try_built_in">This try used the smaller built-in model.</string>
-    <string name="setup_try_built_in_loading">This try used the smaller built-in model. The full one is %1$d%% downloaded.</string>
-    <string name="setup_try_built_in_ready">This try used the smaller built-in model. The full one is ready, so try once more.</string>
     <string name="setup_choose_hex">Choose Hex keyboard</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_done">Done</string>
 
-    <!-- The speech model, in setup and in Dictation -->
-    <string name="model_title">Speech model</string>
-    <string name="model_ready">Runs on this phone, even offline</string>
-    <string name="model_available">Using the smaller built-in model</string>
-    <string name="model_stopped">Download stopped. Using the smaller built-in model.</string>
-    <string name="model_no_connection">No connection. Using the smaller built-in model.</string>
-    <string name="model_no_space">Not enough storage. Using the smaller built-in model.</string>
-    <string name="model_loading">Downloading 190 MB · %1$d%%</string>
-    <!-- On mobile data or a metered Wi-Fi: the download waits for Wi-Fi unless the person taps model_use_mobile_data. -->
-    <string name="model_waiting_wifi">190 MB. Starts by itself on Wi-Fi.</string>
-    <string name="model_use_mobile_data">Use mobile data</string>
-    <string name="model_download">Download</string>
-    <!-- Settings › Dictation › Dictation model: the onnx-asr models run from files pushed to the phone, never bundled -->
-    <string name="dictation_model">Dictation model</string>
-    <string name="dictation_model_whisper">Whisper</string>
-    <string name="dictation_model_whisper_detail">Built in. Every language Hex dictates.</string>
+    <!-- Settings › Dictation › Fluid Speech Pro: the on-device model, run from files pushed to the phone, never bundled
+         in the APK. The missing-files line is what setup and the keyboard's note both point at. -->
     <string name="dictation_model_fluid">Fluid Speech Pro</string>
     <string name="dictation_model_fluid_detail">Russian and English, on this phone.</string>
-    <string name="dictation_model_gigaam">GigaAM</string>
-    <string name="dictation_model_gigaam_detail">Russian, on this phone. The faster fallback.</string>
-    <string name="dictation_model_files">Files found (%1$s)</string>
-    <string name="dictation_model_missing">Files not found. Copy them to Android/data/ly.anoma.hex/files/models/%1$s</string>
-    <string name="model_try_again">Try again</string>
+    <string name="dictation_model_present">Files found · %1$s · /sdcard/Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_missing">Model not loaded. Copy its files to Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
 
     <!-- Home -->
     <string name="home_ready">Ready</string>
-    <string name="home_ready_downloading">Ready · speech model %1$d%%</string>
     <plurals name="home_finish_setup">
         <item quantity="one">Finish setup · %d step</item>
         <item quantity="other">Finish setup · %d steps</item>
@@ -99,8 +76,6 @@
     <string name="settings_automatic">Automatic</string>
     <string name="settings_dictation_language">Dictation language</string>
     <string name="dictation_language_automatic_detail">Follows the keyboard layout, else the phone’s language</string>
-    <!-- Between language names in a list, each in its own language: "English, Español". -->
-    <string name="language_list_separator">", "</string>
     <string name="dictation_lowercase">Lowercase</string>
     <string name="dictation_lowercase_detail">Lowercases everything</string>
     <string name="dictation_format_lists">Format lists</string>
@@ -109,10 +84,6 @@
     <string name="dictation_spoken_punctuation_detail">Say “comma” or “question mark” for the mark</string>
     <string name="dictation_end_with_period">End with a period</string>
     <string name="dictation_end_with_period_detail">Off drops the final period, keeps ? and !</string>
-    <string name="settings_translate">Translate what I say</string>
-    <string name="settings_translate_detail">Speak Spanish, Hex writes English</string>
-    <string name="settings_translate_heard">Spanish Hex hears is written in English; other languages as spoken</string>
-    <string name="settings_translate_needs_spanish">Spanish to English only. Set Dictation language to Español to use it</string>
     <string name="settings_clean">Clean up what I say</string>
     <string name="settings_clean_detail">Drops ums, repeats and corrected words</string>
     <string name="dictation_vocabulary">Custom vocabulary</string>
@@ -125,6 +96,9 @@
     <string name="network_server_hint">Server address, like http://192.168.1.74:10302</string>
     <string name="network_server_scheme">Use an http or https address, with no password, query or fragment</string>
     <string name="network_server_private">Plain http only to a private address: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, localhost, or a .lan or .local name</string>
+    <!-- Under the address, from a probe of the server's /v1/models. -->
+    <string name="network_server_reachable">Server reachable</string>
+    <string name="network_server_unreachable">Server unreachable</string>
     <string name="settings_keyboard_layout">Keyboard layout</string>
     <string name="settings_layout_follows">Follows dictation · %1$s</string>
     <string name="settings_layout_automatic_detail">Follows your dictation language</string>
@@ -159,7 +133,6 @@
     <string name="settings_privacy_network">With Dictation’s Network server on, each dictation’s audio goes to the server you named while it can be reached; the phone’s model answers when it can’t. Nothing else is sent with it.</string>
     <string name="settings_privacy_lab_fixes">The word pairs you corrected after dictating. Delete what Hex learned in Labs removes them.</string>
     <string name="settings_privacy_lab_touch">An average of where you tap each key. Delete what Hex learned in Labs removes it.</string>
-    <string name="settings_privacy_lab_model">Only how long your recent dictations took to transcribe against how long you spoke, and a few counts, never words or audio. Turning it off deletes them.</string>
     <string name="settings_privacy_lab_clipboard">Reads what you copy and keeps the last 20 texts, each for an hour unless you pin it, skipping text an app marks as sensitive and anything copied while a password field is open. Turning it off deletes them.</string>
     <string name="settings_privacy_lab_words">The words from a file you choose to import. Turning it off stops the suggestions; Remove imported words deletes them.</string>
     <string name="settings_privacy_feedback">Feedback leaves the phone only when you tap Send in Send feedback: then your message, the pictures you keep, your email if you add one and details about Hex and this phone go to Anomaly’s feedback inbox (Bellhop). Your dictations, recordings, vocabulary and corrections are never included.</string>
@@ -168,34 +141,6 @@
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
-    <!-- Labs › Dictation › Faster English dictation. Never name a speech engine or model in these. %1$d: the download's
-         size in MB (ModelStore.english). -->
-    <string name="fast_english">Faster English dictation</string>
-    <string name="fast_english_detail">Several times faster after a one-time %1$d MB download. Other languages are unchanged.</string>
-    <string name="fast_english_download">Download %1$d MB</string>
-    <string name="fast_english_loading">Downloading %1$d MB · %2$d%%</string>
-    <string name="fast_english_ready">Ready · %1$d MB</string>
-    <string name="fast_english_delete">Delete download</string>
-    <string name="fast_english_stopped">Download stopped</string>
-    <string name="fast_english_no_connection">No connection</string>
-    <string name="fast_english_no_space">Not enough storage</string>
-    <!-- Dictation › Speech model, while Faster English dictation is on and downloaded. -->
-    <string name="fast_english_in_use">English uses faster dictation (Labs).</string>
-    <!-- On mobile data or a metered Wi-Fi, as model_waiting_wifi: the download waits for Wi-Fi unless the person taps
-         model_use_mobile_data, whether a tap or Labs › Pick the English model for this phone asked for it. -->
-    <string name="fast_english_waiting_wifi">%1$d MB. Starts by itself on Wi-Fi.</string>
-    <!-- Dictation › Speech model, when Labs › Pick the English model for this phone chose faster English dictation: what is
-         true now. Proposals for Ryan's wording. -->
-    <string name="fast_english_chosen">English uses faster dictation, chosen for this phone.</string>
-    <string name="fast_english_chosen_waiting">Faster English dictation chosen for this phone: %1$d MB, starts by itself on Wi-Fi.</string>
-    <string name="fast_english_chosen_loading">Faster English dictation chosen for this phone: downloading %1$d MB · %2$d%%</string>
-    <!-- %1$s: fast_english_stopped, fast_english_no_connection or fast_english_no_space. -->
-    <string name="fast_english_chosen_problem">Faster English dictation chosen for this phone: %1$s</string>
-    <!-- Labs › Dictation › Pick the English model for this phone, off by default. %1$d: the download's size in MB. -->
-    <string name="pick_model">Pick the English model for this phone</string>
-    <string name="pick_model_detail">If English dictation is slow here, Hex downloads its faster English model (%1$d MB) on Wi-Fi and uses it.</string>
-    <string name="listen_for_language">Automatic listens for the language</string>
-    <string name="listen_for_language_detail">Dictates in the language you speak, out of your keyboard’s and phone’s languages.</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never
          the dictation. -->
     <string name="learn_fixes">Learn from my fixes</string>

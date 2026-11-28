@@ -2,10 +2,10 @@ package ly.anoma.hex.speech
 
 import java.text.BreakIterator
 
-/** Faster English dictation's model writes every number in words ("twenty five dollars", "six forty five PM"), where
- * today's model writes digits. This writes English numbers said in words in digits, with string rules and no model: a
- * port, rule for rule, of the iPhone's SpokenNumbers.swift, so both apps write the same. Only the faster engine's text
- * goes through it, after [SentenceEnds]. Text that already has digits keeps them as written ("2,400", "$4.99", "7:15").
+/** A recognizer can write a number in words ("twenty five dollars", "six forty five PM") as well as in digits. This
+ * writes English numbers said in words in digits, with string rules and no model: a port, rule for rule, of the
+ * iPhone's SpokenNumbers.swift, so both apps write the same. Text that already has digits keeps them as written
+ * ("2,400", "$4.99", "7:15").
  *
  * What becomes digits:
  * - decimals ("five point five" 5.5, "zero point two" 0.2, "three point one point four" 3.1.4, "one point two million"

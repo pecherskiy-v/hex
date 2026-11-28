@@ -123,15 +123,13 @@ class NetworkAsrTest {
     }
 
     // The fallback decision.
-    @Test fun theServerIsUsedOnlyWithAnAddressNoTranslationAndNotLatelyUnreachable() {
-        assertTrue(usesServer("http://192.168.1.74:10302", translate = false, unreachableUntil = 0, now = 100))
+    @Test fun theServerIsUsedOnlyWithAnAddressAndNotLatelyUnreachable() {
+        assertTrue(usesServer("http://192.168.1.74:10302", unreachableUntil = 0, now = 100))
         // The switch off, or an address Settings refuses: null, and the phone's model answers alone.
-        assertFalse(usesServer(null, translate = false, unreachableUntil = 0, now = 100))
-        // Translate what I say writes English; only the phone's model does.
-        assertFalse(usesServer("http://192.168.1.74:10302", translate = true, unreachableUntil = 0, now = 100))
+        assertFalse(usesServer(null, unreachableUntil = 0, now = 100))
         // A server that couldn't be reached lately is not waited for again until its time passes.
-        assertFalse(usesServer("http://192.168.1.74:10302", translate = false, unreachableUntil = 130, now = 100))
-        assertTrue(usesServer("http://192.168.1.74:10302", translate = false, unreachableUntil = 130, now = 130))
+        assertFalse(usesServer("http://192.168.1.74:10302", unreachableUntil = 130, now = 100))
+        assertTrue(usesServer("http://192.168.1.74:10302", unreachableUntil = 130, now = 130))
     }
 
     @Test fun theReadTimeoutGrowsWithTheAudio() {

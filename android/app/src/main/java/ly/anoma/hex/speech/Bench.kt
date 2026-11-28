@@ -12,17 +12,21 @@ import java.util.Locale
  * BenchActivity) and bench.txt keeps ([append]). Nothing here throws; a problem is a line like the rest. */
 internal object Bench {
     /** What a run said and measured. [lines] are the log's lines, [label] the recognizer's own name,
-     * [realtime] the wall time as a multiple of the audio's length, and [memory] the process's memory
-     * once it finished, each null where the run never got that far. */
-    class Run(val lines: List<String>, val model: String, val label: String?, val loadMs: Long?,
-                       val wallMs: Long?, val realtime: Double?, val text: String?, val memory: String?)
+     * [loadMs] the model's load timed on its own, [decodeMs] the transcription after it and [wallMs] the
+     * whole run, [realtime] that wall time as a multiple of the audio's length, and [memory] the process's
+     * memory once it finished, each null where the run never got that far. */
+    internal class Run(val lines: List<String>, val model: String, val label: String?, val loadMs: Long?,
+                       val decodeMs: Long?, val wallMs: Long?, val realtime: Double?, val text: String?, val memory: String?)
 
-    /** Transcribes the 16 kHz mono PCM WAV at [path] with [model] ("fluid", "gigaam" or "whisper"),
-     * loading the model first and timing that on its own, as a dictation would. */
-    fun run(app: Context, model: String, path: String): Run {
+    /** Transcribes the 16 kHz mono PCM WAV at [path] with Fluid Speech Pro, the phone's only model,
+     * loading it first and timing that on its own, as a dictation would; a later run in the same process
+     * finds it already loaded and times only the decode. */
+    fun run(app: Context, path: String): Run {
+        val model = "fluid"
         val lines = ArrayList<String>()
         var label: String? = null
         var loadMs: Long? = null
+        var decodeMs: Long? = null
         var wallMs: Long? = null
         var realtime: Double? = null
         var text: String? = null
@@ -30,51 +34,48 @@ internal object Bench {
             val pcm = readWav(path)
             if (pcm == null) {
                 lines += "$model: not a 16 kHz mono PCM WAV: $path"
-                return Run(lines, model, label, loadMs, wallMs, realtime, text, memory())
+                return Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory())
             }
             val seconds = pcm.second / 16_000.0
             lines += "$model: ${seconds}s of audio, ${pcm.first.size} samples, from $path"
+            if (!FluidSpeechPro.present(app)) {
+                lines += "$model: files missing — copy them to Android/data/ly.anoma.hex/files/models/${FluidSpeechPro.DIR}"
+                return Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory())
+            }
+            label = FluidSpeechPro.label
             val job = System.nanoTime()
             val started = System.nanoTime()
-            when (model) {
-                "fluid", "gigaam" -> {
-                    val recognizer = if (model == "fluid") FluidSpeechPro else GigaAm
-                    label = recognizer.label
-                    val loadStarted = System.nanoTime()
-                    val loaded = recognizer.prepare(app)
-                    loadMs = (System.nanoTime() - loadStarted) / 1_000_000
-                    lines += "${recognizer.label}: ${if (loaded) "loaded in $loadMs ms" else "already loaded"}, ${SpeechModel.threads} intra-op threads"
-                    text = (recognizer.decode(app, pcm.first, pcm.second, job) as? OnnxRun.Text)?.text
-                }
-                "whisper" -> {
-                    label = "Whisper"
-                    text = LocalSpeech(app).decode(pcm.first, pcm.second, SpeechPreferences(app).options(null), job).text
-                }
-                else -> lines += "unknown model $model (fluid, gigaam or whisper)"
-            }
+            val loaded = FluidSpeechPro.prepare(app)
+            loadMs = (System.nanoTime() - started) / 1_000_000
+            lines += "${FluidSpeechPro.label}: ${if (loaded) "loaded in $loadMs ms" else "already loaded"}, ${SpeechThreads.threads} intra-op threads"
+            val decodeStarted = System.nanoTime()
+            text = (FluidSpeechPro.decode(app, pcm.first, pcm.second, job) as? OnnxRun.Text)?.text
+            decodeMs = (System.nanoTime() - decodeStarted) / 1_000_000
             wallMs = (System.nanoTime() - started) / 1_000_000
-            if (text != null) {
-                realtime = wallMs / 1000.0 / seconds
-                lines += "$model: $wallMs ms wall, ${String.format(Locale.ROOT, "%.2f", realtime)}× real time"
-                text.ifBlank { "(nothing recognized)" }.lines().forEach { lines += "$model: $it" }
-            } else if (label != null) lines += "$model: $wallMs ms wall, no text (see HexSpeech for why)"
+            realtime = wallMs / 1000.0 / seconds
+            lines += "$model: decode $decodeMs ms, wall $wallMs ms (${if (loaded) "load $loadMs ms and decode" else "model already loaded"}), " +
+                "${String.format(Locale.ROOT, "%.2f", realtime)}× real time"
+            if (text != null) text.ifBlank { "(nothing recognized)" }.lines().forEach { lines += "$model: $it" }
+            else lines += "$model: no text (see HexSpeech for why)"
         } catch (e: Exception) {
             lines += "$model: ${e.javaClass.simpleName}: ${e.message}"
         }
-        return Run(lines, model, label, loadMs, wallMs, realtime, text, memory())
+        return Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory())
     }
 
     /** Appends a run to bench.txt in Hex's own external files dir (Android/data/ly.anoma.hex/files, no
-     * permission to ask for): the time, the phone, the model with its load and wall times, the real time
-     * the audio ran, the process's memory and the text under it. Huawei's EMUI drops the log's own lines
-     * and stops background broadcasts reaching the receiver, so the file is what a run leaves behind
-     * either way; adb pull the file, or read it in any file manager that shows Android/data. */
+     * permission to ask for): the time, the phone, the model with its load and decode times and the wall
+     * time of the whole run, the real time the audio ran, the process's memory and the text under it.
+     * Huawei's EMUI drops the log's own lines and stops background broadcasts reaching the receiver, so
+     * the file is what a run leaves behind either way; adb pull the file, or read it in any file manager
+     * that shows Android/data. */
     fun append(context: Context, run: Run) {
         val line = listOfNotNull(
             Instant.now().toString(),
             "${Build.BRAND} ${Build.MODEL}".trim(),
             run.model + (run.label?.let { " ($it)" } ?: ""),
             run.loadMs?.let { "load $it ms" },
+            run.decodeMs?.let { "decode $it ms" },
             run.wallMs?.let { "wall $it ms" },
             run.realtime?.let { String.format(Locale.ROOT, "%.2f× real time", it) },
             run.memory,

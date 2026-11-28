@@ -114,8 +114,7 @@ internal object NetworkAsr {
 }
 
 /** Whether a dictation goes to the network server rather than the phone's model: [url] names one (Settings'
- * switch on and the address passing [NetworkAsr.urlProblem]; null when it doesn't), the dictation isn't
- * translated (the server writes what it hears; only the phone's model writes the English), and the server
- * wasn't unreachable lately ([now] before [unreachableUntil], the wait kept after a failure). */
-internal fun usesServer(url: String?, translate: Boolean, unreachableUntil: Long, now: Long): Boolean =
-    url != null && !translate && now >= unreachableUntil
+ * switch on and the address passing [NetworkAsr.urlProblem]; null when it doesn't), and the server wasn't
+ * unreachable lately ([now] before [unreachableUntil], the wait kept after a failure). */
+internal fun usesServer(url: String?, unreachableUntil: Long, now: Long): Boolean =
+    url != null && now >= unreachableUntil

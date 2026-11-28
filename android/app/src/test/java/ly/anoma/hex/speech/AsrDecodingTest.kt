@@ -62,40 +62,6 @@ class AsrTextTest {
     }
 }
 
-class CtcTokensTest {
-    /** Frames of [best] tokens (the blank is 9); the collapse of onnx-asr's mask-and-diff. */
-    private fun tokens(vararg best: Int): IntArray {
-        val size = 10
-        val logits = FloatArray(best.size * size)
-        best.forEachIndexed { frame, token -> logits[frame * size + token] = 1f }
-        return ctcTokens(logits, best.size, size, 9)
-    }
-
-    @Test
-    fun repeatsCollapse() {
-        assertEquals(listOf(0).toList(), tokens(0, 0, 0).toList())
-    }
-
-    @Test
-    fun aBlankSeparatesARepeat() {
-        assertEquals(listOf(0, 0).toList(), tokens(0, 9, 0).toList())
-    }
-
-    @Test
-    fun blanksGo() {
-        assertEquals(listOf(0, 1).toList(), tokens(0, 9, 9, 1).toList())
-    }
-
-    @Test
-    fun framesPastTheLengthAreMasked() {
-        val size = 10
-        val logits = FloatArray(4 * size)
-        intArrayOf(0, 9, 1, 0).forEachIndexed { frame, token -> logits[frame * size + token] = 1f }
-        // Four frames of tokens, but the encoder said two: only the first counts, the rest never emitted.
-        assertEquals(listOf(0).toList(), ctcTokens(logits, 2, size, 9).toList())
-    }
-}
-
 class TdtGreedyTest {
     private val blank = 2
     private val size = 3
@@ -146,9 +112,8 @@ class TdtGreedyTest {
 class AsrConfigTest {
     @Test
     fun readsTheNumbersOnnxAsrNames() {
-        val config = AsrConfig("""{"model_type": "nemo-conformer-tdt", "features_size": 128, "subsampling_factor": 8}""")
+        val config = AsrConfig("""{"model_type": "nemo-conformer-tdt", "features_size": 128}""")
         assertEquals(128, config.featuresSize)
-        assertEquals(8, config.subsamplingFactor)
         assertEquals(10, config.maxTokensPerStep)
     }
 
@@ -156,6 +121,5 @@ class AsrConfigTest {
     fun anythingElseIsTheDefaults() {
         val config = AsrConfig("{}")
         assertEquals(80, config.featuresSize)
-        assertEquals(8, config.subsamplingFactor)
     }
 }

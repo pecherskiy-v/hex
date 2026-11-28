@@ -81,8 +81,8 @@ internal object SpokenCleanup {
             while (low > 0 && i-low < 8 && !end(words[low-1])) low--
             return low..i-1
         }
-        // Two names, the corrected one right before the marker ("Denver, no, Dallas"; Whisper also
-        // wrote "Denver, no Dallas").
+        // Two names, the corrected one right before the marker ("Denver, no, Dallas"; a model also writes
+        // "Denver, no Dallas").
         fun names(a: Int, b: Int) = english && b < words.size && a > 0 && !end(words[a-1]) &&
             words[a].first().isUpperCase() && words[b].first().isUpperCase() && bare(words[b]).let { it != "i" && !it.startsWith("i'") } &&
             r.kind(bare(words[a])) < 0 && r.kind(bare(words[b])) < 0
@@ -228,8 +228,8 @@ internal object SpokenCleanup {
         return splice(text, edits)
     }
 
-    // Apple's recognizer glued the domain to the marker ("at the rategmail.com"); Whisper small
-    // glued "the rate" too ("john at therategmail.com", emulator microphone, Daniel voice).
+    // Apple's recognizer glued the domain to the marker ("at the rategmail.com"); Whisper small, which Hex once
+    // shipped, glued "the rate" too ("john at therategmail.com", emulator microphone, Daniel voice).
     private fun gluedDomains(tokens: List<Token>, text: String): List<Token> = tokens.flatMapIndexed { i, token ->
         val lower = token.word.lowercase(Locale.ROOT)
         val before = tokens.getOrNull(i - 1)?.word?.lowercase(Locale.ROOT)

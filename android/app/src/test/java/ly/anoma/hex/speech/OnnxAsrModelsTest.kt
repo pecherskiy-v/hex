@@ -7,10 +7,10 @@ import org.junit.Test
 import java.io.File
 import java.io.RandomAccessFile
 
-/** The two models' decode paths run here against the real int8 files, when they are on this machine
- * (~/hex-models/fluid-speech-pro and ~/hex-models/gigaam, with onnx-asr's preprocessor ONNX beside them) and
- * big-223254-16k.wav is in /private/tmp/claude-501: the text is what onnx-asr's Python wrote for the same clip, so
- * the port is checked end to end before a phone ever runs it. Without the files the tests skip, as a checkout
+/** Fluid Speech Pro's decode path runs here against the real int8 files, when they are on this machine
+ * (~/hex-models/fluid-speech-pro, with onnx-asr's preprocessor ONNX beside them) and big-223254-16k.wav is in
+ * /private/tmp/claude-501: the text is what onnx-asr's Python wrote for the same clip, so the port is checked
+ * end to end before a phone ever runs it. Without the files the tests skip, as a checkout
  * without them must still build and pass. */
 class OnnxAsrModelsTest {
     private fun models() = File(System.getProperty("user.home"), "hex-models")
@@ -67,22 +67,4 @@ class OnnxAsrModelsTest {
         } } }
     }
 
-    @Test
-    fun gigaAmWritesWhatOnnxAsrWrote() {
-        val dir = File(models(), "gigaam")
-        assumeTrue(dir.isDirectory)
-        val (pcm, count) = wav() ?: return assumeTrue(false)
-        val vocab = AsrVocab(File(dir, "v3_vocab.txt").readText())
-        val config = AsrConfig(File(dir, "config.json").readText())
-        session(dir, "gigaam_v3.onnx").use { preprocessor ->
-        session(dir, "v3_ctc.int8.onnx").use { model ->
-            val text = OnnxAsrDecode.ctc(OrtEnvironment.getEnvironment(), preprocessor, model, vocab, config, pcm, count)
-            assertEquals("для моделей которые у нас поддерживают йср режим нам очень важно их отдельно еще раз проверить " +
-                "чтобы возможно выбрать ну мне бы доста сильно бы хотелось чтобы была модель с таким режимом лайф режимом " +
-                "так его назовем но если ни не одна не справится по качеству с флюи пич про то это провал и я не знаю че " +
-                "делать ну возможно попробовать самим решить этот вопрос мы же умеем квантование делать и движки " +
-                "подготавливать кучу разно всяких действий умеем делать и наверно мы бы смогли да переобучить или до " +
-                "обучить модель чтобы она или поменять режим архитектурный чтобы она поддерживала вот этот режим аср", text)
-        } }
-    }
 }

@@ -17,10 +17,10 @@ internal const val SERVER_UNREACHABLE_NOTE = "Server unreachable: used this phon
 
 /** Dictation through Settings › Dictation › Network server: each recording goes to the person's own
  * OpenAI-compatible server ([NetworkAsr] says what it is asked and how its address is checked) while it answers,
- * and to [local] — the phone's model, exactly as without the switch — whenever it doesn't (no network, a timeout,
- * an HTTP error, an empty answer) or the dictation needs what only the phone's model does (Translate what I say).
- * The text comes back through the same [Heard] either way, so everything after the recognizer — the style, the
- * cleanup, the formatting — applies to the server's words exactly as to the phone model's. */
+ * and to [local] — Fluid Speech Pro, the phone's own model — whenever it doesn't (no network, a timeout, an HTTP
+ * error, an empty answer). The text comes back through the same [Heard] either way, so everything after the
+ * recognizer — the style, the cleanup, the formatting — applies to the server's words exactly as to the phone
+ * model's. */
 internal class NetworkSpeech(private val app: Context, private val local: Recognizer) : Recognizer {
     private val preferences = SpeechPreferences(app)
     /** Dictations go straight to the phone's model until this time (SystemClock.elapsedRealtime) after the server
@@ -30,6 +30,8 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
     @Volatile private var connection: HttpURLConnection? = null
     /** [abort] dropped the request in flight: its failure says nothing about the server, so it marks nothing. */
     @Volatile private var dropped = false
+    /** The server's own decode times for Labs › Diagnostics (RanOn.Server); a local answer is [local]'s. */
+    private var spent: Spent? = null
 
     /** The server's address while the switch is on and it passes the checks; null — and the phone's model answers
      * alone — while the switch is off, no address is set, or the address can't be used (Settings says so there). */
@@ -40,11 +42,11 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
     }
 
     /** While the person speaks: /v1/models — the cheapest request the API has — says the server is there, so the
-     * phone's model stays unloaded; it doesn't answer, or the dictation wouldn't go to it anyway, and the model
-     * loads now as it always did, ready for the fallback. */
+     * phone's model stays unloaded; it doesn't answer, and the model loads now as a dictation always would, ready
+     * for the fallback. */
     override fun prepare(options: SpeechOptions): Boolean {
         val url = serverUrl() ?: return local.prepare(options)
-        if (!usesServer(url, options.translate, unreachableUntil, SystemClock.elapsedRealtime())) return local.prepare(options)
+        if (!usesServer(url, unreachableUntil, SystemClock.elapsedRealtime())) return local.prepare(options)
         if (probe(url)) return false
         return local.prepare(options)
     }
@@ -53,10 +55,14 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         val url = serverUrl()
         val now = SystemClock.elapsedRealtime()
         dropped = false
-        val address = url?.takeIf { usesServer(it, options.translate, unreachableUntil, now) }
+        val address = url?.takeIf { usesServer(it, unreachableUntil, now) }
         if (address != null) {
+            val started = System.nanoTime()
+            val before = cpuMs()
             try {
-                return Heard(transcribe(address, pcm, count, options))
+                val text = transcribe(address, pcm, count, options)
+                spent = Spent(job, started, System.nanoTime(), cpuMs(before), false, RanOn.Server, 0)
+                return Heard(text)
             } catch (error: Exception) {
                 // Never the address, the answer or the words: the failure's shape alone.
                 Log.w(LOG_TAG, "network server unreachable: ${error.javaClass.simpleName}")
@@ -64,16 +70,16 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
             }
         }
         // The same audio on the phone's model. The note says the server couldn't be reached whenever that is why
-        // (just now, or in the wait kept from the last failure); a translated dictation, or the switch off or its
-        // address unusable, simply dictates on the phone, as Settings already says.
-        return fellBack(pcm, count, options, job, saySo = url != null && !options.translate)
+        // (just now, or in the wait kept from the last failure); the switch off or its address unusable simply
+        // dictates on the phone, as Settings already says.
+        return fellBack(pcm, count, options, job, saySo = url != null)
     }
 
     /** [local]'s result for the same audio, with the unreachable note when [saySo] and none came with it. */
     private fun fellBack(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long, saySo: Boolean): Heard {
         val heard = local.decode(pcm, count, options, job)
         if (!saySo || heard.text == null || heard.note != null) return heard
-        return Heard(heard.text, if (noteDue()) SERVER_UNREACHABLE_NOTE else null, heard.spoken)
+        return Heard(heard.text, if (noteDue()) SERVER_UNREACHABLE_NOTE else null)
     }
 
     override fun abort(job: Long) {
@@ -83,14 +89,12 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         local.abort(job)
     }
 
-    /** The phone model's timings when it answered; a server answer leaves Labs › Diagnostics' last dictation as
-     * the earlier one's, and its numbers never reach Labs › Pick the English model for this phone. */
-    override fun spent(job: Long) = local.spent(job)
-    override fun timed(times: DictationTimes, options: SpeechOptions) = local.timed(times, options)
+    /** Whose decode this was: the server's own times when it answered, else the local model's. */
+    override fun spent(job: Long) = spent?.takeIf { it.job == job } ?: local.spent(job)
 
     private fun transcribe(url: String, pcm: ShortArray, count: Int, options: SpeechOptions): String {
         val boundary = "hex-" + UUID.randomUUID().toString().replace("-", "")
-        val body = NetworkAsr.multipart(pcm, count, language(), whisperPrompt(options.recognitionHints), boundary)
+        val body = NetworkAsr.multipart(pcm, count, language(), dictationPrompt(options.recognitionHints), boundary)
         val connection = open(url.trimEnd('/') + "/v1/audio/transcriptions")
         this.connection = connection
         try {
@@ -160,7 +164,7 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
     }
 
     /** The language the request names: the one chosen in Settings. Automatic sends none, and the server listens
-     * for it itself; the phone's model, when it answers, chooses as it always does. */
+     * for it itself. */
     private fun language(): String? = preferences.language?.code
 
     private fun noteDue(): Boolean {
@@ -176,4 +180,37 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         /** How long the phone's model answers alone after the server couldn't be reached. */
         const val UNREACHABLE_MS = 30_000L
     }
+}
+
+/** Settings › Dictation › Network server's status line: whether the address answers /v1/models, the cheapest
+ * request the API has, as [NetworkSpeech]'s own probe asks it while the person speaks. Runs on the caller's
+ * thread, so Settings asks off the main one. */
+internal object NetworkServerStatus {
+    fun reachable(url: String): Boolean {
+        val connection = try {
+            URL(url.trimEnd('/') + "/v1/models").openConnection() as HttpURLConnection
+        } catch (_: Exception) {
+            return false
+        }
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = NetworkAsr.CONNECT_MS
+            connection.readTimeout = NetworkAsr.CONNECT_MS
+            connection.useCaches = false
+            connection.instanceFollowRedirects = false
+            connection.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+private fun cpuMs() = runCatching { android.os.Process.getElapsedCpuTime() }.getOrDefault(-1L)
+
+/** The processor time after [before] (-1: unreadable), for a decode's [Spent.cpuMs]. */
+private fun cpuMs(before: Long): Long {
+    val after = cpuMs()
+    return if (before < 0 || after < 0) -1L else after - before
 }

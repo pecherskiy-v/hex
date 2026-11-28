@@ -1,9 +1,9 @@
 package ly.anoma.hex.speech
 
-/** The pure parts of the onnx-asr ports (vocabularies, CTC collapsing, TDT greedy decoding and token-to-text), with
- * no Android or onnxruntime dependency, so they unit-test as they are. They follow the Python package onnx-asr
- * (onnx_asr/asr.py) exactly; where a behaviour looks odd (a space rule, a kept state) the Python code does it too,
- * and the models were converted for that code. */
+/** The pure parts of the onnx-asr port (the vocabulary, TDT greedy decoding and token-to-text), with no Android or
+ * onnxruntime dependency, so they unit-test as they are. They follow the Python package onnx-asr (onnx_asr/asr.py)
+ * exactly; where a behaviour looks odd (a space rule, a kept state) the Python code does it too, and the model was
+ * converted for that code. */
 internal class AsrVocab(text: String) {
     /** Token per id, SentencePiece's ▁ already turned into a space. */
     val tokens: List<String>
@@ -40,23 +40,6 @@ internal fun asrText(vocab: AsrVocab, ids: IntArray): String {
     val tokens = ArrayList<String>(ids.size)
     for (id in ids) tokens.add(vocab.tokens[id])
     return asrText(tokens)
-}
-
-/** CTC greedy collapsing (_AsrWithCtcDecoding._decoding): [logits] holds [rows] frames of [size] scores row-major;
- * each frame's best token, with blanks out and repeats collapsed (a repeat across a blank is kept, as in NumPy's
- * diff-with-blank-prepend). Returns the token ids. */
-internal fun ctcTokens(logits: FloatArray, rows: Int, size: Int, blank: Int): IntArray {
-    require(logits.size >= rows * size) { "logits too small" }
-    val best = IntArray(rows) { r -> argmax(logits, r * size, size) }
-    val tokens = IntArray(rows)
-    var count = 0
-    for (r in 0 until rows) {
-        val token = best[r]
-        if (token == blank) continue
-        if (r > 0 && token == best[r - 1]) continue
-        tokens[count++] = token
-    }
-    return tokens.copyOf(count)
 }
 
 /** One TDT decoder_joint output: the best of the first [size] scores is the token, the best of the rest the duration
@@ -98,7 +81,6 @@ internal fun argmax(array: FloatArray, at: Int, size: Int): Int {
 /** The numbers an onnx-asr model's config.json names, with the defaults onnx-asr uses when it doesn't. */
 internal class AsrConfig(text: String) {
     val featuresSize = number(text, "features_size") ?: 80
-    val subsamplingFactor = number(text, "subsampling_factor") ?: 8
     val maxTokensPerStep = number(text, "max_tokens_per_step") ?: 10
 
     private fun number(text: String, name: String) =

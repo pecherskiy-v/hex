@@ -737,7 +737,7 @@ internal class KeyboardEngine(
     }
 
     /** Dictated text with only the separators missing at the cursor; mid-sentence its first word loses
-     * the capital Whisper gave it ([SpokenText.continuing], [language] as dictated or "en" translated).
+     * the capital the recognizer gave it ([SpokenText.continuing], [language] as dictated).
      * [signature] says a signature was appended (Labs › Signature): it joins the text at the cursor as
      * usual, with the signature on a line of its own. The next dictation starts on a new line below that
      * signature while the signed text is still right before the cursor, so it is never lowercased or
@@ -753,7 +753,7 @@ internal class KeyboardEngine(
         val shaped = if (!joinable) text else {
             // The keyboard's own word list for that language, when loaded, knows far more ordinary words than
             // the speech side's short list: a word it has in lowercase and the books rarely capitalise
-            // loses Whisper's capital; a name keeps it (iOS asks UITextChecker the same).
+            // loses the recognizer's capital; a name keeps it (iOS asks UITextChecker the same).
             val model = models[if (language == "no") "nb" else language]?.model
             if (model == null) SpokenText.continuing(text, before, language)
             else SpokenText.continuing(text, before, language) { model.index(it) >= 0 && (model.capitals?.percent(it) ?: -1) < 50 }

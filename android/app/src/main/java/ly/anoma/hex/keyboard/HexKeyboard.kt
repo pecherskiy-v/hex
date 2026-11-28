@@ -33,17 +33,18 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
-import ly.anoma.hex.diagnostics.Diagnostics
-import ly.anoma.hex.speech.LOW_MEMORY_NOTE
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
 import ly.anoma.hex.speech.DictationFixStore
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.FluidSpeechPro
+import ly.anoma.hex.speech.LANGUAGE_NOTE
+import ly.anoma.hex.speech.MODEL_FAILED_NOTE
+import ly.anoma.hex.speech.MODEL_MISSING_NOTE
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.MicCapture
 import ly.anoma.hex.speech.Signature
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
-import ly.anoma.hex.speech.SpeechModel
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.speechRecognizer
 import ly.anoma.hex.speech.Spoken
@@ -68,8 +69,10 @@ internal fun Context.speechNote(note: String?) = when (note) {
     "No speech heard" -> getString(R.string.keyboard_note_no_speech)
     "Speech model unavailable" -> getString(R.string.keyboard_note_model)
     "Stopped at 1 minute" -> getString(R.string.keyboard_note_minute)
-    LOW_MEMORY_NOTE -> getString(R.string.keyboard_note_low_memory)
     SERVER_UNREACHABLE_NOTE -> getString(R.string.keyboard_note_server)
+    MODEL_MISSING_NOTE -> getString(R.string.keyboard_note_model_missing)
+    MODEL_FAILED_NOTE -> getString(R.string.keyboard_note_model_failed)
+    LANGUAGE_NOTE -> getString(R.string.keyboard_note_language)
     else -> note
 }
 
@@ -108,8 +111,6 @@ class HexKeyboard : InputMethodService() {
     /** Labs › Learn from my fixes: the word pairs, their counts and when each was last made, and the
      * tracker's reports. */
     private val fixes by lazy { DictationFixStore(this) }
-    internal var nextEnglish: Boolean? = null
-    /** The options the dictation in flight started with: its language decides mid-sentence case. */
     internal val feedback by lazy { TypingPreferences(this) }
     /** The Latin layout the language key beside space switches back to: the one pinned in Settings ›
      * Keyboard › Keyboard layout, else the dictation language's own, else English. */
@@ -295,7 +296,6 @@ class HexKeyboard : InputMethodService() {
         super.onStartInput(attribute, restarting)
         typeChanged = restarting && fieldType != attribute.inputType to attribute.imeOptions
         fieldType = attribute.inputType to attribute.imeOptions
-        nextEnglish = null
         // Another field never receives an old result: its dictation is kept to offer. A restart counts too: browsers,
         // WebViews and Compose restart one view to move between their inputs, which Hex can't tell from the same field.
         field.started(attribute.packageName)
@@ -334,7 +334,6 @@ class HexKeyboard : InputMethodService() {
         view?.status(capture.phase, idleHint())
         // Hex Preview's update line (Play builds have none); never in a password field.
         Updates.keyboardShown(this, engine.secure) { view?.notice(it) }
-        Diagnostics.keyboardShown(this, info.packageName, engine.secure) { view?.notice(it) }
         viewing = true
         watchClipboard()
         offerKept()
@@ -468,8 +467,7 @@ class HexKeyboard : InputMethodService() {
             return false
         }
         engine.clearForDictation()
-        capture.start(preferences.options(nextEnglish), field.current)
-        nextEnglish = null
+        capture.start(preferences.options(), field.current)
         return true
     }
     internal fun toggleSpeech() = when (capture.phase) {
@@ -498,8 +496,7 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
-        capture.start(preferences.options(nextEnglish), field.current)
-        nextEnglish = null
+        capture.start(preferences.options(), field.current)
     }
     /** The bar's ✓: finish the dictation, or start one again after a blocked or failed start. */
     private fun tapVoice() {
@@ -584,8 +581,8 @@ class HexKeyboard : InputMethodService() {
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
         val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature)
-        engine.insertDictation(signed ?: text, if (options.translate) "en" else options.spoken.code, signed != null,
-            heard, options.learnFixes && preferences.learnFixes && !options.translate)
+        engine.insertDictation(signed ?: text, options.spoken.code, signed != null,
+            heard, options.learnFixes && preferences.learnFixes)
     }
 
     /** A dictation whose field went away, held in memory only for [KEPT_MS], never written to disk, the clipboard or a
@@ -638,7 +635,7 @@ class HexKeyboard : InputMethodService() {
     private fun leaveEditor(fieldGone: Boolean) {
         bar?.removeCallbacks(pendingLeave)
         viewing = false; watchClipboard()
-        clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
+        clearInline(); view?.reset(); view?.cancelGestures(); engine.leave()
         if (fieldGone) capture.leave() else finishSpeech()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }
     }
@@ -646,14 +643,18 @@ class HexKeyboard : InputMethodService() {
     override fun onFinishInput() { field.finished(); leaveEditor(fieldGone = true); inField = false; super.onFinishInput() }
     // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu).
     override fun onWindowHidden() { leaveEditor(fieldGone = false); collapsed = false; super.onWindowHidden() }
-    // The speech model is a few hundred MB while loaded; give it back when Android runs short. Not on
-    // TRIM_MEMORY_UI_HIDDEN, which only says the keyboard hid (every app switch), not that memory is low.
+    // Fluid Speech Pro is ~750 MB while loaded and stays between dictations, so the next one needs no
+    // load; give it back when Android runs critically short. Not on TRIM_MEMORY_UI_HIDDEN, which only says
+    // the keyboard hid (every app switch), not that memory is low.
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) SpeechModel.releaseSoon()
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL && level != TRIM_MEMORY_UI_HIDDEN) FluidSpeechPro.releaseSoon()
     }
     override fun onDestroy() {
         dropKept()
+        // The input method is going away: the model goes with it, not kept for a process that may never
+        // run a dictation again.
+        FluidSpeechPro.releaseSoon()
         getSharedPreferences("typing", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.unregisterContentObserver(dictionaryChanged); words.shutdownNow()
         viewing = false; watchClipboard()

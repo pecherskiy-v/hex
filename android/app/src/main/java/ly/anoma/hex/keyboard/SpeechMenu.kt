@@ -10,8 +10,6 @@ import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
-import ly.anoma.hex.speech.DictationModel
-import ly.anoma.hex.speech.DictationModelStore
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -21,9 +19,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                           private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
-        NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
-        Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
-        Model(R.string.dictation_model),
+        Feedback(R.string.keyboard_menu_feedback), Accents(R.string.keyboard_menu_accents),
+        Clipboard(R.string.keyboard_menu_clipboard),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
@@ -44,14 +41,9 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         values.forEach { v -> row(v, "") { pick(v) } }
     }
     /** Automatic with the language it dictates in now, in that language's own name ("Automatic · English"): it
-     * follows the keyboard layout or the phone, never the speech, so the menu says which one it is. With Labs › Automatic
-     * listens for the language choosing among several, it names none ("Automatic"), and its entry in the list names
-     * them all ([choices]: "Automatic · English, Español"). */
-    private fun automatic(choices: Boolean = false): String {
-        val among = prefs.automaticCandidates
-        if (among.size <= 1) return s(R.string.keyboard_menu_automatic) + " · " + among.first().label
-        return s(R.string.keyboard_menu_automatic) + if (choices) " · " + among.joinToString(s(R.string.language_list_separator)) { it.label } else ""
-    }
+     * follows the keyboard layout or the phone, never the speech, so the menu says which one it is. */
+    private fun automatic(): String =
+        s(R.string.keyboard_menu_automatic) + " · " + prefs.spoken.label
     /** More characters came from a key, so going back leaves the menu. */
     fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct) close() else home() }
     fun clipboardPage(direct: Boolean) {
@@ -69,18 +61,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
-                // Settings › Dictation › Dictation model's choice, here too; its page says whether the files are there.
-                row(s(R.string.dictation_model), more(DictationModelStore(context).model.label)) { show(Page.Model) }
-                if (prefs.translation && prefs.translatable)
-                    row(s(R.string.keyboard_menu_next_dictation),
-                        more(s(if (ime.nextEnglish != false) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken))) {
-                        show(Page.NextDictation)
-                    }
                 row(s(R.string.keyboard_menu_feedback), s(R.string.keyboard_menu_arrow)) { show(Page.Feedback) }
                 row(s(R.string.keyboard_menu_clean), onOff(prefs.clean)) { prefs.clean = !prefs.clean; home() }
-                row(s(R.string.keyboard_menu_translate), onOff(prefs.translation)) {
-                    prefs.translation = !prefs.translation; ime.nextEnglish = null; home()
-                }
                 // Labs › Keyboard › Volume in the Hex menu: Android's own volume panel, as a volume key shows it. The
                 // volume stays as it is until the person moves a slider; the keyboard and its field stay open.
                 if (ime.feedback.volumeInMenu) row(s(R.string.keyboard_menu_volume), "") { close(); showVolumePanel() }
@@ -99,19 +81,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 prefs.style = value; home()
             } }
             Page.Language -> (listOf(null) + DictationLanguage.entries).forEach { value ->
-                row(value?.label ?: automatic(choices = true), if (prefs.language == value) chosen else "") {
-                    prefs.language = value; ime.nextEnglish = null; close()
-                }
-            }
-            Page.Model -> DictationModel.entries.forEach { value ->
-                row(value.label, if (DictationModelStore(context).model == value) chosen else "") {
-                    DictationModelStore(context).model = value; home()
-                }
-            }
-            Page.NextDictation -> listOf(true, false).forEach { english ->
-                row(s(if (english) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken),
-                    if ((ime.nextEnglish ?: true) == english) chosen else "") {
-                    ime.nextEnglish = english; close()
+                row(value?.label ?: automatic(), if (prefs.language == value) chosen else "") {
+                    prefs.language = value; close()
                 }
             }
             Page.Accents -> Unit

@@ -41,10 +41,7 @@ import ly.anoma.hex.speech.lastDictation
 internal fun DiagnosticsPage() {
     val context = LocalContext.current
     val facts by Diagnostics.facts.collectAsState()
-    val app by Diagnostics.app.collectAsState()
-    val keyboard by Diagnostics.keyboard.collectAsState()
     val last by lastDictation.collectAsState()
-    val busy = app is Diagnostics.Speed.Running || keyboard is Diagnostics.Speed.Running
     val view = LocalView.current
     // The tap counts change while the person types in another app: read again on coming back and after each test tap.
     var taps by remember { mutableStateOf(Diagnostics.tapCounts()) }
@@ -56,15 +53,6 @@ internal fun DiagnosticsPage() {
     }
     Label(stringResource(R.string.diagnostics_contents), muted = true, size = 14, lines = Int.MAX_VALUE)
     Card { Entry(stringResource(R.string.diagnostics_check), value = "", action = { Diagnostics.check(context) }) }
-    Group(stringResource(R.string.diagnostics_speed)) {
-        Label(stringResource(R.string.diagnostics_speed_detail), size = 14, muted = true, lines = Int.MAX_VALUE,
-            mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
-        Entry(stringResource(R.string.diagnostics_run_app), status(app), "",
-            if (busy) null else ({ Diagnostics.runInApp(context) }))
-        Rule()
-        Entry(stringResource(R.string.diagnostics_run_keyboard), status(keyboard) ?: stringResource(R.string.diagnostics_run_keyboard_detail), "",
-            if (busy) null else Diagnostics::runInKeyboard)
-    }
     Group(stringResource(R.string.diagnostics_haptics)) {
         Label(stringResource(R.string.diagnostics_haptics_detail), size = 14, muted = true, lines = Int.MAX_VALUE,
             mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
@@ -82,11 +70,11 @@ internal fun DiagnosticsPage() {
         Rule()
         Entry(stringResource(R.string.diagnostics_pulse), stringResource(R.string.diagnostics_pulse_detail), "", { Diagnostics.strongPulse(context) })
     }
-    if (facts == null && app == Diagnostics.Speed.Idle && keyboard == Diagnostics.Speed.Idle && last == null) {
+    if (facts == null && last == null) {
         Label(stringResource(R.string.diagnostics_none), muted = true, size = 14, lines = Int.MAX_VALUE)
         return
     }
-    val text = report(facts, app, keyboard, taps, last)
+    val text = report(facts, taps, last)
     var copied by remember(text) { mutableStateOf(false) }
     Card {
         SelectionContainer {
@@ -108,12 +96,4 @@ internal fun DiagnosticsPage() {
         Label(title, muted = true, size = 14, mod = Modifier.padding(start = 16.dp))
         Card { content() }
     }
-}
-
-@Composable private fun status(speed: Diagnostics.Speed) = when (speed) {
-    Diagnostics.Speed.Idle -> null
-    Diagnostics.Speed.Waiting -> stringResource(R.string.diagnostics_waiting)
-    is Diagnostics.Speed.Running -> stringResource(R.string.diagnostics_running, speed.done + 1, speed.total)
-    is Diagnostics.Speed.Done -> stringResource(R.string.diagnostics_done)
-    Diagnostics.Speed.Failed -> stringResource(R.string.diagnostics_failed)
 }

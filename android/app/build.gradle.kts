@@ -1,7 +1,3 @@
-import java.net.URI
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Properties
 
@@ -9,40 +5,6 @@ plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
-}
-
-// Resolved at build time only. A clean install works with airplane mode on.
-val modelAssets = layout.buildDirectory.dir("generated/whisper/assets")
-val modelRevision = "5359861c739e955e79d9a303bcbc70fb988958b1"
-val modelSha256 = "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
-val prepareSpeechModel by tasks.registering {
-    val modelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/$modelRevision/ggml-tiny-q5_1.bin"
-    inputs.property("url", modelUrl)
-    inputs.property("sha256", modelSha256)
-    val destination = modelAssets.map { it.file("whisper-tiny.bin") }
-    outputs.file(destination)
-    doLast {
-        val file = destination.get().asFile
-        file.parentFile.mkdirs()
-        val part = Files.createTempFile(file.parentFile.toPath(), "whisper", ".part")
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            URI(modelUrl).toURL().openConnection().apply {
-                connectTimeout = 30_000
-                readTimeout = 120_000
-            }.getInputStream().use { stream ->
-                DigestInputStream(stream, digest).use { input ->
-                    Files.newOutputStream(part).use { output -> input.copyTo(output) }
-                }
-            }
-            check(digest.digest().joinToString("") { "%02x".format(it) } == modelSha256) {
-                "Whisper model checksum mismatch"
-            }
-            Files.move(part, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(part)
-        }
-    }
 }
 
 // Resolve the key relative to its private properties file, never to a checked-in path.
@@ -99,14 +61,6 @@ android {
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
         ndk { abiFilters += "arm64-v8a" }
-        externalNativeBuild.cmake {
-            arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-            targets += listOf("hexspeech", "hexenglish")
-        }
-    }
-    externalNativeBuild.cmake {
-        path = file("src/main/cpp/CMakeLists.txt")
-        version = "3.22.1"
     }
     signingConfigs {
         create("upload") {
@@ -145,13 +99,9 @@ android {
     }
     sourceSets["debug"].java.srcDir("src/play/java")
     sourceSets["release"].java.srcDir("src/play/java")
-    // Labs › Diagnostics' speed-test clip ships only where the page does.
-    sourceSets["debug"].assets.srcDir("src/diagnostics/assets")
-    sourceSets["preview"].assets.srcDir("src/diagnostics/assets")
     packaging.resources.excludes += "DebugProbesKt.bin"
     buildFeatures { compose = true; buildConfig = true }
-    androidResources { noCompress += listOf("bin", "hextm", "valid", "capitals") }
-    sourceSets["main"].assets.srcDir(modelAssets)
+    androidResources { noCompress += listOf("hextm", "valid", "capitals") }
     // The same plain-text Android policy ships in Settings and in the Play listing drafts.
     sourceSets["main"].assets.srcDir(rootProject.file("play/policy"))
     // The Hex words file's shared cases, read by path rather than copied (docs/specs/hex-words.md).
@@ -199,10 +149,10 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, verifyInter, verifyTypingModels) }
-// Every native library the APK ships, Hex's own and AndroidX's prebuilt ones, gets the check Hex's get when they are built
-// (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or loads a shared object, and
-// nothing exported but JNI entry points.
+tasks.named("preBuild").configure { dependsOn(verifyInter, verifyTypingModels) }
+// Every native library the APK ships — onnxruntime's and AndroidX's prebuilt ones — gets the check Hex's own libraries
+// got when they were built (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or
+// loads a shared object, and nothing exported but JNI entry points.
 tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview)NativeLibs")) }.configureEach {
     val script = file("src/main/cpp/check-imports.cmake")
     val cmake = android.sdkDirectory.resolve("cmake/3.22.1/bin/cmake")
@@ -228,8 +178,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // The keyboard's emoji panel (Apache 2.0): categories, recents and skin tones, all kept on the device.
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
-    // Settings › Dictation › Dictation model's Fluid Speech Pro and GigaAM: onnx-asr's int8 models, run offline
-    // through ONNX Runtime's Android package (MIT; its model files are pushed to the phone, never bundled).
+    // The phone's own model, Fluid Speech Pro (Settings › Dictation): onnx-asr's int8 model, run offline through
+    // ONNX Runtime's Android package (MIT; its files are pushed to the phone, never bundled).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     testImplementation("junit:junit:4.13.2")
     // The decode paths run on the JVM in tests, against the same model files the phone will have: the desktop

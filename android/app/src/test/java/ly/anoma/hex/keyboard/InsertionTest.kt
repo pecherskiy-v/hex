@@ -72,7 +72,7 @@ class InsertionTest {
     private fun styled(text: String, style: Style = Style.Polished, language: String? = null, period: Boolean = true) =
         SpokenText.style(text, style, language, period)
     private fun pipeline(text: String, style: Style, spoken: DictationLanguage = DictationLanguage.English, lowercase: Boolean = false) =
-        SpokenText.format(text, SpeechOptions(style, spoken, false, false, lowercase))
+        SpokenText.format(text, SpeechOptions(style, spoken, false, lowercase))
 
     @Test fun stylesKeepAnAddressWhole() {
         assertEquals("john@gmail.com", styled("john@gmail.com"))
@@ -300,7 +300,7 @@ class InsertionTest {
     // iOS TranscriptCleanupTests: Format lists and Spoken punctuation inside the styles.
     private fun spoken(text: String, style: Style, lists: Boolean = true, punctuation: Boolean = true, period: Boolean = true,
                        lowercase: Boolean = false, spoken: DictationLanguage = DictationLanguage.English) =
-        SpokenText.format(text, SpeechOptions(style, spoken, false, false, lowercase, period, lists, punctuation))
+        SpokenText.format(text, SpeechOptions(style, spoken, false, lowercase, period, lists, punctuation))
 
     @Test fun listsInsideTheStyles() {
         val plan = "Um, so the plan is, first, um, call the bank, second, pay rent. Thanks!"
@@ -377,7 +377,7 @@ class InsertionTest {
     // iOS TranscriptCleanupTests and CustomVocabularyTests: vocabulary before cleanup and after the style.
     @Test fun vocabularySpellsBeforeAndAfterTheStyle() {
         fun spelled(text: String, style: Style, lowercase: Boolean = false, terms: List<String> = listOf("iPhone")) =
-            SpokenText.format(text, SpeechOptions(style, DictationLanguage.English, false, false, lowercase, vocabulary = terms))
+            SpokenText.format(text, SpeechOptions(style, DictationLanguage.English, false, lowercase, vocabulary = terms))
         val heard = "Yeah, text John about the iphone order."
         assertEquals("Yeah, text John about the iPhone order.", spelled(heard, Style.Polished))
         assertEquals("yeah, text john about the iphone order.", spelled(heard, Style.Polished, lowercase = true))
@@ -499,26 +499,7 @@ class InsertionTest {
         assertEquals(DictationLanguage.Norwegian, DictationLanguage.automatic(null, listOf("nb")))
         assertEquals(DictationLanguage.English, DictationLanguage.automatic(null, listOf("ja")))
     }
-    @Test fun automaticListensForTheKeyboardsAndThePhonesLanguages() {
-        // The keyboard's language first, then the phone's other languages Hex dictates, then the last one picked by hand.
-        assertEquals(listOf(DictationLanguage.English, DictationLanguage.Spanish),
-            DictationLanguage.candidates(DictationLanguage.English, listOf("en", "es"), null))
-        assertEquals(listOf(DictationLanguage.Spanish, DictationLanguage.English),
-            DictationLanguage.candidates(DictationLanguage.Spanish, listOf("en", "es"), null))
-        assertEquals(listOf(DictationLanguage.German, DictationLanguage.English, DictationLanguage.Italian),
-            DictationLanguage.candidates(DictationLanguage.German, listOf("en"), DictationLanguage.Italian))
-        // At most three, the pick last.
-        assertEquals(listOf(DictationLanguage.English, DictationLanguage.Spanish, DictationLanguage.German),
-            DictationLanguage.candidates(DictationLanguage.English, listOf("es", "de", "fr"), DictationLanguage.Italian))
-        // Bokmål and Nynorsk are one; Danish, Swedish and languages Hex doesn't dictate never count.
-        assertEquals(listOf(DictationLanguage.English, DictationLanguage.Norwegian),
-            DictationLanguage.candidates(DictationLanguage.English, listOf("nb", "nn", "da", "sv", "ja"), null))
-        // One language: nothing to choose among, so dictation runs as it does with the lab off.
-        assertEquals(listOf(DictationLanguage.English), DictationLanguage.candidates(DictationLanguage.English, listOf("en", "zh"), null))
-        assertEquals(listOf(DictationLanguage.English),
-            DictationLanguage.candidates(DictationLanguage.English, listOf("en"), DictationLanguage.English))
-    }
-    @Test fun whisperHearsTheSpeechAndAMarginNotTheQuietAround() {
+    @Test fun dictationHearsTheSpeechAndAMarginNotTheQuietAround() {
         val second = 16_000
         // A tap, 3 s of speech from 1 s, then quiet to the 60 s limit: 0.3 s before it to 0.5 s after it.
         assertEquals(second * 7 / 10 until second * 9 / 2, speechSpan(second, 4 * second, 60 * second))
@@ -540,7 +521,7 @@ class InsertionTest {
         assertEquals(100 * block, e.last)
         // Syllables with short gaps between them are one stretch; a short word on its own still counts.
         assertEquals(40 * block, edges(10..12, 15..17, 20..22, 37..39).last)
-        // Only clicks: no speech found, so Whisper gets the whole recording.
+        // Only clicks: no speech found, so the model gets the whole recording.
         assertEquals(-1, edges(5..6, 200..201).first)
     }
     @Test fun frenchItalianAndDutchAreDictationLanguages() {
@@ -567,7 +548,7 @@ class InsertionTest {
         assertEquals(DictationLanguage.Portuguese, DictationLanguage.matching("pt"))
         assertEquals(Spoken.Portuguese, DictationLanguage.Portuguese.layout)
         fun format(text: String, style: Style) = SpokenText.format(text, SpeechOptions(style, DictationLanguage.Portuguese,
-            clean = true, translate = false, formatLists = true, spokenPunctuation = true))
+            clean = true, formatLists = true, spokenPunctuation = true))
         // English cleanup would drop "um" (a filler there, "a" here) and read "no" as a correction.
         assertEquals("Fiquei no hotel um dia, não dois.", format("fiquei no hotel um dia, não dois", Style.Polished))
         assertEquals("Primeiro, um café.", format("primeiro, um café", Style.Polished))
@@ -596,14 +577,14 @@ class InsertionTest {
         assertEquals(PhoneLanguage(DictationLanguage.German, automatic = false), phoneLanguage(null, Spoken.German, listOf(Locale.forLanguageTag("pt-BR"), Locale.ENGLISH)))
     }
     @Test fun polishAndRussianAreDictationLanguagesWithoutEnglishRules() {
-        // Polish and Russian phones used to fall back to English, and Whisper told "en" translates.
+        // Polish and Russian phones used to fall back to English.
         assertEquals(DictationLanguage.Polish, DictationLanguage.automatic(null, listOf("pl", "en")))
         assertEquals(DictationLanguage.Russian, DictationLanguage.automatic(null, listOf("ru")))
         assertEquals(DictationLanguage.Russian, DictationLanguage.matching("ru"))
         assertEquals(null, DictationLanguage.Polish.layout)
         assertEquals(null, DictationLanguage.Russian.layout)
         fun format(text: String, style: Style, language: DictationLanguage) = SpokenText.format(text, SpeechOptions(style, language,
-            clean = true, translate = false, formatLists = true, spokenPunctuation = true))
+            clean = true, formatLists = true, spokenPunctuation = true))
         // Cleanup has no Polish rules, so the particle "no" ("well") is not English's correction marker.
         assertEquals("Kupię dwa, no, trzy bilety.", format("kupię dwa, no, trzy bilety", Style.Polished, DictationLanguage.Polish))
         assertEquals("dziękuję za pomoc", format("Dziękuję za pomoc.", Style.Casual, DictationLanguage.Polish))

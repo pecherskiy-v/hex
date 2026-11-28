@@ -1,16 +1,9 @@
-Whisper model weights by OpenAI; Q5_1 conversion distributed by Georgi Gerganov. MIT.
-whisper.cpp and ggml by Georgi Gerganov and contributors. MIT.
-Faster English dictation (Labs): Parakeet TDT-CTC 110M model weights by NVIDIA, CC BY 4.0, converted to GGUF and
-quantized to 8 bits by the transcribe.cpp authors; downloaded only when you ask. See parakeet-model.txt.
-Dictation model › Fluid Speech Pro: model weights by FluidVoice, CC BY 4.0 — built on NVIDIA Parakeet TDT 0.6B v3
-and Moondream Parakeet Ultra, CC BY 4.0 — converted to int8 ONNX in onnx-asr's format; copied to the phone's own
-files by hand, never bundled or downloaded. See cc-by-4.0.txt.
-Dictation model › GigaAM: GigaAM v3 CTC model weights by the GigaAM authors, int8 ONNX conversion by Ivan Stupakov,
-MIT. Copied to the phone by hand as well. See gigaam-model.txt.
-Dictation model (both): ONNX Runtime by Microsoft and contributors, MIT; the onnx-asr preprocessing models by the
-onnx-asr authors. See onnxruntime.txt.
-transcribe.cpp by the transcribe.cpp authors, with ggml, miniz and Silero VAD code. MIT. See transcribe.cpp.txt.
-Kotlin and AndroidX: Apache License 2.0. LLVM libc++: Apache 2.0 with LLVM exceptions.
+The phone's dictation model, Fluid Speech Pro (Settings › Dictation): model weights by FluidVoice, CC BY 4.0 —
+built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra, CC BY 4.0 — converted to int8 ONNX in onnx-asr's
+format; copied to the phone's own files by hand, never bundled or downloaded. See cc-by-4.0.txt.
+ONNX Runtime by Microsoft and contributors, MIT; the onnx-asr preprocessing models by the onnx-asr authors.
+See onnxruntime.txt.
+Kotlin and AndroidX: Apache License 2.0.
 The keyboard's emoji panel: the AndroidX emoji picker and Guava, by Google. Apache License 2.0.
 The keyboard's emoji suggestions: Unicode emoji-test.txt 18.0 and CLDR 49 names and
 keywords, Unicode License v3. Full licence: unicode.txt.

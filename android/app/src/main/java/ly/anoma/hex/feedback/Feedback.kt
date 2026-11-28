@@ -27,7 +27,7 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.roundToInt
 import ly.anoma.hex.BuildConfig
-import ly.anoma.hex.speech.ModelStore
+import ly.anoma.hex.speech.FluidSpeechPro
 import ly.anoma.hex.speech.SpeechPreferences
 
 /** The feedback form's state, kept for the process so turning the phone mid-send loses nothing. The form is
@@ -109,9 +109,8 @@ internal object Feedback {
         val metadata = linkedMapOf(
             "screen" to screen,
             "channel" to if (BuildConfig.BUILD_TYPE == "preview") "preview" else "play",
-            "speech_model" to (if (ModelStore.small.installed(context) != null) "whisper-small-q5_1" else "whisper-tiny-q5_1") +
-                // Labs › Faster English dictation, when it is on and downloaded.
-                if (SpeechPreferences(context).fastEnglish && ModelStore.english.installed(context) != null) "+parakeet-tdt_ctc-110m-q8_0" else "",
+            // The on-device model, which may not be on this phone at all: its files say which.
+            "speech_model" to (if (FluidSpeechPro.present(context)) "fluid-speech-pro" else "none"),
             "dictation_language" to SpeechPreferences(context).spoken.code)
         if (BuildConfig.DEBUG) metadata["build_type"] = BuildConfig.BUILD_TYPE
         return FeedbackContext(info.versionName.orEmpty(), info.longVersionCode.toString(), "Android ${Build.VERSION.RELEASE}",

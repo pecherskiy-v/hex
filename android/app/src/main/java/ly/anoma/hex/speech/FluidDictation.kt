@@ -1,0 +1,37 @@
+package ly.anoma.hex.speech
+
+import android.content.Context
+
+/** The notes a Fluid Speech Pro dictation fails with, as MicCapture's are: English sentences, shown in the
+ * person's language by speechNote's map. The model's files not being on the phone is said plainly — never a
+ * dictation that quietly comes back with nothing. */
+internal const val MODEL_MISSING_NOTE = "The dictation model isn’t on this phone."
+internal const val MODEL_FAILED_NOTE = "The dictation model didn’t load. Try again."
+/** Fluid Speech Pro writes Russian and English; anything else needs the network server. */
+internal const val LANGUAGE_NOTE = "This language needs the network server (Settings › Dictation)."
+
+/** The local half of dictation: Fluid Speech Pro, the only model on the phone (its files are pushed by hand to
+ * Android/data/ly.anoma.hex/files/models/fluid-speech-pro, never bundled or downloaded). [speechRecognizer] puts
+ * [NetworkSpeech] in front of it; when the server can't be reached, this is what answers. A dictation the model
+ * can't write (another language) or couldn't run (its files missing, or a load that failed) says so in its note
+ * rather than falling silent. */
+internal class FluidDictation(private val app: Context) : Recognizer {
+    override fun prepare(options: SpeechOptions): Boolean =
+        if (FluidSpeechPro.applies(options) && FluidSpeechPro.present(app)) FluidSpeechPro.prepare(app) else false
+
+    override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
+        if (!FluidSpeechPro.applies(options)) return Heard(null, LANGUAGE_NOTE)
+        // Whether it can run is its files being there, checked before anything loads.
+        if (!FluidSpeechPro.present(app)) return Heard(null, MODEL_MISSING_NOTE)
+        return when (val run = FluidSpeechPro.decode(app, pcm, count, job)) {
+            is OnnxRun.Text -> Heard(run.text)
+            is OnnxRun.LoadFailed -> Heard(null, MODEL_FAILED_NOTE)
+            is OnnxRun.Failed ->
+                // A dictation the person discarded says nothing about the model; its empty result is not an error.
+                if (FluidSpeechPro.abandoned(job)) Heard(null) else Heard(null, "Couldn’t transcribe. Try again.")
+        }
+    }
+
+    override fun abort(job: Long) = FluidSpeechPro.abort(job)
+    override fun spent(job: Long) = FluidSpeechPro.spent(job)
+}

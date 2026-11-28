@@ -17,24 +17,24 @@ internal enum class SpeechPhase { Idle, Opening, Listening, Transcribing }
 
 private const val LOG_TAG = "HexSpeech"
 
-/** Audio Whisper hears before the first voiced 40 ms block and after the last. A word's soft edges (an
+/** Audio the recognizer hears before the first voiced 40 ms block and after the last. A word's soft edges (an
  * initial "h" or "f", a final "s" or "t", a quiet speaker's last syllable) can sit under the voiced test's
  * −48 dBFS for a few hundred milliseconds. The 40 benchmark clips and 15 long ones kept the same text with
  * 0.3, 0.4 and 0.5 s after the speech; the longer end costs nothing measurable, so it gets 0.5 s. */
 internal const val SPEECH_LEAD_MS = 300
 internal const val SPEECH_TAIL_MS = 500
 
-/** The part of a recording Whisper transcribes: from [SPEECH_LEAD_MS] before the speech ([first], -1 for none:
- * all of it) to [SPEECH_TAIL_MS] after it ([last], where it ends), within the [count] samples recorded ([SpeechEdges]).
- * Quiet around the speech only slows Whisper (3 s of speech in a 60 s recording took 8.5× as long) and
- * invites stray words ("you", a repeated sentence); pauses between words stay. */
+/** The part of a recording the recognizer transcribes: from [SPEECH_LEAD_MS] before the speech ([first], -1 for
+ * none: all of it) to [SPEECH_TAIL_MS] after it ([last], where it ends), within the [count] samples recorded
+ * ([SpeechEdges]). Quiet around the speech only slows the model (3 s of speech in a 60 s recording took 8.5× as
+ * long) and invites stray words ("you", a repeated sentence); pauses between words stay. */
 internal fun speechSpan(first: Int, last: Int, count: Int, rate: Int = 16_000): IntRange =
     if (first < 0) 0 until count
     else maxOf(0, first - rate * SPEECH_LEAD_MS / 1000) until minOf(count, last + rate * SPEECH_TAIL_MS / 1000)
 
 /** Voiced 40 ms blocks less than SPEECH_GAP_MS apart form a stretch, which is speech once it holds SPEECH_MIN_MS of
  * voice. A click, a knock or the tap on ✓ (one or two loud blocks) away from the speech never is, so it doesn't stretch
- * what Whisper hears; any word is longer. */
+ * what the model hears; any word is longer. */
 internal const val SPEECH_GAP_MS = 300
 internal const val SPEECH_MIN_MS = 120
 
@@ -55,7 +55,7 @@ internal class SpeechEdges(private val rate: Int = 16_000) {
     }
 }
 
-/** Names a dictation's decode to whisper.cpp, in this process (Home and the keyboard share the model). */
+/** Names a dictation's decode to its recognizer, in this process (Home and the keyboard share the model). */
 private val jobs = AtomicLong()
 
 /** Where a dictation was made, for Labs › Diagnostics' last dictation. */
@@ -76,16 +76,14 @@ internal fun modelAtTick(tick: Long, prepared: Long, prepareLoaded: Boolean, dec
     else -> ModelAtTick.Loaded
 }
 
-/** The last dictation that reached a speech model, for Labs › Diagnostics: durations only, never what was said or typed.
+/** The last dictation that reached a recognizer, for Labs › Diagnostics: durations only, never what was said or typed.
  * Times are ms after ✓ (after recording stopped when it stopped at 1 minute, [tick] false); [insertedMs] is null
- * when no text went in. [timings] are whisper.cpp's (Whisper.timings; null when today's model didn't run, since the
- * faster model gives no split), [cpuMs] the process's processor time during the decode (-1: unreadable), [ran] the
- * model that wrote the text, [threads] the threads it ran on (0: not known) and [choice] the language Labs › Automatic
- * listens for the language chose (null with the lab off). */
+ * when no text went in. [cpuMs] is the process's processor time during the decode (-1: unreadable), [ran] the model
+ * that wrote the text and [threads] the threads it ran on (0: not known). */
 internal class DictationTimes(val place: DictationPlace, val recordedMs: Long, val keptMs: Long, val model: ModelAtTick,
                               val modelReadyMs: Long, val tick: Boolean, val stoppedMs: Long, val decodeStartedMs: Long,
-                              val decodeEndedMs: Long, val insertedMs: Long?, val cpuMs: Long, val timings: LongArray?,
-                              val ran: RanOn = RanOn.Standard, val threads: Int = 0, val choice: LanguageChoice? = null)
+                              val decodeEndedMs: Long, val insertedMs: Long?, val cpuMs: Long,
+                              val ran: RanOn = RanOn.Fluid, val threads: Int = 0)
 
 /** Held in memory only, so it goes when Hex's process ends; Home and the keyboard share the process. */
 internal val lastDictation = MutableStateFlow<DictationTimes?>(null)
@@ -113,8 +111,6 @@ internal class MicCapture(
         var text: String? = null
         /** What the model heard, before formatting: Labs › Learn from my fixes follows the raw words. */
         var heard: String? = null
-        /** [options] in the language Labs › Automatic listens for the language chose for it, once decoded. */
-        var written: SpeechOptions? = null
         // Labs › Diagnostics' last dictation: System.nanoTime of each step (0: not reached) and sample counts.
         @Volatile var tickAt = 0L
         var preparedAt = 0L
@@ -122,7 +118,7 @@ internal class MicCapture(
         var stoppedAt = 0L
         var recorded = 0
         var kept = 0
-        var spent: SpeechModel.Spent? = null
+        var spent: Spent? = null
     }
     private val main = Handler(Looper.getMainLooper())
     private val recorder = Executors.newSingleThreadExecutor { Thread(it, "Hex dictation") }
@@ -131,7 +127,7 @@ internal class MicCapture(
     private var active: Ticket? = null
     /** Dictations that stopped recording, oldest first, until their text is inserted. */
     private val queue = ArrayDeque<Ticket>()
-    /** The dictation Whisper is decoding, so discarding it stops the decode. */
+    /** The dictation the recognizer is decoding, so discarding it stops the decode. */
     @Volatile private var decoding: Ticket? = null
     var phase = SpeechPhase.Idle
         private set
@@ -212,36 +208,32 @@ internal class MicCapture(
     }
 
     /** A dictation ends: recording stopped with nothing to transcribe, or its text is ready. */
-    private fun complete(ticket: Ticket, note: String? = null, text: String? = null, heard: String? = null,
-                         written: SpeechOptions? = null) = main.post {
+    private fun complete(ticket: Ticket, note: String? = null, text: String? = null, heard: String? = null) = main.post {
         if (active === ticket) active = null
         if (ticket.cancelled) { publish(current()); return@post }
-        ticket.done = true; ticket.note = note; ticket.text = text; ticket.heard = heard; ticket.written = written
+        ticket.done = true; ticket.note = note; ticket.text = text; ticket.heard = heard
         if (ticket !in queue) queue.addLast(ticket)
         var shown: String? = null
         while (queue.firstOrNull()?.done == true) {
             val next = queue.removeFirst()
             if (!next.left) shown = next.note ?: shown
-            next.text?.let { insert(it, next.heard ?: it, next.written ?: next.options, next.field) }
+            next.text?.let { insert(it, next.heard ?: it, next.options, next.field) }
             next.spent?.let {
-                val times = durations(next, it, if (next.text != null) System.nanoTime() else 0L)
-                lastDictation.value = times
-                // Labs › Pick the English model for this phone: numbers only, and never at a dictation's cost.
-                try { recognizer.timed(times, next.options) } catch (_: Exception) {}
+                lastDictation.value = durations(next, it, if (next.text != null) System.nanoTime() else 0L)
             }
         }
         publish(current(), shown)
     }
 
     /** [ticket]'s durations once its text went in at [inserted] (0: no text). Arithmetic only. */
-    private fun durations(ticket: Ticket, spent: SpeechModel.Spent, inserted: Long): DictationTimes {
+    private fun durations(ticket: Ticket, spent: Spent, inserted: Long): DictationTimes {
         val base = if (ticket.tickAt != 0L) ticket.tickAt else ticket.stoppedAt
         fun ms(at: Long) = (at - base) / 1_000_000
         return DictationTimes(place, ticket.recorded * 1000L / 16_000, ticket.kept * 1000L / 16_000,
             modelAtTick(ticket.tickAt, ticket.preparedAt, ticket.prepareLoaded, spent.loaded),
             if (ticket.preparedAt != 0L) ms(ticket.preparedAt) else 0,
             ticket.tickAt != 0L, ms(ticket.stoppedAt), ms(spent.startedAt), ms(spent.endedAt),
-            if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.timings, spent.ran, spent.threads, spent.choice)
+            if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.ran, spent.threads)
     }
 
     /** Recording stopped with audio to transcribe: queue it behind earlier dictations. [note] goes with its text. */
@@ -258,12 +250,11 @@ internal class MicCapture(
                 val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
                 ticket.spent = recognizer.spent(ticket.job)
                 if (ticket.cancelled) return@execute
-                // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
-                val options = heard.spoken?.let(ticket.options::writtenIn) ?: ticket.options
-                when (val text = heard.text?.let { SpokenText.format(it, options) }) {
-                    null -> complete(ticket, "Couldn’t transcribe. Try again.")
+                when (val text = heard.text?.let { SpokenText.format(it, ticket.options) }) {
+                    // A failure that said why (the model's files missing, say) is never left silent.
+                    null -> complete(ticket, heard.note ?: "Couldn’t transcribe. Try again.")
                     "" -> complete(ticket, "No speech heard")
-                    else -> complete(ticket, dictationNote(note, heard.note), text, heard.text, options)
+                    else -> complete(ticket, dictationNote(note, heard.note), text, heard.text)
                 }
             } catch (_: UnsatisfiedLinkError) {
                 complete(ticket, "Speech model unavailable")
@@ -332,7 +323,7 @@ internal class MicCapture(
             complete(ticket, "No speech heard")
             return
         }
-        // Whisper hears the speech and its margins, at least 1.1 s (zeros after it, as before).
+        // The model hears the speech and its margins, at least 1.1 s (zeros after it, as before).
         val kept = span.last + 1 - span.first
         ticket.kept = kept
         if (span.first > 0) pcm.copyInto(pcm, 0, span.first, span.last + 1)
