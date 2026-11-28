@@ -12,6 +12,10 @@
   <string>6.0</string>
   <key>CFBundleName</key>
   <string>HexInput</string>
+  <!-- What the input source list and the input menu show (the mode carries
+       no localized name of its own). -->
+  <key>CFBundleDisplayName</key>
+  <string>Hex</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -19,24 +23,61 @@
   <key>CFBundleVersion</key>
   <string>0</string>
   <!-- The Mach name IMKServer listens on; the input method's controller
-       class comes from NSPrincipalClass. -->
+       class is named by InputMethodServerControllerClass, the key IMKServer
+       itself reads. -->
   <key>InputMethodConnectionName</key>
   <string>HexInput_Connection</string>
+  <key>InputMethodServerControllerClass</key>
+  <string>HexInputController</string>
   <key>LSBackgroundOnly</key>
   <true/>
   <key>NSPrincipalClass</key>
-  <string>HexInputController</string>
+  <string>NSApplication</string>
+  <!-- The languages the input source list groups this method under. -->
+  <key>TISIntendedLanguage</key>
+  <string>en</string>
   <!-- The input source the person adds under System Settings › Keyboard ›
-       Input Sources, listed as "Hex". -->
+       Input Sources, listed as "Hex". That list is built from the input
+       modes in ComponentInputModeDict, never from the component itself, so
+       a component without modes registers (TISRegisterInputSource returns
+       noErr) yet never appears anywhere. The mode's TISInputSourceID is the
+       input source ID Hex looks up and selects. -->
   <key>tsInputSourceID</key>
   <string>anomaly.hex.input</string>
   <key>tsInputSourceLocalizedName</key>
   <string>Hex</string>
   <key>tsInputSourceType</key>
   <string>Input Method</string>
-  <key>tsInputMethodCharacterRepertoire</key>
+  <key>tsInputMethodCharacterRepertoireKey</key>
   <array>
     <string>Latn</string>
   </array>
+  <key>ComponentInputModeDict</key>
+  <dict>
+    <key>tsInputModeListKey</key>
+    <dict>
+      <key>anomaly.hex.input</key>
+      <dict>
+        <key>TISInputSourceID</key>
+        <string>anomaly.hex.input</string>
+        <key>tsInputModeCharacterRepertoireKey</key>
+        <array>
+          <string>Latn</string>
+        </array>
+        <key>tsInputModeDefaultStateKey</key>
+        <true/>
+        <key>tsInputModeIsVisibleKey</key>
+        <true/>
+        <key>tsInputModePrimaryInScriptKey</key>
+        <false/>
+        <key>tsInputModeScriptKey</key>
+        <string>smUnicodeScript</string>
+      </dict>
+    </dict>
+    <key>tsVisibleInputModeOrderedArrayKey</key>
+    <array>
+      <string>anomaly.hex.input</string>
+    </array>
+  </dict>
 </dict>
 </plist>

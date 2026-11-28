@@ -25,6 +25,12 @@ fi
 rm -rf "$BUNDLE_DIR"
 mkdir -p "$BUNDLE_DIR/Contents/MacOS"
 cp "$SRC_DIR/Info.plist" "$BUNDLE_DIR/Contents/Info.plist"
+# The test build's input source ID also names the input mode inside
+# ComponentInputModeDict, and a dictionary key cannot be set by PlistBuddy,
+# so every occurrence is rewritten at once.
+if [ "$bundle_id" != anomaly.hex.input ]; then
+    sed -i '' "s/anomaly\.hex\.input/$bundle_id/g" "$BUNDLE_DIR/Contents/Info.plist"
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$BUNDLE_DIR/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$BUNDLE_DIR/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$BUNDLE_DIR/Contents/Info.plist"
