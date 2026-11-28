@@ -910,6 +910,12 @@ fn model_selection_where(
             ));
         }
     }
+    if parsed == Some(TranscriptionModelId::NetworkServer) && !crate::labs::network_server() {
+        return Err(ControlError::new(
+            "model-unavailable",
+            "Turn on Labs › Network server: hex labs on network-server",
+        ));
+    }
     if parsed == Some(TranscriptionModelId::ParakeetUltra) && !crate::labs::parakeet_ultra() {
         return Err(ControlError::new(
             "model-unavailable",

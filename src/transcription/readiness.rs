@@ -74,6 +74,9 @@ pub fn vocabulary_use_label(use_kind: VocabularyUse) -> &'static str {
 /// Where `model`'s file is or comes from, as `hex model list` and the local
 /// API say it: `found: owner/name@abcdef1`, `imported`, `hex`, or `download`.
 fn model_source_with(model: &ModelDefinition, installed: bool) -> String {
+    if model.id == TranscriptionModelId::NetworkServer {
+        return "network".into();
+    }
     let here = model_path(model)
         .ok()
         .filter(|_| installed)

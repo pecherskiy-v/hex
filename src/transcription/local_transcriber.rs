@@ -17,7 +17,10 @@ use crate::transcription::{pad_gguf_samples, requires_closing_mark, trailing_sil
 /// A word or segment's start and end (ms from the clip's start) and text.
 pub type TimedSpan = (i64, i64, String);
 
-pub struct LocalTranscriber {
+mod network;
+pub use network::LocalTranscriber;
+
+pub struct GgufTranscriber {
     session: OfflineGgufSession,
     selection: TranscriptionSelection,
     options: RunOptions,
@@ -362,7 +365,7 @@ fn read_wav(reader: impl std::io::Read + std::io::Seek) -> Result<Vec<f32>> {
     Ok(samples)
 }
 
-impl LocalTranscriber {
+impl GgufTranscriber {
     /// Loads and prewarms `selection` where Settings › Speech engine says:
     /// on Auto a GPU unless it failed before under its current driver
     /// ([`gpu_health`], #856), on GPU the best GPU, on CPU the CPU. A GPU load

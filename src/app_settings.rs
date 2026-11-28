@@ -343,6 +343,7 @@ pub struct AppSettings {
     pub terminal_paste_hotkey: Option<HotkeyBinding>,
     pub show_dock_icon: bool,
     pub transcription: TranscriptionSelection,
+    pub network_asr: crate::transcription::network_asr::Settings,
     /// Where the speech model runs (Linux and Windows).
     pub transcription_device: TranscriptionDevice,
     pub transcription_recents: Vec<TranscriptionSelection>,
@@ -502,6 +503,7 @@ impl Default for AppSettings {
             terminal_paste_hotkey: None,
             show_dock_icon: true,
             transcription: default_transcription(),
+            network_asr: Default::default(),
             transcription_device: TranscriptionDevice::Auto,
             transcription_recents: Vec::new(),
             keyboard_model_switching: KeyboardModelSwitching::default(),
@@ -564,7 +566,8 @@ impl KeyboardModelChoice {
         }
         let model = crate::transcription::models::validate(&selection)?;
         match model.runtime {
-            crate::transcription::models::ModelRuntime::Gguf(_) => Ok(()),
+            crate::transcription::models::ModelRuntime::Gguf(_)
+            | crate::transcription::models::ModelRuntime::NetworkServer => Ok(()),
             crate::transcription::models::ModelRuntime::AppleSpeech => {
                 Err(eyre!("{} can't be switched to by input source", model.name))
             }
@@ -853,6 +856,7 @@ impl AppSettings {
             Ordering::Release,
         );
         crate::labs::apply(&self.labs);
+        crate::transcription::network_asr::apply(&self.network_asr);
         screenshots::apply_screenshots(self);
         #[cfg(hex_capture)]
         {

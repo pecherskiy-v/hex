@@ -49,6 +49,7 @@ pub enum TranscriptionModelId {
     KbWhisperMedium,
     GraniteSpeech5,
     AppleSpeech,
+    NetworkServer,
     Custom(CustomModelId),
 }
 
@@ -88,6 +89,7 @@ impl TranscriptionModelId {
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
+            Self::NetworkServer => "network_server",
             Self::Custom(id) => id.as_str(),
         }
     }
@@ -100,7 +102,10 @@ impl TranscriptionModelId {
     /// saved choice of one stays saved while it can't run, and the listener
     /// runs a fallback (`custom_models::runnable`).
     pub const fn is_labs_gated(self) -> bool {
-        matches!(self, Self::Custom(_) | Self::ParakeetUltra)
+        matches!(
+            self,
+            Self::Custom(_) | Self::ParakeetUltra | Self::NetworkServer
+        )
     }
 }
 
@@ -129,6 +134,7 @@ impl FromStr for TranscriptionModelId {
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
+            "network_server" => Ok(Self::NetworkServer),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
                 .ok_or_else(|| eyre!("unknown transcription model: {value}")),
@@ -489,6 +495,7 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
         ModelRuntime::Gguf(artifact) => model_path(model)
             .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
             .unwrap_or(false),
+        ModelRuntime::NetworkServer => true,
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
@@ -1369,7 +1376,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1406,7 +1413,9 @@ mod tests {
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
-                ModelRuntime::AppleSpeech => panic!("a streaming model has a GGUF artifact"),
+                ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => {
+                    panic!("a streaming model has a GGUF artifact")
+                }
             })
             .collect::<Vec<_>>();
         assert_eq!(
@@ -1882,7 +1891,8 @@ mod tests {
                 QwenCleoAsr17B,
                 IvritWhisperLargeV3Turbo,
                 NbWhisperMedium,
-                KbWhisperMedium
+                KbWhisperMedium,
+                NetworkServer
             ]
         );
         assert_eq!(

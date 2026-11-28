@@ -29,6 +29,7 @@ mod meetings;
 mod menu;
 mod middle_mouse;
 mod model_switch;
+mod network_asr;
 pub(crate) mod numbers;
 mod onboarding;
 mod portuguese;
@@ -422,6 +423,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(history::TRANSLATIONS)
         .chain(screenshots::TRANSLATIONS)
         .chain(routing::TRANSLATIONS)
+        .chain(network_asr::TRANSLATIONS)
 }
 
 #[cfg(test)]
@@ -631,6 +633,7 @@ mod tests {
         include_str!("../rune_ui/explainer.rs"),
         include_str!("../rune_ui/fun.rs"),
         include_str!("../rune_ui/general.rs"),
+        include_str!("../rune_ui/general/network_server.rs"),
         include_str!("../rune_ui/general/extra_shortcuts.rs"),
         include_str!("../rune_ui/general/page.rs"),
         include_str!("../rune_ui/find_popover.rs"),

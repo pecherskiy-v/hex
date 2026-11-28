@@ -290,6 +290,14 @@ pub(super) fn status_note(model: &ModelDefinition) -> Option<String> {
 pub(super) fn selection_notice(ui: &Ui) -> Option<String> {
     let model = crate::transcription::models::definition(ui.settings.transcription.model);
     let fallback = &crate::transcription::models::definition(custom_models::fallback().model).name;
+    if model.id == TranscriptionModelId::NetworkServer && !model.available() {
+        return Some(format!(
+            "{} · {}: {}",
+            tr("Network server"),
+            tr("Unavailable"),
+            fallback
+        ));
+    }
     if model.id == TranscriptionModelId::ParakeetUltra && !model.available() {
         return Some(tr_named(
             "{model} needs Labs › Parakeet Ultra, so Hex uses {fallback} until you turn it on or choose another model",

@@ -191,6 +191,7 @@ pub struct LabsSettings {
     pub output_fixes: bool,
     /// The picker's "Use model file where it is…" adds a GGUF file without copying it (issue 941).
     pub model_in_place: bool,
+    pub network_server: bool,
     /// An import may use Q6_K, Q5_K, or Q4_K weights, which Metal runs and
     /// Hex hasn't verified (macOS).
     pub k_quant_models: bool,
@@ -551,6 +552,7 @@ impl Default for LabsSettings {
             skip_pauses: false,
             output_fixes: false,
             model_in_place: false,
+            network_server: false,
             k_quant_models: false,
             picker_downloaded: false,
             section_key_alone: false,

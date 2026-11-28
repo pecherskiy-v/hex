@@ -1,5 +1,8 @@
 # Your Own Speech Models
 
+This fork also offers a file-free [Network server](network-server.md) engine
+behind Labs, with optional fallback to an installed local GGUF model.
+
 Hex can run a GGUF speech model that isn't in its catalog: a file you add with
 "Add model file…", or one another app already downloaded to the Hugging Face
 cache. Both are ordinary features on every OS (they left Labs as

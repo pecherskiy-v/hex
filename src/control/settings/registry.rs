@@ -84,6 +84,39 @@ const MODEL_CHANGE: &str = "change the transcription model with `hex model use`"
 
 pub(super) const KEYS: &[Key] = &[
     key(
+        "labs.network_server",
+        Kind::Bool,
+        "Labs: use a network ASR server",
+    ),
+    key(
+        "network_asr.url",
+        Kind::Text,
+        "Network ASR base URL, such as http://192.168.1.74:8000",
+    ),
+    key(
+        "network_asr.model",
+        Kind::Text,
+        "Server model name; empty uses whisper-1",
+    ),
+    key(
+        "network_asr.api_key",
+        Kind::Text,
+        "Optional bearer key; reads are masked; empty clears it",
+    ),
+    key(
+        "network_asr.timeout_ms",
+        Kind::Integer {
+            min: 1,
+            max: 60_000,
+        },
+        "Connect and response-header timeout in milliseconds; default 1000",
+    ),
+    optional(
+        "network_asr.fallback_model",
+        Kind::Text,
+        "Installed local GGUF model ID used after a network failure; none disables fallback",
+    ),
+    key(
         "keyboard_model_switching.enabled",
         Kind::Bool,
         "Labs: switch the model when the keyboard input source changes (macOS, Windows, X11)",

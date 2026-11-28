@@ -98,6 +98,7 @@ pub(super) fn merged(
         .iter()
         .chain(sections.iter().flat_map(|section| section.iter()))
         .copied()
+        .chain(super::network_asr::extra(language))
         .collect()
 }
 

@@ -84,6 +84,7 @@ pub enum ModelRuntime {
     /// A GGUF file: the catalog's pinned artifact, or an import's own.
     Gguf(Cow<'static, GgufArtifact>),
     AppleSpeech,
+    NetworkServer,
 }
 
 impl ModelRuntime {
@@ -138,6 +139,7 @@ impl ModelDefinition {
     pub(crate) fn available_where(&self, k_quants: bool) -> bool {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
+            (ModelRuntime::NetworkServer, _) => crate::labs::network_server(),
             (ModelRuntime::Gguf(_), TranscriptionModelId::Custom(id)) => {
                 super::custom_models::usable(id)
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
@@ -222,6 +224,7 @@ impl ModelDefinition {
     pub fn size_label(&self) -> String {
         match &self.runtime {
             ModelRuntime::AppleSpeech => "Managed".into(),
+            ModelRuntime::NetworkServer => "Network".into(),
             ModelRuntime::Gguf(artifact) if artifact.bytes >= 1_000_000_000 => {
                 format!("{:.1} GB", artifact.bytes as f64 / 1_000_000_000.0)
             }
@@ -238,6 +241,7 @@ impl ModelDefinition {
                 super::readiness::vocabulary_use_for_architecture(artifact.architecture)
             }
             ModelRuntime::AppleSpeech => VocabularyUse::None,
+            ModelRuntime::NetworkServer => VocabularyUse::Prompt,
         }
     }
 
@@ -251,6 +255,7 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 crate::dictation::vocabulary::terms_read(entries, artifact.architecture)
             }
+            ModelRuntime::NetworkServer => super::network_asr::vocabulary_terms_read(entries),
             _ => 0,
         }
     }
@@ -262,7 +267,7 @@ impl ModelDefinition {
     pub fn download_bytes(&self) -> Option<u64> {
         match &self.runtime {
             ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
-            ModelRuntime::AppleSpeech => None,
+            ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => None,
         }
     }
 }
@@ -564,5 +569,17 @@ pub const MODELS: &[ModelDefinition] = &[
         languages: languages(&["*"]),
         accepts_language_hint: true,
         supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::NetworkServer,
+        name: text("Network server"),
+        realtime: "Network",
+        word_error_rate: None,
+        // TODO: integrate server streaming through the engine's LiveStream/Engine seam.
+        streams: false,
+        runtime: ModelRuntime::NetworkServer,
+        languages: languages(&["*"]),
+        accepts_language_hint: true,
+        supports_language_detection: true,
     },
 ];

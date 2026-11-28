@@ -167,6 +167,7 @@ impl AppSettings {
             }
         };
         crate::labs::apply(&settings.labs);
+        crate::transcription::network_asr::apply(&settings.network_asr);
         crate::dictation::vocabulary::apply(&settings.vocabulary, settings.vocabulary_boost);
         #[cfg(not(target_os = "macos"))]
         crate::transcription::local_transcriber::set_device(settings.transcription_device);

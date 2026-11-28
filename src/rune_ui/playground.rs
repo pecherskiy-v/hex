@@ -174,6 +174,7 @@ const PATHS: &[(&str, &str)] = &[
         "mac-input-source-models",
         "Window/General/Input source models",
     ),
+    ("network-server-settings", "Window/General/Network server"),
     ("meetings", "Window/Meetings/Meetings"),
     ("meetings-recording", "Window/Meetings/Recording"),
     ("meetings-chapters", "Window/Meetings/Chapters"),

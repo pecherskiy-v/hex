@@ -30,6 +30,7 @@ use crate::desktop::onboarding::PermissionKind;
 use crate::transcription::models as transcription_models;
 
 mod model_switch;
+pub(super) mod network_server;
 mod page;
 mod shortcuts;
 
@@ -122,7 +123,7 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
         p,
         "transcription-control",
         tr("Speech model"),
-        model.name.as_ref(),
+        tr(model.name.as_ref()),
         &rune_theme_opencode::icons::CHEVRON_RIGHT,
         super::picker::open,
     );
@@ -203,6 +204,9 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
     );
     if let Some(row) = language_row(ui, p, layer) {
         rows.push(row.into());
+    }
+    if crate::labs::Feature::NetworkServer.on(&ui.settings) {
+        rows.extend(network_server::rows(ui, p, layer));
     }
     let vocabulary_note = super::vocabulary::unused_note(ui);
     rows.push(
