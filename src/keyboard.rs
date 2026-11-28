@@ -48,8 +48,9 @@ pub const SYNTHETIC_EVENT_MARKER: i64 = 0x0056_4f49_4345;
 static KEY_CODES: LayoutSnapshot = LayoutSnapshot::new();
 static LAYOUT_ACCESS: Mutex<()> = Mutex::new(());
 
-/// The lock every TIS caller takes off the main thread, so live typing's
-/// owner never races the layout readers.
+/// The lock every TIS caller takes. Live typing takes it on the main
+/// thread, inside its hop there, so its reads never race the background
+/// layout readers of a headless CLI process.
 pub(crate) fn layout_access() -> std::sync::MutexGuard<'static, ()> {
     LAYOUT_ACCESS
         .lock()

@@ -3,9 +3,10 @@
 //! a capture records. A connection counts only after its peer proves it is
 //! HexInput — the executable it runs and the code signature it carries both
 //! match — so nothing else receives text or answers for it. Everything here
-//! runs on the live-typing owner thread and is bounded: reads and writes
-//! carry deadlines, and a peer that breaks the protocol drops the
-//! connection, so the next dictation pastes normally.
+//! runs on the live-typing owner thread — with the Text Input Sources calls
+//! dispatched onto the main thread macOS requires them on ([`on_main_thread`])
+//! — and is bounded: reads and writes carry deadlines, and a peer that breaks
+//! the protocol drops the connection, so the next dictation pastes normally.
 
 use std::ffi::c_void;
 use std::io::{self, BufRead, BufReader, Write};
@@ -440,6 +441,71 @@ unsafe extern "C" {
     fn CFArrayGetValueAtIndex(array: Ref, index: isize) -> Ref;
 }
 
+// libdispatch, to reach the main queue (rustdoc does not document extern
+// blocks, so this is a plain comment).
+#[link(name = "System", kind = "dylib")]
+unsafe extern "C" {
+    // `dispatch_get_main_queue()`: the header macro spells the main queue
+    // object's address, so only the address is taken here, never the value.
+    static _dispatch_main_q: Ref;
+    fn dispatch_sync_f(queue: Ref, context: *mut c_void, work: unsafe extern "C" fn(*mut c_void));
+}
+
+/// The main queue of this process, `dispatch_get_main_queue()`.
+fn main_queue() -> Ref {
+    // The extern static names the queue object's storage; only the address
+    // is read.
+    std::ptr::addr_of!(_dispatch_main_q).cast::<c_void>()
+}
+
+/// One TIS job for the main queue: the closure and, once it has run, its
+/// answer.
+struct Job<F, T> {
+    closure: Option<F>,
+    result: Option<T>,
+}
+
+/// The `dispatch_sync_f` work function: runs the closure and stores its
+/// answer for the waiting caller.
+unsafe extern "C" fn run_job<F: FnOnce() -> T + Send, T: Send>(raw: *mut c_void) {
+    // SAFETY: `raw` is the job the caller blocked in dispatch_sync_f owns,
+    // alive until that call returns, and libdispatch's hand-off orders this
+    // access before the caller's.
+    let job = unsafe { &mut *raw.cast::<Job<F, T>>() };
+    if let Some(closure) = job.closure.take() {
+        job.result = Some(closure());
+    }
+}
+
+/// Runs `closure` on the AppKit main thread and returns its answer. The Text
+/// Input Sources and secure-input APIs here assert they run on the main
+/// thread and abort the process anywhere else — `TISCreateInputSourceList`
+/// crashed through `islGetInputSourceListWithAdditions` exactly this way —
+/// so the owner thread never touches them directly: it blocks in
+/// `dispatch_sync_f` while the app's main queue runs the call, and the
+/// answer is ready when this returns. A caller already on the main thread
+/// (the Labs card, `hex labs`) runs inline instead, which dispatching onto
+/// the caller's own queue would never do.
+///
+/// The layout lock is taken inside the closure, never across the wait: the
+/// main thread itself takes the lock for its own layout reads, so a lock
+/// held across the hop could deadlock the queue this waits on.
+unsafe fn on_main_thread<T: Send, F: FnOnce() -> T + Send>(closure: F) -> T {
+    // SAFETY: `pthread_main_np` reads a per-process flag.
+    if unsafe { libc::pthread_main_np() } == 1 {
+        return closure();
+    }
+    let mut job = Box::new(Job {
+        closure: Some(closure),
+        result: None,
+    });
+    let raw = (&raw mut *job).cast::<c_void>();
+    // SAFETY: the synchronous dispatch keeps `job` alive on the caller's
+    // side, and `run_job` fills its result before returning.
+    unsafe { dispatch_sync_f(main_queue(), raw, run_job::<F, T>) };
+    job.result.take().expect("the main queue ran the closure")
+}
+
 /// Owns a +1 CF value.
 struct Owned(Ref);
 
@@ -468,12 +534,13 @@ pub(super) fn input_method_enabled() -> bool {
 /// Whether a password field or the login window holds the keyboard, so an
 /// input method could never show text. Dictations paste normally then.
 pub(super) fn secure_input_active() -> bool {
-    // SAFETY: reads a global HIToolbox flag.
-    unsafe { IsSecureEventInputEnabled() != 0 }
+    // SAFETY: reads a global HIToolbox flag on the main thread.
+    unsafe { on_main_thread(|| IsSecureEventInputEnabled() != 0) }
 }
 
-/// The one TIS lock every layout lookup takes, so the owner thread never
-/// races the main thread's own TIS calls.
+/// The one TIS lock every layout lookup takes. Live typing holds it on the
+/// main thread, inside its hop there, so its reads still serialize with the
+/// background layout readers of a headless CLI process.
 fn layout_access() -> MutexGuard<'static, ()> {
     crate::keyboard::layout_access()
 }
@@ -482,52 +549,64 @@ fn layout_access() -> MutexGuard<'static, ()> {
 /// selects it; the return keeps the source alive to restore later.
 pub(super) struct InputSource(Ref);
 
+// SAFETY: a TISInputSourceRef is an immutable CoreFoundation object, safe to
+// move between threads and to share behind a reference; the owner thread
+// holds it while every TIS call on it goes back through [`on_main_thread`].
+unsafe impl Send for InputSource {}
+unsafe impl Sync for InputSource {}
+
 impl InputSource {
     /// Finds enabled, selectable HexInput. `None` until the person adds it
     /// in System Settings, or when TIS itself fails.
     pub(super) fn find() -> Option<Self> {
-        // SAFETY: TIS calls under the shared layout lock; the array retains
-        // its source objects and is released here.
+        // SAFETY: TIS calls run on the main thread under the shared layout
+        // lock; the array retains its source objects and is released here.
         unsafe {
-            let _access = layout_access();
-            let wanted = input_source_id();
-            let sources = Owned(TISCreateInputSourceList(ptr::null(), 0));
-            if sources.0.is_null() {
-                return None;
-            }
-            for index in 0..CFArrayGetCount(sources.0) {
-                let source = CFArrayGetValueAtIndex(sources.0, index);
-                if source.is_null() {
-                    continue;
+            on_main_thread(|| {
+                let _access = layout_access();
+                let wanted = input_source_id();
+                let sources = Owned(TISCreateInputSourceList(ptr::null(), 0));
+                if sources.0.is_null() {
+                    return None;
                 }
-                let capable =
-                    TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable);
-                if capable.is_null() || CFBooleanGetValue(capable) == 0 {
-                    continue;
+                for index in 0..CFArrayGetCount(sources.0) {
+                    let source = CFArrayGetValueAtIndex(sources.0, index);
+                    if source.is_null() {
+                        continue;
+                    }
+                    let capable =
+                        TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable);
+                    if capable.is_null() || CFBooleanGetValue(capable) == 0 {
+                        continue;
+                    }
+                    if string_property(source, kTISPropertyInputSourceID).as_deref() == Some(wanted)
+                    {
+                        CFRetain(source);
+                        return Some(Self(source));
+                    }
                 }
-                if string_property(source, kTISPropertyInputSourceID).as_deref() == Some(wanted) {
-                    CFRetain(source);
-                    return Some(Self(source));
-                }
-            }
-            None
+                None
+            })
         }
     }
 
     /// Selects HexInput, returning what was selected before so it can be
     /// restored. `None` when macOS refuses the switch.
     pub(super) fn select(&self) -> Option<Selected> {
-        // SAFETY: TIS calls under the shared layout lock; both refs are +1.
+        // SAFETY: TIS calls run on the main thread under the shared layout
+        // lock; both refs are +1.
         unsafe {
-            let _access = layout_access();
-            let previous = TISCopyCurrentKeyboardInputSource();
-            if previous.is_null() || TISSelectInputSource(self.0) != 0 {
-                if !previous.is_null() {
-                    CFRelease(previous);
+            on_main_thread(|| {
+                let _access = layout_access();
+                let previous = TISCopyCurrentKeyboardInputSource();
+                if previous.is_null() || TISSelectInputSource(self.0) != 0 {
+                    if !previous.is_null() {
+                        CFRelease(previous);
+                    }
+                    return None;
                 }
-                return None;
-            }
-            Some(Selected(previous))
+                Some(Selected(previous))
+            })
         }
     }
 }
@@ -536,23 +615,32 @@ impl InputSource {
 /// ends. It stays retained until then, so it outlives any TIS cache.
 pub(super) struct Selected(Ref);
 
+// SAFETY: a TISInputSourceRef is an immutable CoreFoundation object, safe to
+// move between threads and to share behind a reference; the owner thread
+// holds it while every TIS call on it goes back through [`on_main_thread`].
+unsafe impl Send for Selected {}
+unsafe impl Sync for Selected {}
+
 impl Selected {
     /// Puts this source back, but only when HexInput is still selected: a
     /// person who switched keyboards mid-dictation keeps their choice.
     pub(super) fn restore(&self) {
-        // SAFETY: TIS calls under the shared layout lock; the copy is +1.
+        // SAFETY: TIS calls run on the main thread under the shared layout
+        // lock; the copy is +1.
         unsafe {
-            let _access = layout_access();
-            let current = Owned(TISCopyCurrentKeyboardInputSource());
-            if current.0.is_null() {
-                return;
-            }
-            let still_hex_input = string_property(current.0, kTISPropertyInputSourceID)
-                .as_deref()
-                .is_some_and(|id| id == input_source_id());
-            if still_hex_input {
-                let _ = TISSelectInputSource(self.0);
-            }
+            on_main_thread(|| {
+                let _access = layout_access();
+                let current = Owned(TISCopyCurrentKeyboardInputSource());
+                if current.0.is_null() {
+                    return;
+                }
+                let still_hex_input = string_property(current.0, kTISPropertyInputSourceID)
+                    .as_deref()
+                    .is_some_and(|id| id == input_source_id());
+                if still_hex_input {
+                    let _ = TISSelectInputSource(self.0);
+                }
+            });
         }
     }
 }
