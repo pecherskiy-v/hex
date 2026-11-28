@@ -6,7 +6,7 @@
     <application>
         <receiver android:name="ly.anoma.hex.speech.BenchReceiver" android:exported="true">
             <intent-filter>
-                <action android:name="ly.anoma.hex.BENCH" />
+                <action android:name="${applicationId}.BENCH" />
             </intent-filter>
         </receiver>
         <activity android:name="ly.anoma.hex.speech.BenchActivity" android:exported="true"

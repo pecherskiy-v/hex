@@ -3,7 +3,9 @@
          English and Simplified Chinese. German, Spanish, French, Italian and Norwegian have only the emoji picker's
          titles, so lint is told not to expect the rest there (MissingTranslation); every string here has a Chinese
          and a Russian one, which TranslationsTest checks. -->
-    <string name="app_name" translatable="false">Hex</string>
+    <!-- The public fork's own name. A proper noun, the same in every language; Russian spells it out too, the rest
+         fall back to this one. -->
+    <string name="app_name">Hex RU</string>
     <string name="full_keyboard">Full keyboard</string>
     <string name="voice_only">Voice only</string>
     <string name="back">Back</string>
@@ -47,8 +49,8 @@
          the keyboard's note both point at. -->
     <string name="dictation_model_fluid">Fluid Speech Pro</string>
     <string name="dictation_model_fluid_detail">Russian and English, on this phone.</string>
-    <string name="dictation_model_present">Files found · %1$s · /sdcard/Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
-    <string name="dictation_model_missing">Model not loaded. Download it below, or copy its files to Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_present">Files found · %1$s · /sdcard/Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_missing">Model not loaded. Download it below, or copy its files to Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro</string>
     <!-- The download: its button and its live lines (the same text the notification shows), why one failed, the
          Wi-Fi-only switch, the manifest address (Model source) and the channel the notification lives in. -->
     <string name="dictation_model_download">Download model</string>

@@ -46,7 +46,7 @@ internal object Bench {
             lines += "$model: ${seconds}s of audio, ${pcm.first.size} samples, from $path"
             val missing = FluidSpeechPro.missing(app)
             if (missing.isNotEmpty()) {
-                lines += "$model: files missing (${missing.joinToString()}) — copy them to Android/data/ly.anoma.hex/files/models/${FluidSpeechPro.DIR}"
+                lines += "$model: files missing (${missing.joinToString()}) — copy them to Android/data/ru.pecherskiy_v.hex/files/models/${FluidSpeechPro.DIR}"
                 error = listOf("files missing: ${missing.joinToString()}")
                 return ending(memory())
             }
@@ -93,7 +93,7 @@ internal object Bench {
         return described
     }
 
-    /** Appends a run to bench.txt in Hex's own external files dir (Android/data/ly.anoma.hex/files, no
+    /** Appends a run to bench.txt in Hex's own external files dir (Android/data/ru.pecherskiy_v.hex/files, no
      * permission to ask for): the time, the phone, the model with its load and decode times and the wall
      * time of the whole run, the real time the audio ran, the process's memory and the text under it —
      * and, when the run wrote no text, why ([Run.error]): the exception's class, message and first stack

@@ -7,7 +7,7 @@ import android.util.Log
 import ly.anoma.hex.BuildConfig
 
 /** Debug builds' dictation benchmark, reached from adb rather than Hex's own screens:
- * `adb shell am broadcast -a ly.anoma.hex.BENCH --es path /path/to/clip.wav`
+ * `adb shell am broadcast -a ru.pecherskiy_v.hex.BENCH --es path /path/to/clip.wav`
  * (the WAV is 16 kHz mono PCM). It transcribes the file with Fluid Speech Pro and logs the text with its
  * load, decode and wall times and the audio's length, to tag HexBench — measuring the phone, not a person
  * speaking — and appends the run to bench.txt in Hex's external files dir (Bench.append), which is what a

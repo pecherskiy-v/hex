@@ -97,6 +97,7 @@ internal object VoiceOnly {
         .setIsAsciiCapable(false)
         .build()
 
-    /** The IME's id as the system names it: `ly.anoma.hex/.keyboard.HexKeyboard`. */
+    /** The IME's id as the system names it: `ru.pecherskiy_v.hex/ly.anoma.hex.keyboard.HexKeyboard` — the
+ * application id, then the class (the fork changed the first, never the second). */
     private fun imeId(context: Context) = ComponentName(context, HexKeyboard::class.java).flattenToShortString()
 }

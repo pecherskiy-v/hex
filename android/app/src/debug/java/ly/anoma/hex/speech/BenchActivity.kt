@@ -14,7 +14,7 @@ import ly.anoma.hex.R
 
 /** Debug builds' bench that runs with Hex itself in front, where EMUI's BroadcastQueue stops the
  * receiver's broadcast ever arriving:
- * `adb shell am start -n ly.anoma.hex/.speech.BenchActivity --es path /path/to/clip.wav`
+ * `adb shell am start -n ru.pecherskiy_v.hex/ly.anoma.hex.speech.BenchActivity --es path /path/to/clip.wav`
  * (the WAV is 16 kHz mono PCM). It runs the same bench the receiver does (Bench.run) with Fluid Speech
  * Pro, appends it to bench.txt beside the log's lines and shows them on screen; a tap, back, or half a
  * minute of nobody looking closes it, and the file keeps the run. Debug source set and debug manifest

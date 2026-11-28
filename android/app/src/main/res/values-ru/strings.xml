@@ -1,6 +1,7 @@
 <resources>
-    <!-- Русский. Названия продуктов (Hex, Fluid Speech Pro) не переводятся; пути в настройках
+    <!-- Русский. Названия продуктов (Hex RU, Fluid Speech Pro) не переводятся; пути в настройках
          Android — как в русской версии Android. -->
+    <string name="app_name">Hex RU</string>
     <string name="full_keyboard">Полная клавиатура</string>
     <string name="voice_only">Только голос</string>
     <string name="back">Назад</string>
@@ -40,8 +41,8 @@
          копируется на телефон вручную. -->
     <string name="dictation_model_fluid">Fluid Speech Pro</string>
     <string name="dictation_model_fluid_detail">Русский и английский, на этом телефоне.</string>
-    <string name="dictation_model_present">Файлы найдены · %1$s · /sdcard/Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
-    <string name="dictation_model_missing">Модель не загружена. Скачайте её ниже или скопируйте файлы в Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_present">Файлы найдены · %1$s · /sdcard/Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_missing">Модель не загружена. Скачайте её ниже или скопируйте файлы в Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro</string>
     <!-- Скачивание: кнопка и живые строки (те же, что в уведомлении), причины неудачи, переключатель Wi-Fi,
          адрес манифеста (Источник модели) и канал уведомления. -->
     <string name="dictation_model_download">Скачать модель</string>

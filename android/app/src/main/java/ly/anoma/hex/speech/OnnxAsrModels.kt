@@ -56,8 +56,9 @@ internal interface OnnxAsrRecognizer {
     fun unload()
 }
 
-/** Where the model's files live: the app's own external files dir (Android/data/ly.anoma.hex/files/models), pushed
- * there with adb rather than bundled in the APK. The model is present once every file it needs is. */
+/** Where the model's files live: the app's own external files dir (Android/data/ru.pecherskiy_v.hex/files/models),
+ * downloaded from Settings or pushed there with adb, never bundled in the APK. The model is present once every
+ * file it needs is. */
 internal object OnnxModelFiles {
     fun dir(app: Context, name: String): File = File(app.getExternalFilesDir(null), "models/$name")
     fun present(dir: File, files: List<String>) = missing(dir, files).isEmpty()

@@ -11,7 +11,7 @@ internal const val MODEL_FAILED_NOTE = "The dictation model didn’t load. Try a
 internal const val LANGUAGE_NOTE = "This language needs the network server (Settings › Dictation)."
 
 /** The local half of dictation: Fluid Speech Pro, the only model on the phone (its files are pushed by hand to
- * Android/data/ly.anoma.hex/files/models/fluid-speech-pro, never bundled or downloaded). [speechRecognizer] puts
+ * Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro, or downloaded from Settings). [speechRecognizer] puts
  * [NetworkSpeech] in front of it; when the server can't be reached, this is what answers. A dictation the model
  * can't write (another language) or couldn't run (its files missing, or a load that failed) says so in its note
  * rather than falling silent. */

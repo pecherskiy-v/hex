@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.PersistableBundle
 import android.util.AtomicFile
 import java.io.File
+import ly.anoma.hex.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,8 +23,9 @@ internal object ClipboardRules {
     const val MAX_LENGTH = 10_000
     /** ClipDescription.EXTRA_IS_SENSITIVE from Android 13; password managers set the same key below it. */
     const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
-    /** On Hex's own copies (Home's Copy, the Quick Settings tile, Diagnostics), so a dictation never joins the history. */
-    const val OWN = "ly.anoma.hex.extra.OWN_COPY"
+    /** On Hex's own copies (Home's Copy, the Quick Settings tile, Diagnostics), so a dictation never joins the
+     * history. Named for the application id, so two installs sharing one clipboard don't mistake each other's. */
+    val OWN = BuildConfig.APPLICATION_ID + ".extra.OWN_COPY"
 
     /** Whether a copy is kept: text only, never one marked sensitive or Hex's own, none copied while a password field
      * or a field that asks not to be learned from is open, and nothing blank or very long. */

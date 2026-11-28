@@ -52,7 +52,10 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "ly.anoma.hex"
+        // The public fork's own identity: the Kotlin packages stay ly.anoma.hex (only this id changes), so code
+        // keeps referring to ly.anoma.hex.R and friends while the installed app — and everything Android names by
+        // it: authorities, broadcast actions, intent extras, the IME's id — is ru.pecherskiy_v.hex.
+        applicationId = "ru.pecherskiy_v.hex"
         minSdk = 31
         targetSdk = 36
         versionCode = 5
