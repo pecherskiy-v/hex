@@ -1089,25 +1089,33 @@ impl Owner {
                 {
                     self.capture.begin_stream(engine);
                 }
-                if let Some(partial) = self.capture.report_live_text()
-                    && crate::labs::stop_phrase()
-                {
-                    // Labs › Stop phrase: a capture whose committed words, or
-                    // words read twice in a row, end with the phrase asks its
-                    // listener to finish it; the listener decides whether it is
-                    // still hands-free. The words ride along, read once here.
-                    let phrase = crate::labs::stop_phrase_text();
-                    if self
-                        .stop_phrase
-                        .observe(&partial.stable, &partial.tentative, &phrase)
-                    {
-                        let _ = self.events.send(DictationAudioEvent::StopPhrase {
-                            capture_generation: self
-                                .state
-                                .capture_generation
-                                .load(Ordering::Acquire),
-                            phrase,
-                        });
+                if let Some(partial) = self.capture.report_live_text() {
+                    if crate::labs::stop_phrase() {
+                        // Labs › Stop phrase: a capture whose committed words, or
+                        // words read twice in a row, end with the phrase asks its
+                        // listener to finish it; the listener decides whether it is
+                        // still hands-free. The words ride along, read once here.
+                        let phrase = crate::labs::stop_phrase_text();
+                        if self
+                            .stop_phrase
+                            .observe(&partial.stable, &partial.tentative, &phrase)
+                        {
+                            let _ = self.events.send(DictationAudioEvent::StopPhrase {
+                                capture_generation: self
+                                    .state
+                                    .capture_generation
+                                    .load(Ordering::Acquire),
+                                phrase,
+                            });
+                        }
+                    }
+                    // Labs › Live typing (macOS): the same partial text rides
+                    // to the focused field as marked text. The gate is a
+                    // plain atomic, so this thread never locks for an off
+                    // lab or an idle capture.
+                    #[cfg(target_os = "macos")]
+                    if crate::macos_live_typing::wants_partials() {
+                        crate::macos_live_typing::preedit(&partial.stable, &partial.tentative);
                     }
                 }
                 #[cfg(hex_capture)]

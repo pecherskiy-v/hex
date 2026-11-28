@@ -115,6 +115,10 @@ struct InferenceJob {
     /// Labs › Stop phrase: the words its capture ended with, read when the
     /// phrase was heard, removed from the transcript before processing.
     stop_phrase: Option<String>,
+    /// Labs › Live typing: the capture's input-method session, which commits
+    /// the final text instead of pasting. Dropped unanswered anywhere along
+    /// the pipeline, it cancels its preedit.
+    typing: Option<crate::macos_live_typing::Session>,
 }
 
 struct ProcessorJob {
@@ -128,6 +132,7 @@ struct ProcessorJob {
     language: String,
     timings: JobTimings,
     recording: Option<crate::history::Recording>,
+    typing: Option<crate::macos_live_typing::Session>,
 }
 
 /// Pipeline timings carried from inference through output for the final log.
@@ -187,6 +192,7 @@ enum OutputJob {
         control: Arc<JobControl>,
         target: TranscriptionTarget,
         result: Box<Result<CompletedTranscript, String>>,
+        typing: Option<crate::macos_live_typing::Session>,
     },
     /// Labs › Home Assistant commands: the transcript went to Home
     /// Assistant, so it shows its reply and records a command instead of
@@ -411,9 +417,10 @@ impl DictationWorker {
         clip: DictationClip,
         target: TranscriptionTarget,
         context: ContextSnapshot,
+        typing: Option<crate::macos_live_typing::Session>,
         stop_phrase: Option<String>,
     ) -> Result<DictationJobId, &'static str> {
-        self.submit(clip, target, context, None, stop_phrase)
+        self.submit(clip, target, context, None, stop_phrase, typing)
     }
 
     /// Like a paste, but the transcript (processed unless `raw`) goes to
@@ -431,9 +438,10 @@ impl DictationWorker {
         } else {
             TranscriptionTarget::Print
         };
-        self.submit(clip, target, context, Some(print), stop_phrase)
+        self.submit(clip, target, context, Some(print), stop_phrase, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn submit(
         &self,
         mut clip: DictationClip,
@@ -441,6 +449,7 @@ impl DictationWorker {
         context: ContextSnapshot,
         print: Option<crate::control::PrintReply>,
         stop_phrase: Option<String>,
+        typing: Option<crate::macos_live_typing::Session>,
     ) -> Result<DictationJobId, &'static str> {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         let job_id = DictationJobId(state.next_output_sequence()?);
@@ -516,6 +525,7 @@ impl DictationWorker {
             recording,
             send_gate,
             stop_phrase,
+            typing,
         }) {
             Ok(()) => {
                 state.next_sequence += 1;
@@ -775,6 +785,7 @@ fn run_processor_worker(
                     processing: processed.observation,
                     recording: job.recording,
                 })),
+                typing: job.typing,
             })
             .is_err()
         {
@@ -910,6 +921,7 @@ fn run_inference_worker(
                         language: job.language,
                         timings,
                         recording: job.recording,
+                        typing: job.typing,
                     })
                     .is_err()
                 {
@@ -920,6 +932,9 @@ fn run_inference_worker(
                 let application = job.context.application;
                 let bundle_name = job.context.bundle_name;
                 let recording = job.recording;
+                // A failed transcription cancels its preedit rather than
+                // typing half a dictation.
+                let typing = result.is_ok().then_some(job.typing).flatten();
                 let result = result.map(|text| CompletedTranscript {
                     raw: text.clone(),
                     text,
@@ -938,6 +953,7 @@ fn run_inference_worker(
                         control: job.control,
                         target,
                         result: Box::new(result),
+                        typing,
                     })
                     .is_err()
                 {
@@ -1051,6 +1067,7 @@ fn finish_output(
             control,
             target,
             result,
+            typing,
         } => {
             let result = *result;
             let processing = result
@@ -1064,6 +1081,7 @@ fn finish_output(
                     paste,
                     last_transcript,
                     history,
+                    typing,
                 )
             });
             if target.is_print() {
@@ -1372,6 +1390,7 @@ mod tests {
 
     fn processing_job(target: TranscriptionTarget) -> ProcessorJob {
         ProcessorJob {
+            typing: None,
             ticket: OutputTicket::for_test(0),
             job_id: DictationJobId(0),
             control: Arc::new(JobControl::default()),
@@ -1502,6 +1521,7 @@ mod tests {
                 .map_err(str::to_owned);
             finish_output(
                 OutputJob::Completed {
+                    typing: None,
                     ticket: OutputTicket::for_test(1),
                     job_id: DictationJobId(1),
                     control: Arc::new(JobControl::default()),
@@ -1551,6 +1571,7 @@ mod tests {
         let mut last_transcript = Some(LastDictation::new("an older dictation".to_string(), false));
         let event = finish_output(
             OutputJob::Completed {
+                typing: None,
                 ticket: OutputTicket::for_test(1),
                 job_id: DictationJobId(1),
                 control: Arc::new(JobControl::default()),
@@ -1644,6 +1665,7 @@ mod tests {
             let mut last_transcript = None;
             let event = finish_output(
                 OutputJob::Completed {
+                    typing: None,
                     ticket: OutputTicket::for_test(1),
                     job_id: DictationJobId(1),
                     control: Arc::new(JobControl::default()),

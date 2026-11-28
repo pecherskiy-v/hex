@@ -58,9 +58,10 @@
       "groupTitle": "Dictation",
       "id": "live-typing",
       "oses": [
+        "macos",
         "linux"
       ],
-      "summary": "On Wayland, show your words in the text box as you speak, then Hex types the text there",
+      "summary": "Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)",
       "title": "Live typing"
     },
     {

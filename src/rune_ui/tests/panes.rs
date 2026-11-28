@@ -3802,7 +3802,7 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
     assert!(
         texts(&rt)
             .iter()
-            .any(|text| text.starts_with("On Wayland, show your words in the text box")),
+            .any(|text| text.starts_with("Show your words in the text box")),
         "its description stays under the note"
     );
 
@@ -3819,6 +3819,39 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
     assert!(!rt.state.settings.labs.live_typing);
 
     // A compositor that offers the input method turns it on.
+    rt.state.platform.live_typing_unsupported = false;
+    refresh(&mut rt);
+    tap(&mut rt, "lab-live-typing");
+    assert!(rt.state.settings.labs.live_typing);
+}
+
+/// Labs › Live typing on macOS says when Hex's input method isn't added, and
+/// refuses to turn on; added, it turns on as usual.
+#[test]
+fn live_typing_says_when_the_input_method_is_missing() {
+    let mut rt = runtime("mac-labs", false, PANE_SIZE);
+    rt.state.platform.live_typing_unsupported = true;
+    refresh(&mut rt);
+    open_labs(&mut rt);
+    tap(&mut rt, "lab-live-typing");
+    assert!(
+        !rt.state.settings.labs.live_typing,
+        "the switch stays off while the input method is missing"
+    );
+    assert!(
+        texts(&rt)
+            .iter()
+            .any(|text| text.starts_with("Hex's input method isn't added yet")),
+        "its card says how to add it"
+    );
+
+    // Already on, it can still be turned off.
+    rt.state.settings.labs.live_typing = true;
+    refresh(&mut rt);
+    tap(&mut rt, "lab-live-typing");
+    assert!(!rt.state.settings.labs.live_typing);
+
+    // An added input method turns it on.
     rt.state.platform.live_typing_unsupported = false;
     refresh(&mut rt);
     tap(&mut rt, "lab-live-typing");

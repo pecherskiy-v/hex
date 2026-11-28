@@ -31,7 +31,7 @@ static BOARD: Mutex<Board> = Mutex::new(Board {
 });
 static NEXT_PUBLISHER: AtomicU64 = AtomicU64::new(1);
 static DEMANDS: AtomicUsize = AtomicUsize::new(0);
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 static TYPING: AtomicUsize = AtomicUsize::new(0);
 static CLIENTS: AtomicUsize = AtomicUsize::new(0);
 
@@ -69,16 +69,16 @@ impl Drop for Demand {
 /// Asks dictation streams to publish their text for Live typing's
 /// input-method preedit, without the Live text plate. It shares the engine
 /// demand with [`Demand`], but never publishes to the plate.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) struct TypingDemand(());
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn typing_demand() -> TypingDemand {
     TYPING.fetch_add(1, Ordering::AcqRel);
     TypingDemand(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 impl Drop for TypingDemand {
     fn drop(&mut self) {
         TYPING.fetch_sub(1, Ordering::AcqRel);
@@ -105,18 +105,18 @@ impl Drop for ClientDemand {
 }
 
 /// Whether anything holds a [`Demand`], a `ClientDemand`, or a
-/// `TypingDemand` on Linux.
+/// `TypingDemand` on Linux and macOS.
 pub(crate) fn demanded() -> bool {
     DEMANDS.load(Ordering::Acquire) > 0 || CLIENTS.load(Ordering::Acquire) > 0 || typing_demanded()
 }
 
-/// Whether a `TypingDemand` is held: Live typing is Linux only.
-#[cfg(target_os = "linux")]
+/// Whether a `TypingDemand` is held: Live typing is Linux and macOS only.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn typing_demanded() -> bool {
     TYPING.load(Ordering::Acquire) > 0
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn typing_demanded() -> bool {
     false
 }

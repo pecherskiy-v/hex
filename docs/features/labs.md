@@ -71,7 +71,7 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
 │                                        keeps recording and shows "Press again to discard this dictation" beside the HUD
 │                                        for 3 s; a second press inside that window cancels as before (#2837)
 ├── Failure notices no    labs.failure_notices                   when a dictation fails, its explanation sits beside the HUD for about 6 s, or until the next capture starts
-├── Live typing     no    labs.live_typing                       (Linux Wayland) provisional words as an underlined input-method preedit in the focused field; the final text is committed there instead of pasted; on a compositor that offers no input method (GNOME) its card is disabled with a note and `hex labs` says so
+├── Live typing     no    labs.live_typing                       (Linux Wayland; macOS with Hex's input method) provisional words as an underlined input-method preedit (macOS: marked text) in the focused field; the final text is committed there instead of pasted; on a compositor that offers no input method (GNOME), or on macOS until Hex's HexInput input method is added, its card is disabled with a note and `hex labs` says so
 ├── Appearance      no    labs.appearance + labs.appearance_theme (system/light/dark, default system)  the main window is forced light or dark instead of following the system; the dictation HUD (including its onboarding and Sounds previews) and meeting recording pill remain dark. Other overlays follow the OS. On Windows the title bar follows too, through its background and light/dark mode; Windows 10 has no caption colour, so DWM keeps its own light or dark caption background (builds before 19041 keep the OS caption) while its text and buttons follow
 ├── Live chapters   no    labs.live_chapters                     chapters a meeting while it records, boundary pass after Stop
 ├── Words on screen no labs.screen_vocabulary         (macOS)   names and terms in the focused window become temporary vocabulary for each dictation; read locally through Accessibility, never saved, password fields skipped
@@ -4341,6 +4341,35 @@ vocabulary list itself (rewriting and search), and Linux's Terminal paste.
   [rune_ui/tests/panes.rs](../../src/rune_ui/tests/panes.rs). **Not verified
   on a real compositor**: only unit tests and the build, plus the Linux Labs
   golden's new card.
+- Live typing on macOS: the same lab through an InputMethodKit input method
+  instead of the Wayland protocol. Hex.app bundles `HexInput.app` under
+  `Contents/Library/Input Methods`; copying it to `~/Library/Input Methods`
+  (logging out once so the input-method launcher finds it) and adding **Hex**
+  under System Settings › Keyboard › Input Sources makes
+  `macos_live_typing::input_method_enabled()` true, which is what the card
+  gates on: missing, the card stays listed, disabled while off, with a line
+  under its description saying how to add it and that dictations paste
+  normally until then, and `hex labs` prints the same note (never refusing
+  the toggle). The `HexInput` process connects back to a Unix socket in Hex's
+  support folder (0600, one line of JSON per message) and keeps to itself
+  otherwise. A hotkey dictation that becomes intentional (the hold threshold,
+  or at once in Toggle) takes the same `TypingDemand`, remembers the current
+  keyboard input source, selects Hex, and streams the newest partial as
+  marked text (`setMarkedText`, underlined, cursor at the end); Finish
+  replaces it with the processed text in one `insertText`, restores the
+  previous input source, and touches no clipboard. Cancel, a short tap, a
+  chord, or a failed job only clears the marked text. It falls back to
+  today's paste when the input method is not installed or selected (one log
+  line), a secure-input field has the keyboard (passwords), the switch to
+  Hex fails, or a commit is not acked in time — and never both types and
+  pastes the same text: the owner claims the commit before sending it, so
+  an ack that is merely late still counts as inserted. Checks in
+  [macos_live_typing/session.rs](../../src/macos_live_typing/session.rs) and
+  [macos_live_typing/ipc.rs](../../src/macos_live_typing/ipc.rs) mirror the
+  Linux ones, plus `live_typing_says_when_the_input_method_is_missing` in
+  [rune_ui/tests/panes.rs](../../src/rune_ui/tests/panes.rs). **Not verified
+  end to end**: only unit tests and the build; no run against a real
+  `IMKServer` or a focused field.
 - Playground: Rune's playground in the window (every OS), `labs.playground`
   (off by default, applied at once). While on, a **Playground** sidebar item,
   ⇧⌘D (View › Playground on macOS), or Ctrl+Shift+D swaps the window for a list of

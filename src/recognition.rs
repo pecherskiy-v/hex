@@ -20,6 +20,7 @@ use crate::dictation::service::{
 };
 use crate::dictation::{DictationClip, Finish, POST_RELEASE_TAIL};
 use crate::feedback::{self, Tone};
+use crate::macos_live_typing;
 use crate::parakeet::{DictationWorker, TranscriptionTarget, WorkerEvent};
 use crate::suppression::{DictationHotkey, DiscardCause, HotkeyAction, InputMonitor, TapPolicy};
 
@@ -542,6 +543,7 @@ pub fn listen(
                                     TranscriptionTarget::Service,
                                     ContextSnapshot::default(),
                                     None,
+                                    None,
                                 ) {
                                     Ok(job_id) => {
                                         programmatic_results.insert(
@@ -963,6 +965,7 @@ pub fn listen(
                     context.cancel();
                     feedback::retract_start();
                     input.cancel()?;
+                    macos_live_typing::cancel();
                     if let Err(error) = picker.press(binding, capture_at, &dictation_worker) {
                         events.dictation(DictationPhase::Failed(error.into()), "")?;
                     }
@@ -1002,6 +1005,9 @@ pub fn listen(
             // while the microphone was released still owes its tone here,
             // even if the stream has come back since.
             context.intend();
+            // Labs › Live typing starts here, at the hold threshold, before
+            // the stream opens below it (a Toggle press began at its Start).
+            macos_live_typing::begin(&input, false, true);
             if release.capture {
                 feedback::play(Tone::DictationStart);
             }
@@ -1101,6 +1107,7 @@ pub fn listen(
                     // A released microphone opened after the press already
                     // counted as intentional: read this capture's page now.
                     context.intend();
+                    macos_live_typing::begin(&input, crate::app_settings::shortcut_toggle(), true);
                     if input.is_recording() {
                         feedback::play(Tone::DictationStart);
                     }
@@ -1253,6 +1260,7 @@ pub fn listen(
     if let Some(host) = &mut capture_host {
         host.shutdown(&input);
     }
+    macos_live_typing::cancel();
     drop(personal_commands);
     events.emit(&VoiceEvent::State {
         timestamp_ms: now_ms(),
@@ -1358,6 +1366,7 @@ fn fail_capture(
     events: &mut EventLog,
     indicator: DictationSink<'_>,
 ) -> Result<()> {
+    macos_live_typing::cancel();
     feedback::play(Tone::Error);
     events.dictation(DictationPhase::Failed(message.clone()), "")?;
     indicator.send(DictationIndicatorEvent::Failed {
@@ -1393,6 +1402,7 @@ fn report_capture_end(
     events: &mut EventLog,
     indicator: DictationSink<'_>,
 ) -> Result<()> {
+    macos_live_typing::cancel();
     let indicator_event = match end {
         CaptureEnd::Discarded(cause) => {
             events.discarded_dictation(cause.map(DiscardCause::as_str))?;

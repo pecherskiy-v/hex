@@ -117,9 +117,9 @@ fn announce_note(feature: Feature, on: bool) {
     }
 }
 
-/// Why Labs › Live typing can't work here, on this Wayland compositor: it
-/// offers no input method Hex can use (GNOME). `None` when it can work, off
-/// Wayland, and on every other OS.
+/// Why Labs › Live typing can't work here: on Linux, a Wayland compositor
+/// that offers no input method Hex can use (GNOME); on macOS, Hex's own
+/// input method not yet added to Input Sources. `None` when it can work.
 #[cfg(target_os = "linux")]
 fn live_typing_note() -> Option<&'static str> {
     if !crate::linux::session::LinuxSession::detect().is_wayland() {
@@ -130,7 +130,14 @@ fn live_typing_note() -> Option<&'static str> {
     )
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn live_typing_note() -> Option<&'static str> {
+    (!crate::macos_live_typing::input_method_enabled()).then_some(
+        "Hex's input method isn't added, so dictations paste normally; copy Hex.app's HexInput to ~/Library/Input Methods, then add Hex in System Settings › Keyboard › Input Sources",
+    )
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn live_typing_note() -> Option<&'static str> {
     None
 }

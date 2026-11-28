@@ -779,6 +779,10 @@ impl Ui {
             ui.platform.clipboard_unrestorable = clipboard_unrestorable;
             ui.platform.live_typing_unsupported = live_typing_unsupported;
         }
+        #[cfg(target_os = "macos")]
+        {
+            ui.platform.live_typing_unsupported = !crate::macos_live_typing::input_method_enabled();
+        }
         // A mouse-button shortcut went back to its default: say so once.
         if ui.settings.mouse_shortcut_notice {
             let base = ui.settings.clone();

@@ -33,6 +33,11 @@ pub(super) fn handle_hotkey_action(
             // The press started a capture, but it may still be provisional:
             // no page is read until the capture is held past its threshold.
             context.begin();
+            // Labs › Live typing: hold the demand from the press, before any
+            // stream can open, and begin at once when the press is a
+            // deliberate Toggle (Hold mode begins at its threshold).
+            macos_live_typing::capture_started();
+            macos_live_typing::begin(dictation, crate::app_settings::shortcut_toggle(), false);
             // The tone confirms the press at once; a chord or short tap
             // retracts it. A released microphone confirms only once it opens.
             if release.press {
@@ -97,6 +102,7 @@ pub(super) fn handle_hotkey_action(
                 context.cancel();
                 feedback::retract_start();
                 dictation.cancel()?;
+                macos_live_typing::cancel();
                 // The runtime owns model preparation, so the press only asks
                 // it for the swap.
                 crate::transcription::other_model::request();
@@ -108,6 +114,7 @@ pub(super) fn handle_hotkey_action(
             context.cancel();
             feedback::retract_start();
             dictation.cancel()?;
+            macos_live_typing::cancel();
             if let Err(error) = worker.paste_last() {
                 feedback::play(Tone::Error);
                 events.dictation(DictationPhase::Failed(error.into()), "")?;
@@ -305,6 +312,9 @@ pub(super) fn control_dictation(
                 // start has no hold threshold to wait for, so its capture is
                 // real now and reads its page at once.
                 context.intend();
+                // Labs › Live typing: a control start is deliberate, so its
+                // session begins with the capture.
+                macos_live_typing::begin(input, true, true);
                 make_control_capture_intentional(input, release.press)?;
                 if let Some(print) = print {
                     // However this recording ends, its text comes back here.

@@ -702,6 +702,25 @@ fn rows(ui: &Ui) -> Vec<Row> {
             });
         }
     }
+    if caps.os == super::platform::Os::Macos {
+        let live_typing = row(Feature::LiveTyping, Some(&KEYBOARD));
+        if Feature::LiveTyping.managed().is_some() {
+            rows.push(live_typing);
+        } else {
+            // Hex's input method missing is fixable, so the note says how
+            // rather than only locking the card.
+            let unsupported = ui.platform.live_typing_unsupported;
+            let on = live_typing.on;
+            rows.push(Row {
+                locked: unsupported && !on,
+                note: unsupported.then(|| {
+                    tr("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex under System Settings › Keyboard › Input Sources. Until then dictations paste normally")
+                        .to_owned()
+                }),
+                ..live_typing
+            });
+        }
+    }
     rows.push(row(Feature::Appearance, Some(&PANEL)));
     if caps.meetings {
         rows.push(row(Feature::LiveChapters, None));
