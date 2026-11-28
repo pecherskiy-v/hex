@@ -19,6 +19,7 @@ use crate::transcription::models::{TranscriptionModelId, TranscriptionSelection}
 mod capture;
 mod dictation_processing;
 mod extra_shortcuts;
+mod home_assistant;
 mod hotkeys;
 mod labs;
 mod meeting_folder;
@@ -39,6 +40,7 @@ pub use dictation_processing::{
     DictationMode, DictationPostProcessing, DictationProcessingSettings,
 };
 pub use extra_shortcuts::*;
+pub use home_assistant::*;
 pub use hotkeys::*;
 pub use labs::*;
 pub use meeting_folder::default_meeting_output_folder;
@@ -86,6 +88,27 @@ static MEETING_RETENTION: AtomicU8 = AtomicU8::new(RETENTION_UNSET);
 /// [`MeetingRetention::encode`]d; [`RETENTION_UNSET`] until settings apply.
 static MEETING_AUDIO_RETENTION: AtomicU8 = AtomicU8::new(RETENTION_UNSET);
 static MEETING_STOP_WHEN_CALL_ENDS: AtomicBool = AtomicBool::new(false);
+/// Labs › Home Assistant commands' URL and short-phrase word count (macOS),
+/// read where the lab's step starts (`dictation::home_command`).
+static HOME_ASSISTANT: OnceLock<RwLock<HomeAssistantSettings>> = OnceLock::new();
+
+/// The saved Home Assistant URL and short-phrase word count as the running
+/// app last applied them, so a dictation's Home Assistant step never reads
+/// the file.
+pub(crate) fn home_assistant_settings() -> HomeAssistantSettings {
+    HOME_ASSISTANT
+        .get_or_init(|| RwLock::new(HomeAssistantSettings::default()))
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
+}
+
+pub(crate) fn store_home_assistant_settings(settings: &HomeAssistantSettings) {
+    *HOME_ASSISTANT
+        .get_or_init(|| RwLock::new(HomeAssistantSettings::default()))
+        .write()
+        .unwrap_or_else(|error| error.into_inner()) = settings.clone();
+}
 static MEETING_DESCRIPTIVE_FILENAMES: AtomicBool = AtomicBool::new(false);
 static MEETING_NOTES_FILE: AtomicBool = AtomicBool::new(false);
 const RETENTION_UNSET: u8 = u8::MAX;
@@ -366,6 +389,9 @@ pub struct AppSettings {
     )]
     pub typing_wpm: u32,
     pub meetings: MeetingSettings,
+    /// Labs › Home Assistant commands' URL and short-phrase word count
+    /// (macOS); the lab's switch is `labs.home_assistant_commands`.
+    pub home_assistant: HomeAssistantSettings,
     #[cfg(hex_capture)]
     pub capture: CaptureSettings,
     /// Capture settings from a build with captures, kept as they were.
@@ -512,6 +538,7 @@ impl Default for AppSettings {
             history_retention: crate::history::HistoryRetention::default(),
             typing_wpm: DEFAULT_TYPING_WPM,
             meetings: MeetingSettings::default(),
+            home_assistant: HomeAssistantSettings::default(),
             #[cfg(hex_capture)]
             capture: CaptureSettings::default(),
             #[cfg(not(hex_capture))]
@@ -899,6 +926,7 @@ impl AppSettings {
             Ordering::Release,
         );
         MEETING_STOP_WHEN_CALL_ENDS.store(self.meetings.stop_when_call_ends, Ordering::Release);
+        store_home_assistant_settings(&self.home_assistant);
         MEETING_DESCRIPTIVE_FILENAMES.store(
             self.meetings.export.descriptive_filenames,
             Ordering::Release,

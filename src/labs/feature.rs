@@ -239,6 +239,7 @@ define_features! {
     MeetingAudioSource => labs(meeting_audio_source), "meeting-audio-source", Meetings, Everyone, EVERY, 20261124, extra: ["labs.meeting_audio_source_choice"];
     ConfirmLongCancels => labs(confirm_long_cancels), "confirm-long-cancels", Dictation, Everyone, EVERY, 20261125;
     MiddleMouseDictation => labs(middle_mouse_dictation), "middle-mouse-dictation", Shortcuts, Everyone, MACOS, 20261125;
+    HomeAssistantCommands => labs(home_assistant_commands), "home-assistant-commands", Dictation, Everyone, MACOS, 20261126, extra: ["home_assistant.url", "home_assistant.short_phrase_words"];
 }
 
 impl Feature {

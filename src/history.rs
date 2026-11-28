@@ -96,7 +96,7 @@ pub(crate) enum PasteReuse {
     /// Cancelled dictation whose local words were kept: excluded from Paste Last
     /// and Copy Recent Dictation, but shown flagged and pickable in the picker.
     CancelledRecovery,
-    /// Not reusable (retention off, expired, Printed/VoiceAction, or blank).
+    /// Not reusable (retention off, expired, Printed/Command/VoiceAction, or blank).
     None,
 }
 
@@ -111,6 +111,9 @@ pub enum HistoryKind {
     Printed,
     /// Dictate without processing: pasted as heard, with no step run.
     Raw,
+    /// Labs › Home Assistant commands: sent to Home Assistant instead of
+    /// pasted, so Paste Last skips it (macOS).
+    Command,
 }
 
 impl HistoryKind {
@@ -121,6 +124,7 @@ impl HistoryKind {
             Self::VoiceAction => "Voice Action",
             Self::Printed => "Printed",
             Self::Raw => "Raw",
+            Self::Command => "Command",
         }
     }
 }

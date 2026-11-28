@@ -71,6 +71,25 @@ pub(super) fn handle_dictation_event(
                 },
             });
         }
+        WorkerEvent::Command {
+            job_id,
+            command,
+            failed,
+        } => {
+            // Labs › Home Assistant commands: the words went to Home
+            // Assistant instead of the paste, and the reply already shows
+            // beside the HUD; the log keeps the command itself.
+            if let Some(error) = failed {
+                feedback::play(Tone::Error);
+                events.dictation(DictationPhase::Failed(error), "")?;
+            } else {
+                feedback::play(Tone::DictationDone);
+                events.dictation(DictationPhase::Command, command)?;
+            }
+            indicator.send(DictationIndicatorEvent::JobCompleted {
+                job_id: job_id.value(),
+            });
+        }
         WorkerEvent::ModelFailed(error) => {
             tracing::error!(%error, "dictation failed");
             feedback::play(Tone::Error);

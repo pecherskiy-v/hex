@@ -473,7 +473,7 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
 │                                        // macOS only), the_vocabulary_menu_is_a_macos_dictation_lab_off_by_default
 │                                        // (labs.rs), adding_a_term_from_the_menu_opens_the_sheet_with_one_blank_row_last
 │                                        // (rune_ui/vocabulary.rs); the native menu was not opened on a Mac
-└── Only on speakers no   labs.speakers_only            (every OS) While dictating (Mute, Lower audio, Pause
+├── Only on speakers no   labs.speakers_only            (every OS) While dictating (Mute, Lower audio, Pause
                                          media) applies only while the default output is speakers; wired or Bluetooth
                                          headphones leave the output and media alone for that recording or capture, and
                                          anything Hex can't classify counts as speakers
@@ -487,6 +487,27 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          // cpal_headphone_types_are_headphones (audio/output_route.rs);
                                          // speakers_only_is_its_own_bit_and_off_by_default (labs.rs);
                                          // not observed on a real Mac or a real Linux or Windows desktop with headphones
+└── Home Assistant commands no labs.home_assistant_commands + home_assistant.url
+                                         ("http://ha.lan:8123") + home_assistant.short_phrase_words (6) (macOS)
+                                         a transcript that starts with the wake word "Алёша" (either spelling, with or
+                                         without a comma after it) goes to Home Assistant's conversation API instead of
+                                         being pasted, and its reply shows beside the HUD for about 3 s; without the
+                                         wake word, a transcript of at most short-phrase-words words is tried the same
+                                         way and pastes only when Home Assistant didn't recognise it, so a dictation is
+                                         never lost; anything longer pastes as before. Executed commands land in History
+                                         as Command entries, which Paste last dictation skips. The access token is read
+                                         from the macOS keychain (generic password, service hex-home-assistant, account
+                                         token; HEX_HA_TOKEN overrides, for tests) and never stored in settings.json;
+                                         with no token only the wake word is taken, answering "Add a Home Assistant
+                                         token", and an unreachable Home Assistant (1.5 s timeout) answers "Home
+                                         Assistant isn't reachable" with the failure tone
+                                         // checks: the tests in dictation/home_command.rs (wake word stripping in
+                                         // either spelling and any punctuation, word counting, answer parsing
+                                         // including no_intent_match, and stub-server runs for recognised,
+                                         // unrecognised, unreachable, and silent servers); scripts/ha-stub.py stands
+                                         // in for a real Home Assistant on 127.0.0.1:18123; no request ran against a
+                                         // real Home Assistant install, and the keychain read is untested on a real
+                                         // keychain entry
 
 Settings › Labs                          // labs.page, a store (labs/store.rs)
 ├── Header -> "Labs", Search N labs (⌘F focuses it), Discover | Turned on · N

@@ -2538,6 +2538,15 @@ Finish
   │       // audio_ms and vad_ms (at debug level when speech passes)
   ├── Capacity available -> Accepted job -> Local transcription -> Mode processing
   │    -> Paste successful nonempty output once, at current focus
+  │       // Labs › Home Assistant commands (macOS): with the lab on, before
+  │       // mode processing a transcript that starts with the wake word
+  │       // "Алёша", or any transcript of at most
+  │       // home_assistant.short_phrase_words words, is offered to Home
+  │       // Assistant's conversation API; a taken command never pastes, its
+  │       // reply shows beside the HUD for about 3 s, and History keeps it
+  │       // as a Command entry Paste last dictation skips; an untaken or
+  │       // unreachable Home Assistant pastes as normal, so no dictation is
+  │       // lost (see labs.md)
   │       // Labs › Return to app (macOS): when the app in front now isn't the
   │       // one the capture started in, Hex activates that one and waits up to
   │       // 500 ms for it; if it doesn't arrive, nothing is pasted and Paste

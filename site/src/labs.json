@@ -1037,6 +1037,17 @@
       ],
       "summary": "Hold the middle mouse button for half a second to start dictating hands-free, and again to finish. Escape cancels",
       "title": "Middle mouse dictation"
+    },
+    {
+      "added": "2026-11-26",
+      "group": "dictation",
+      "groupTitle": "Dictation",
+      "id": "home-assistant-commands",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Say \"Алёша\" and a command, or just a short phrase, and Hex sends it to Home Assistant instead of pasting",
+      "title": "Home Assistant commands"
     }
   ]
 }

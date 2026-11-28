@@ -176,6 +176,7 @@ pub(crate) fn event_summary(event: &VoiceEvent) -> String {
                 DictationPhase::Pasted => text_or("Dictation paste sent", text),
                 DictationPhase::Copied => text_or("Dictation copied to the clipboard", text),
                 DictationPhase::Printed => text_or("Dictation was printed", text),
+                DictationPhase::Command => text_or("Home Assistant command was sent", text),
                 DictationPhase::Edited => text_or("Selected text was edited", text),
                 DictationPhase::VoiceAction => text_or("Voice Action completed", text),
                 DictationPhase::Logged => text_or("Journal entry was saved", text),

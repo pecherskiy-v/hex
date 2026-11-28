@@ -104,6 +104,7 @@ impl Feature {
             Self::MeetingIndicatorDisplay => "Indicator on any display",
             Self::MeetingAudioSource => "Choose meeting audio",
             Self::MiddleMouseDictation => "Middle mouse dictation",
+            Self::HomeAssistantCommands => "Home Assistant commands",
         }
     }
 
@@ -386,6 +387,9 @@ impl Feature {
             }
             Self::MiddleMouseDictation => {
                 "Hold the middle mouse button for half a second to start dictating hands-free, and again to finish. Escape cancels"
+            }
+            Self::HomeAssistantCommands => {
+                "Say \"Алёша\" and a command, or just a short phrase, and Hex sends it to Home Assistant instead of pasting"
             }
         }
     }
