@@ -64,9 +64,11 @@ internal enum class Next(val label: Int) {
 
 class MainActivity : ComponentActivity() {
     companion object {
-        /** The keyboard's Settings tool opens Hex on this page, not Home: [PAGE_KEYBOARD] names it. */
+        /** The keyboard's Settings tool opens Hex on this page, not Home: [PAGE_KEYBOARD] names it. The model
+         * download's notification opens [PAGE_DICTATION] the same way. */
         const val EXTRA_PAGE = "ly.anoma.hex.extra.page"
         const val PAGE_KEYBOARD = "keyboard"
+        const val PAGE_DICTATION = "dictation"
     }
     private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val imm by lazy { getSystemService(InputMethodManager::class.java) }

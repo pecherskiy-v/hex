@@ -8,6 +8,11 @@
          unless the person chooses mobile data. Hex asks for nothing else about the network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The speech model download's foreground service (dataSync: it moves the model's files onto the phone), and
+         the progress notification it shows so leaving the screen neither stops nor hides it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Hex registers no non-exported dynamic receivers through ContextCompat. -->
     <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
     <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
@@ -59,6 +64,11 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method" />
         </service>
+        <!-- Settings › Dictation › Fluid Speech Pro's download (speech/FluidModelService.kt): the model's files,
+             fetched into models/fluid-speech-pro.download/ and renamed in only once every file's SHA-256 has
+             verified. Not exported — Hex's own Settings starts it. -->
+        <service android:name=".speech.FluidModelService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Labs › Dictate from Quick Settings. Off in the manifest: the Labs switch enables the tile service, so with the
              lab off Android offers no Hex tile. The sheet is Hex's own (not exported), in a task of its own so it opens
              over the app in front rather than bringing Hex forward, and kept out of Recents. -->

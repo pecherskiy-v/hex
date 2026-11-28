@@ -42,12 +42,38 @@
     <string name="setup_skip">Skip for now</string>
     <string name="setup_done">Done</string>
 
-    <!-- Settings › Dictation › Fluid Speech Pro: the on-device model, run from files pushed to the phone, never bundled
-         in the APK. The missing-files line is what setup and the keyboard's note both point at. -->
+    <!-- Settings › Dictation › Fluid Speech Pro: the on-device model, downloaded from a manifest of the person's
+         choosing or copied to the phone by hand, never bundled in the APK. The missing-files line is what setup and
+         the keyboard's note both point at. -->
     <string name="dictation_model_fluid">Fluid Speech Pro</string>
     <string name="dictation_model_fluid_detail">Russian and English, on this phone.</string>
     <string name="dictation_model_present">Files found · %1$s · /sdcard/Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
-    <string name="dictation_model_missing">Model not loaded. Copy its files to Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_missing">Model not loaded. Download it below, or copy its files to Android/data/ly.anoma.hex/files/models/fluid-speech-pro</string>
+    <!-- The download: its button and its live lines (the same text the notification shows), why one failed, the
+         Wi-Fi-only switch, the manifest address (Model source) and the channel the notification lives in. -->
+    <string name="dictation_model_download">Download model</string>
+    <string name="dictation_model_download_note">About 850 MB, over Wi-Fi by default</string>
+    <string name="dictation_model_progress">Downloading · %1$s of %2$s · %3$d%%</string>
+    <string name="dictation_model_checking">Reading the manifest…</string>
+    <string name="dictation_model_waiting_wifi">Waiting for Wi-Fi…</string>
+    <string name="dictation_model_verifying">Verifying…</string>
+    <string name="dictation_model_failed">Download didn’t finish — %1$s.</string>
+    <string name="dictation_model_failed_manifest">the manifest couldn’t be read</string>
+    <string name="dictation_model_failed_space">not enough free space, about %1$s needed</string>
+    <string name="dictation_model_failed_http">the server answered HTTP %1$d</string>
+    <string name="dictation_model_failed_hash">%1$s didn’t match its checksum</string>
+    <string name="dictation_model_failed_connection">the connection was lost</string>
+    <string name="dictation_model_failed_storage">this phone has no storage to write to</string>
+    <string name="dictation_model_failed_move">the files couldn’t be moved into place</string>
+    <string name="dictation_model_failed_private">plain http only to a private address</string>
+    <string name="dictation_model_delete">Delete model</string>
+    <string name="dictation_model_delete_confirm">Delete the model’s files from this phone?</string>
+    <string name="dictation_model_wifi_only">Download over Wi-Fi only</string>
+    <string name="dictation_model_wifi_only_detail">The download waits for Wi-Fi and resumes by itself after a drop</string>
+    <string name="dictation_model_source">Model source</string>
+    <string name="dictation_model_source_hint">Manifest address — empty for the default</string>
+    <string name="dictation_model_source_default">Using %1$s</string>
+    <string name="dictation_model_notification_channel">Model download</string>
 
     <!-- Home -->
     <string name="home_ready">Ready</string>

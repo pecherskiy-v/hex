@@ -1,0 +1,303 @@
+package ly.anoma.hex.speech
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.os.IBinder
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.util.Locale
+import ly.anoma.hex.MainActivity
+import ly.anoma.hex.R
+
+/** Fluid Speech Pro's download, as a foreground service: started from Settings, it keeps running when the screen
+ * is left, with its progress in a notification that Cancel stops. Every file is fetched into models/fluid-speech-pro.download/
+ * as a .part beside its finished name, resumed from wherever its bytes ended after a network drop (an HTTP Range
+ * request; a server that answers the whole file instead is obeyed), hashed against the manifest's SHA-256 — a file
+ * that fails it is fetched once more from nothing — and only when every file has verified does each part become
+ * its file in models/fluid-speech-pro/ by a rename on the same storage, so the model is never half-present under
+ * its own name. The manifest, the hashes, the resume offsets and the space check are [FluidModelManifest] and
+ * [FluidModelFiles], which the unit tests cover; this is the I/O around them. */
+internal class FluidModelService : Service() {
+    companion object {
+        const val EXTRA_RUN = "run"
+        const val ACTION_CANCEL = "cancel"
+        private const val CHANNEL = "model_download"
+        const val NOTIFICATION = 0x6D
+        /** The failure a finished download leaves behind, apart from the service's own ongoing notification. */
+        const val FINAL = 0x6E
+        const val CONNECT_MS = 15_000
+        const val READ_MS = 30_000
+        /** How many times one file may lose the network before the download gives up saying so. */
+        const val RETRIES = 12
+        const val CHUNK = 64 * 1024
+    }
+
+    @Volatile private var running = false
+    private var lastText: String? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // From the notification's Cancel, where the service is already in front; never started this way for a download.
+        if (intent?.action == ACTION_CANCEL) { FluidModelDownload.cancel(this); stopSelf(); return START_NOT_STICKY }
+        startForeground(NOTIFICATION, notification(getString(R.string.dictation_model_checking), indeterminate = true),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        val run = intent?.getLongExtra(EXTRA_RUN, -1L) ?: -1L
+        // A cancel already moved past this run: nothing to download, and the notification goes with the service.
+        if (running || FluidModelDownload.stale(run)) { stopSelf(); return START_NOT_STICKY }
+        running = true
+        Thread({
+            try {
+                val app = applicationContext
+                download(app, run, SpeechPreferences(app).modelManifestUrl, SpeechPreferences(app).modelWifiOnly)
+            } finally {
+                running = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                // A failure stays said after the service goes: the notification is left behind, tappable away,
+                // opening the page that can start the download again.
+                (FluidModelDownload.state as? FluidModelState.Failed)?.let { failed ->
+                    getSystemService(NotificationManager::class.java)?.notify(FINAL,
+                        notification(getString(R.string.dictation_model_failed, failed.reason), terminal = true))
+                }
+                stopSelf()
+            }
+        }, "Hex model download").start()
+        return START_NOT_STICKY
+    }
+
+    // The download itself -------------------------------------------------------------------------------------------
+
+    /** Brings every file of the manifest onto the phone, verified, and moves them into the model's directory —
+     * or leaves a sentence in [FluidModelState.Failed]. A cancel leaves the parts as they are. */
+    private fun download(app: Context, run: Long, source: String, wifiOnly: Boolean) {
+        val dir = FluidModelDownload.dir(app) ?: return fail(run, getString(R.string.dictation_model_failed_storage))
+        val staging = FluidModelDownload.staging(app) ?: return fail(run, getString(R.string.dictation_model_failed_storage))
+        if (!staging.isDirectory && !staging.mkdirs()) return fail(run, getString(R.string.dictation_model_failed_storage))
+        val manifest = manifest(app, run, source, wifiOnly) ?: return
+        // Parts a different manifest (or an older one) left behind are not this download's: they go first.
+        val wanted = manifest.files.map { it.name + FluidModelFiles.PART }.toSet()
+        staging.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
+        // Before anything is written: the phone must have room for the whole model (about 850 MB).
+        if (FluidModelFiles.spaceProblem(dir.parentFile!!.usableSpace, manifest.bytes))
+            return fail(run, getString(R.string.dictation_model_failed_space, mb(FluidModelFiles.neededFree(manifest.bytes))))
+        val total = manifest.bytes
+        var done = manifest.files.sumOf { File(staging, it.name + FluidModelFiles.PART).length().coerceAtMost(it.size) }
+        for (file in manifest.files) {
+            val part = File(staging, file.name + FluidModelFiles.PART)
+            var hashAttempts = 0
+            while (true) {
+                var failures = 0
+                while (true) {
+                    if (FluidModelDownload.stale(run)) return stopped(run)
+                    if (wifiOnly && metered(app)) {
+                        announce(run, FluidModelState.WaitingForWifi)
+                        if (!wait(3_000)) return stopped(run)
+                        continue
+                    }
+                    // A part already as long as the file has nothing to fetch; its hash decides below whether it stays.
+                    if (part.isFile && part.length() >= file.size) break
+                    val address = FluidModelManifest.url(source, file)
+                        ?: return fail(run, getString(R.string.dictation_model_failed_manifest))
+                    if (!privateEnough(address)) return fail(run, getString(R.string.dictation_model_failed_private))
+                    val offset = FluidModelFiles.resumeOffset(part, file.size)
+                    announce(run, FluidModelState.Downloading(done + offset, total, failures > 0))
+                    try {
+                        val code = copy(address, part, file.size, offset) { written ->
+                            announce(run, FluidModelState.Downloading(done + offset + written, total))
+                        }
+                        if (code !in 200..299) return fail(run, getString(R.string.dictation_model_failed_http, code))
+                        break
+                    } catch (e: IOException) {
+                        if (++failures > RETRIES) return fail(run, getString(R.string.dictation_model_failed_connection))
+                        announce(run, FluidModelState.Downloading(done + part.length(), total, true))
+                        if (!wait(backoff(failures))) return stopped(run)
+                    }
+                }
+                announce(run, FluidModelState.Verifying)
+                if (FluidModelFiles.sha256(part) == file.sha256) break
+                if (++hashAttempts >= 2) return fail(run, getString(R.string.dictation_model_failed_hash, file.name))
+                part.delete()
+            }
+            done += file.size
+        }
+        // Every file has verified: each part becomes its file in one rename, on the same storage.
+        if (!dir.isDirectory && !dir.mkdirs()) return fail(run, getString(R.string.dictation_model_failed_move))
+        for (file in manifest.files)
+            if (!File(staging, file.name + FluidModelFiles.PART).renameTo(File(dir, file.name)))
+                return fail(run, getString(R.string.dictation_model_failed_move))
+        staging.delete()
+        announce(run, FluidModelState.Done)
+    }
+
+    /** Reads the manifest itself, waiting for Wi-Fi and retrying a lost connection as its files do. Null when the
+     * download ends here — failed, or cancelled (which the caller never sees). */
+    private fun manifest(app: Context, run: Long, source: String, wifiOnly: Boolean): FluidModelManifest.Manifest? {
+        var failures = 0
+        while (true) {
+            if (FluidModelDownload.stale(run)) { stopped(run); return null }
+            if (wifiOnly && metered(app)) {
+                announce(run, FluidModelState.WaitingForWifi)
+                if (!wait(3_000)) { stopped(run); return null }
+                continue
+            }
+            announce(run, FluidModelState.Fetching)
+            val connection = try { URL(source).openConnection() as HttpURLConnection } catch (e: Exception) { null }
+            try {
+                connection?.connectTimeout = CONNECT_MS
+                connection?.readTimeout = READ_MS
+                val code = connection?.responseCode ?: -1
+                if (code !in 200..299) { fail(run, getString(R.string.dictation_model_failed_http, code)); return null }
+                val text = connection!!.inputStream.use { input ->
+                    val out = StringBuilder()
+                    val buffer = ByteArray(CHUNK)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        // A manifest is a few hundred bytes; 64 KB is not one.
+                        if (total > CHUNK) { fail(run, getString(R.string.dictation_model_failed_manifest)); return null }
+                        out.append(String(buffer, 0, read, Charsets.UTF_8))
+                    }
+                    out.toString()
+                }
+                val parsed = FluidModelManifest.parse(text)
+                if (parsed == null) fail(run, getString(R.string.dictation_model_failed_manifest))
+                return parsed
+            } catch (e: IOException) {
+                if (++failures > RETRIES) { fail(run, getString(R.string.dictation_model_failed_connection)); return null }
+                if (!wait(backoff(failures))) { stopped(run); return null }
+            } finally { connection?.disconnect() }
+        }
+    }
+
+    /** Streams [address]'s body into [part]: appended from [offset] when the server honours the range request,
+     * rewritten from nothing when it answers the whole file instead. Any network trouble, and a body that isn't
+     * exactly the manifest's bytes — short, or longer — is an IOException; the HTTP answer is returned, and the
+     * reading stops between chunks when the download is cancelled. [progress] hears this file's bytes grow. */
+    private fun copy(address: String, part: File, size: Long, offset: Long, progress: (Long) -> Unit): Int {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = CONNECT_MS
+            connection.readTimeout = READ_MS
+            if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+            val code = connection.responseCode
+            if (code !in 200..299) return code
+            val append = code == 206 && offset > 0
+            connection.inputStream.use { input ->
+                FileOutputStream(part, append).use { output ->
+                    val buffer = ByteArray(CHUNK)
+                    var written = 0L
+                    while (true) {
+                        if (FluidModelDownload.cancelled) throw IOException("cancelled")
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        written += read
+                        if (offset + written > size) throw IOException("longer than the manifest says")
+                        progress(written)
+                    }
+                    if (offset + written != size) throw IOException("short body")
+                }
+            }
+            return code
+        } finally { connection.disconnect() }
+    }
+
+    /** Whether the phone's network charges for data, so a Wi-Fi-only download waits; no answer counts as yes. */
+    private fun metered(app: Context): Boolean =
+        app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+
+    /** Plain http may only name a host on the phone's own network — the rule the network server's address
+     * follows, kept here for the manifest's file addresses too; https names any. */
+    private fun privateEnough(address: String): Boolean {
+        val uri = runCatching { URI(address) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        return scheme == "https" || (scheme == "http" && uri.host?.let(NetworkAsr::hostIsPrivate) == true)
+    }
+
+    /** Waits [ms] in slices a cancel ends at once; false when it did. */
+    private fun wait(ms: Long): Boolean {
+        var left = ms
+        while (left > 0) {
+            if (FluidModelDownload.cancelled) return false
+            val slice = minOf(left, 250L)
+            Thread.sleep(slice)
+            left -= slice
+        }
+        return !FluidModelDownload.cancelled
+    }
+
+    private fun backoff(failures: Int): Long = minOf(60_000L, 2_000L shl minOf(failures - 1, 5))
+
+    private fun fail(run: Long, reason: String) { announce(run, FluidModelState.Failed(reason)) }
+
+    /** What a cancel leaves: Idle — the parts stay, so starting again resumes them. */
+    private fun stopped(run: Long) { announce(run, FluidModelState.Idle) }
+
+    private fun mb(bytes: Long) = String.format(Locale.ROOT, "%.0f MB", bytes / 1e6)
+
+    // The notification ------------------------------------------------------------------------------------------------
+
+    /** Reports [state] to Settings and the notification, which only changes when its line does: a chunk of
+     * progress is for the screen, not a notification per read. */
+    private fun announce(run: Long, state: FluidModelState) {
+        if (FluidModelDownload.stale(run)) return
+        FluidModelDownload.report(run, state)
+        val text = when (state) {
+            is FluidModelState.Fetching -> getString(R.string.dictation_model_checking)
+            is FluidModelState.WaitingForWifi -> getString(R.string.dictation_model_waiting_wifi)
+            is FluidModelState.Downloading -> getString(R.string.dictation_model_progress,
+                FluidModelFiles.progress(state.bytes, state.of), percent(state))
+            is FluidModelState.Verifying -> getString(R.string.dictation_model_verifying)
+            is FluidModelState.Failed -> getString(R.string.dictation_model_failed, state.reason)
+            else -> return
+        }
+        if (text == lastText) return
+        lastText = text
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val downloading = state as? FluidModelState.Downloading
+        manager.notify(NOTIFICATION, notification(text, downloading?.let(::percent), state is FluidModelState.Fetching))
+    }
+
+    private fun percent(state: FluidModelState.Downloading): Int =
+        if (state.of > 0) ((state.bytes * 100) / state.of).toInt().coerceIn(0, 100) else 0
+
+    private fun notification(text: String, percent: Int? = null, indeterminate: Boolean = false,
+                             terminal: Boolean = false): Notification {
+        val cancel = PendingIntent.getService(this, 1,
+            Intent(this, FluidModelService::class.java).setAction(ACTION_CANCEL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 2,
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTATION),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.hex_mark)
+            .setContentTitle(getString(R.string.dictation_model_fluid))
+            .setContentText(text)
+            .setProgress(100, percent ?: 0, indeterminate)
+            .setOngoing(!terminal)
+            .setAutoCancel(terminal)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .apply { if (!terminal) addAction(Notification.Action.Builder(null, getString(R.string.home_cancel), cancel).build()) }
+            .build()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.dictation_model_notification_channel), NotificationManager.IMPORTANCE_LOW))
+    }
+}

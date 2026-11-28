@@ -1,13 +1,17 @@
 package ly.anoma.hex
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -107,7 +111,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                          notice: String?, dictate: () -> Unit, cancel: () -> Unit, clear: () -> Unit, setupPage: (Int) -> Unit,
                          systemSettings: () -> Unit, startPage: String? = null) {
     var page by rememberSaveable {
-        mutableStateOf(if (startPage == MainActivity.PAGE_KEYBOARD) Page.Keyboard else Page.Home)
+        mutableStateOf(when (startPage) {
+            MainActivity.PAGE_KEYBOARD -> Page.Keyboard
+            MainActivity.PAGE_DICTATION -> Page.Dictation
+            else -> Page.Home
+        })
     }
     var licence by rememberSaveable { mutableStateOf("") }
     var practice by remember { mutableStateOf("") }
@@ -136,6 +144,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val networkServer = remember(revision) { speech.networkServer }
     var networkDraft by remember(networkServer) { mutableStateOf(speech.networkUrl) }
     val networkProblem = remember(networkDraft) { NetworkAsr.urlProblem(networkDraft.trim()) }
+    // Settings › Dictation › Fluid Speech Pro › Download over Wi-Fi only, on by default.
+    val modelWifiOnly = remember(revision) { speech.modelWifiOnly }
     // Whether the server answers, asked off the main thread each time the address or the switch changes: the row's
     // line under the address. Null while it is being asked (or there is nothing to ask).
     var serverReachable by remember(networkServer, networkDraft) { mutableStateOf<Boolean?>(null) }
@@ -145,8 +155,28 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             serverReachable = withContext(Dispatchers.IO) { NetworkServerStatus.reachable(networkDraft.trim()) }
     }
     // Fluid Speech Pro's files on this phone: present with their size, or missing with the line that says where
-    // they go. Re-read when the page is revisited, so pushing the files with adb shows up without a restart.
-    val fluid = remember(page) { if (page == Page.Dictation) FluidSpeechPro.status(context) else null }
+    // they go. Re-read when the page is revisited, when a download ends, and after the card's own Delete
+    // (modelCheck), so all three show up without a restart.
+    val modelState = FluidModelDownload.state
+    var modelCheck by remember { mutableIntStateOf(0) }
+    val fluid = remember(page, modelState, modelCheck) { if (page == Page.Dictation) FluidSpeechPro.status(context) else null }
+    val modelFiles = remember(modelCheck, modelState) { FluidModelDownload.hasFiles(context) }
+    var deletingModel by remember { mutableStateOf(false) }
+    // Settings › Dictation › Fluid Speech Pro's Model source: the manifest's address, empty for the default,
+    // kept as the vocabulary editor keeps its terms and checked as it is typed like the server's.
+    var modelSourceDraft by remember { mutableStateOf(speech.modelSource) }
+    val modelSourceProblem = remember(modelSourceDraft) { NetworkAsr.urlProblem(modelSourceDraft.trim()) }
+    // The download's own notification is part of it (a foreground service), so Android 13+ is asked to show it;
+    // refused, the download runs all the same, followed here in Settings.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        FluidModelDownload.start(context)
+    }
+    fun downloadModel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else FluidModelDownload.start(context)
+    }
     // An import or its Undo changes the terms under the editor, so it reloads them.
     val words = remember(context) { WordsStore(context) }
     val imports = remember(revision) { words.imports }
@@ -377,10 +407,97 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         Card {
-                            // The phone's only model, and the only thing left to check by hand: its files, pushed with
-                            // adb rather than downloaded (never bundled in the APK), so the row says where they go.
+                            // The phone's only model, and the only thing left to choose by hand: downloaded with the
+                            // button below, or its files copied with adb — never bundled in the APK, so the row says
+                            // where they go when they are missing.
                             Entry(stringResource(R.string.dictation_model_fluid), stringResource(R.string.dictation_model_fluid_detail),
                                 fluidStatus(fluid ?: FluidSpeechPro.Status(false, 0)), noteLines = Int.MAX_VALUE)
+                            // The download itself, followed live: progress here and in its notification, either one
+                            // a Cancel stops (the parts stay, so starting again resumes them).
+                            if (modelState.active) {
+                                Rule()
+                                Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                    Label(when (modelState) {
+                                        is FluidModelState.Fetching -> stringResource(R.string.dictation_model_checking)
+                                        is FluidModelState.WaitingForWifi -> stringResource(R.string.dictation_model_waiting_wifi)
+                                        is FluidModelState.Verifying -> stringResource(R.string.dictation_model_verifying)
+                                        is FluidModelState.Downloading -> stringResource(R.string.dictation_model_progress,
+                                            FluidModelFiles.progress(modelState.bytes, modelState.of), percent(modelState))
+                                        is FluidModelState.Idle, is FluidModelState.Failed, is FluidModelState.Done -> ""
+                                    }, muted = true, size = 14, lines = 2, mod = Modifier.padding(top = 10.dp))
+                                    val downloading = modelState as? FluidModelState.Downloading
+                                    if (downloading != null) Box(Modifier.padding(top = 8.dp).fillMaxWidth()
+                                        .height(4.dp).clip(RoundedCornerShape(2.dp)).background(colorResource(R.color.modifier))) {
+                                        Box(Modifier.fillMaxWidth(
+                                            if (downloading.of > 0) (downloading.bytes.toFloat() / downloading.of).coerceIn(0f, 1f) else 0f)
+                                            .fillMaxHeight().background(colorResource(R.color.ink)))
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        Action(stringResource(R.string.home_cancel)) { FluidModelDownload.cancel(context) }
+                                    }
+                                }
+                            } else {
+                                if (modelState is FluidModelState.Failed) {
+                                    Rule()
+                                    Label(stringResource(R.string.dictation_model_failed, modelState.reason),
+                                        muted = true, size = 13, lines = 3,
+                                        mod = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp))
+                                }
+                                if (fluid?.present != true) {
+                                    Rule()
+                                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 52.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Label(stringResource(R.string.dictation_model_download_note), muted = true, size = 14,
+                                            lines = 2, mod = Modifier.weight(1f))
+                                        // A source the address checks refuse is not downloaded from.
+                                        Action(stringResource(R.string.dictation_model_download)) {
+                                            if (modelSourceProblem == null) downloadModel()
+                                        }
+                                    }
+                                }
+                                if (modelFiles) {
+                                    Rule()
+                                    if (deletingModel) {
+                                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Label(stringResource(R.string.dictation_model_delete_confirm), size = 14, lines = 2,
+                                                mod = Modifier.weight(1f))
+                                            Action(stringResource(R.string.learn_fixes_cancel)) { deletingModel = false }
+                                            Action(stringResource(R.string.learn_fixes_delete_action)) {
+                                                FluidModelDownload.delete(context); deletingModel = false; modelCheck++
+                                            }
+                                        }
+                                    } else Entry(stringResource(R.string.dictation_model_delete), action = { deletingModel = true })
+                                }
+                            }
+                            Rule()
+                            Toggle(stringResource(R.string.dictation_model_wifi_only), stringResource(R.string.dictation_model_wifi_only_detail),
+                                modelWifiOnly) { speech.modelWifiOnly = it }
+                            Rule()
+                            // Model source: the manifest's address, checked as it is typed (the server's rules), empty
+                            // for the default the line below it names.
+                            Label(stringResource(R.string.dictation_model_source), muted = true, size = 14,
+                                mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
+                            val ink = colorResource(R.color.ink)
+                            BasicTextField(value = modelSourceDraft, onValueChange = {
+                                modelSourceDraft = it; speech.modelSource = it
+                            }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
+                                textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
+                                cursorBrush = SolidColor(ink), decorationBox = { field ->
+                                    Box { if (modelSourceDraft.isEmpty()) Label(stringResource(R.string.dictation_model_source_hint), muted = true); field() }
+                                })
+                            when {
+                                modelSourceProblem != null -> Label(stringResource(when (modelSourceProblem) {
+                                    NetworkAsr.UrlProblem.NotPrivate -> R.string.network_server_private
+                                    else -> R.string.network_server_scheme
+                                }), size = 13, muted = true, lines = Int.MAX_VALUE,
+                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+                                modelSourceDraft.isBlank() -> Label(stringResource(R.string.dictation_model_source_default,
+                                    FluidModelManifest.host(FluidModelManifest.DEFAULT_URL) ?: ""),
+                                    size = 13, muted = true,
+                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+                            }
                         }
                     }
                     Page.Keyboard -> {
@@ -704,6 +821,9 @@ private fun reflow(lines: List<String>) = buildString {
         append(if (ends) "\n" else " ")
     }
 }
+/** A download's percent for its progress line, 0 when the manifest hasn't said how big it is. */
+private fun percent(state: FluidModelState.Downloading): Int =
+    if (state.of > 0) ((state.bytes * 100) / state.of).toInt().coerceIn(0, 100) else 0
 @Composable internal fun Action(text: String, onClick: () -> Unit) {
     Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center) { Label(text, weight = FontWeight.Medium, size = 15) }

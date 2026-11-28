@@ -182,6 +182,16 @@ internal class SpeechPreferences(private val context: Context) {
     var networkUrl: String
         get() = prefs.getString("networkUrl", null).orEmpty().trim()
         set(value) { prefs.edit().putString("networkUrl", value.trim().trimEnd('/')).apply() }
+    // Settings › Dictation › Fluid Speech Pro: where its files download from — a manifest address checked as it is
+    // typed by the same rules as the server's, empty for the default (Hugging Face) — and whether the download
+    // waits for an unmetered network, on by default. The address is kept while empty.
+    var modelSource: String
+        get() = prefs.getString("modelSource", null).orEmpty().trim()
+        set(value) { prefs.edit().putString("modelSource", value.trim()).apply() }
+    val modelManifestUrl get() = modelSource.ifEmpty { FluidModelManifest.DEFAULT_URL }
+    var modelWifiOnly: Boolean
+        get() = prefs.getBoolean("modelWifiOnly", true)
+        set(value) { prefs.edit().putBoolean("modelWifiOnly", value).apply() }
     // Labs › Signature: the line added to each keyboard dictation, off by default.
     var signature: Boolean
         get() = prefs.getBoolean("signature", false)
