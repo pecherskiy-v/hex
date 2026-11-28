@@ -15,7 +15,10 @@
 //! The access token never lives in `settings.json`: it comes from the macOS
 //! keychain's generic password `hex-home-assistant` (account `token`), with
 //! `HEX_HA_TOKEN` overriding it for tests. Without a token the lab behaves
-//! as off for short phrases, and a wake word says to add one.
+//! as off for short phrases, and a wake word says to add one. A saved
+//! `home_assistant.device_id` (32 hexadecimal characters) rides in every
+//! request, so Home Assistant resolves a command with no room in it to that
+//! device's area; anything else is sent without one.
 
 use std::io::Read;
 use std::time::Duration;
@@ -289,7 +292,8 @@ pub(crate) fn decide(
         // A short phrase without a token behaves as the lab were off: it
         // pastes, and no dictation is lost to a missing setup step.
         Intent::Try { .. } if token.is_none() => Decision::Paste,
-        Intent::Try { text } => match ask(&config.url(), token.unwrap(), &text) {
+        Intent::Try { text } => match ask(&config.url(), config.device_id(), token.unwrap(), &text)
+        {
             // Not recognised, or unreachable: paste as normal.
             Ok(answer) if !answer.recognised() => Decision::Paste,
             Ok(answer) => handled(text, answer.notice(), false),
@@ -305,7 +309,7 @@ pub(crate) fn decide(
             let Some(token) = token else {
                 return handled(command, "Add a Home Assistant token".into(), false);
             };
-            match ask(&config.url(), token, &command) {
+            match ask(&config.url(), config.device_id(), token, &command) {
                 Ok(answer) => handled(
                     command,
                     answer.notice(),
@@ -321,15 +325,20 @@ pub(crate) fn decide(
 }
 
 /// Posts `text` to Home Assistant's conversation API and reads its answer.
-/// The error is a person-readable reason, never the token.
-fn ask(url: &str, token: &str, text: &str) -> Result<Answer, String> {
+/// `device_id`, when the saved setting names one, rides in the body so
+/// Home Assistant resolves a command's area from that device. The error is a
+/// person-readable reason, never the token.
+fn ask(url: &str, device_id: Option<&str>, token: &str, text: &str) -> Result<Answer, String> {
     let endpoint = format!("{url}/api/conversation/process");
-    let body = json!({
+    let mut body = json!({
         "text": text,
         "language": LANGUAGE,
         "agent_id": AGENT_ID,
-    })
-    .to_string();
+    });
+    if let Some(device_id) = device_id {
+        body["device_id"] = json!(device_id);
+    }
+    let body = body.to_string();
     let agent = crate::net::agent(&endpoint, |config| {
         config
             .http_status_as_error(false)
@@ -374,6 +383,7 @@ mod tests {
     fn config(url: String, words: u16) -> HomeAssistantSettings {
         HomeAssistantSettings {
             url,
+            device_id: String::new(),
             short_phrase_words: words,
         }
     }
@@ -617,6 +627,67 @@ mod tests {
         assert_eq!(sent["text"], "включи свет");
         assert_eq!(sent["language"], "ru");
         assert_eq!(sent["agent_id"], "conversation.home_assistant");
+    }
+
+    #[test]
+    fn a_saved_device_id_rides_in_the_body_trimmed() {
+        let (url, served) = stub("200 OK", r#"{"response":{"response_type":"action_done"}}"#);
+        let config = HomeAssistantSettings {
+            device_id: " a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6 ".into(),
+            ..config(url, 6)
+        };
+        assert_eq!(
+            decide("включи свет", &config, Some("test-token")),
+            Decision::Handled(Box::new(Executed {
+                command: "включи свет".into(),
+                notice: "Done".into(),
+                failed: false
+            }))
+        );
+        let (_, body) = served.join().unwrap();
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(sent["device_id"], "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6");
+    }
+
+    #[test]
+    fn an_invalid_device_id_rides_nowhere_and_the_command_still_asks() {
+        // Not 32 hexadecimal characters, or one character short: Home
+        // Assistant is asked as if no device id were saved.
+        for saved in ["zzz-not-a-device-id", "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b"] {
+            let (url, served) = stub("200 OK", r#"{"response":{"response_type":"action_done"}}"#);
+            let config = HomeAssistantSettings {
+                device_id: saved.into(),
+                ..config(url, 6)
+            };
+            assert_eq!(
+                decide("включи свет", &config, Some("test-token")),
+                Decision::Handled(Box::new(Executed {
+                    command: "включи свет".into(),
+                    notice: "Done".into(),
+                    failed: false
+                }))
+            );
+            let (_, body) = served.join().unwrap();
+            let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert!(sent.get("device_id").is_none(), "{saved}");
+        }
+    }
+
+    #[test]
+    fn an_empty_device_id_rides_nowhere() {
+        let (url, served) = stub("200 OK", r#"{"response":{"response_type":"action_done"}}"#);
+        let config = config(url, 6);
+        assert_eq!(
+            decide("Алёша, включи свет", &config, Some("test-token")),
+            Decision::Handled(Box::new(Executed {
+                command: "включи свет".into(),
+                notice: "Done".into(),
+                failed: false
+            }))
+        );
+        let (_, body) = served.join().unwrap();
+        let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert!(sent.get("device_id").is_none());
     }
 
     #[test]

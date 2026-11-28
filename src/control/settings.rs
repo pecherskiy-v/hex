@@ -1347,6 +1347,33 @@ mod tests {
     }
 
     #[test]
+    fn a_home_assistant_device_id_round_trips_as_text() {
+        let change = apply(
+            &AppSettings::default(),
+            "home_assistant.device_id",
+            "  a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6  ",
+            &rules(),
+        )
+        .unwrap();
+        assert_eq!(
+            change.settings.home_assistant.device_id, "  a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6  ",
+            "text is saved as typed; the trim happens when the id is used"
+        );
+        assert_eq!(
+            get(&change.settings, "home_assistant.device_id").unwrap()[0].value,
+            Value::String("  a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6  ".into())
+        );
+        // The prefix reads the URL, the device id, and the word count; the
+        // lab's own switch is `labs.home_assistant_commands`.
+        assert_eq!(
+            get(&AppSettings::default(), "home_assistant")
+                .unwrap()
+                .len(),
+            3
+        );
+    }
+
+    #[test]
     fn settings_read_by_key_and_prefix() {
         let settings = AppSettings::default();
         let all = list(&settings);

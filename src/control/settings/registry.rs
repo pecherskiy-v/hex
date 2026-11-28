@@ -666,6 +666,12 @@ pub(super) const KEYS: &[Key] = &[
          6 by default (macOS)",
     ),
     key(
+        "home_assistant.device_id",
+        Kind::Text,
+        "Labs: the Home Assistant device id (32 hexadecimal characters) whose area answers \
+         a command with no room in it; empty sends none (macOS)",
+    ),
+    key(
         "labs.caps_lock_light",
         Kind::Choice(&["steady", "slow_blink"]),
         "Labs: whether the Caps Lock light stays solid or blinks slowly while recording (macOS)",

@@ -359,8 +359,8 @@ pub struct LabsSettings {
     /// the shortcut were pressed again, and never reaches the pasted text.
     pub stop_phrase: bool,
     /// A dictation that starts with the wake word "Алёша", or is short
-    /// enough, goes to Home Assistant instead of pasting (macOS; its URL and
-    /// word count are `home_assistant.*`).
+    /// enough, goes to Home Assistant instead of pasting (macOS; its URL,
+    /// device id, and word count are `home_assistant.*`).
     pub home_assistant_commands: bool,
     /// The phrase that finishes a hands-free dictation: at least two words
     /// and six letters, or the default. Another value fails to load, so the

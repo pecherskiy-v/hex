@@ -488,7 +488,8 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          // speakers_only_is_its_own_bit_and_off_by_default (labs.rs);
                                          // not observed on a real Mac or a real Linux or Windows desktop with headphones
 └── Home Assistant commands no labs.home_assistant_commands + home_assistant.url
-                                         ("http://ha.lan:8123") + home_assistant.short_phrase_words (6) (macOS)
+                                         ("http://ha.lan:8123") + home_assistant.short_phrase_words (6) +
+                                         home_assistant.device_id (32 hexadecimal characters, empty) (macOS)
                                          a transcript that starts with the wake word "Алёша" (either spelling, with or
                                          without a comma after it) goes to Home Assistant's conversation API instead of
                                          being pasted, and its reply shows beside the HUD for about 3 s; without the
@@ -500,11 +501,17 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          token; HEX_HA_TOKEN overrides, for tests) and never stored in settings.json;
                                          with no token only the wake word is taken, answering "Add a Home Assistant
                                          token", and an unreachable Home Assistant (1.5 s timeout) answers "Home
-                                         Assistant isn't reachable" with the failure tone
+                                         Assistant isn't reachable" with the failure tone. A saved
+                                         home_assistant.device_id rides in every request's body, so a command with no
+                                         room in it acts in that device's area; empty, or anything that isn't 32
+                                         hexadecimal characters (one process-log warning, the value never echoed),
+                                         sends no device id
                                          // checks: the tests in dictation/home_command.rs (wake word stripping in
                                          // either spelling and any punctuation, word counting, answer parsing
                                          // including no_intent_match, and stub-server runs for recognised,
-                                         // unrecognised, unreachable, and silent servers); scripts/ha-stub.py stands
+                                         // unrecognised, unreachable, and silent servers, and for a saved, trimmed,
+                                         // empty, and invalid device_id in the request bodies);
+                                         // scripts/ha-stub.py stands
                                          // in for a real Home Assistant on 127.0.0.1:18123; no request ran against a
                                          // real Home Assistant install, and the keychain read is untested on a real
                                          // keychain entry
