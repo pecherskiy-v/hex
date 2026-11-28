@@ -148,6 +148,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val formatLists = remember(revision) { speech.formatLists }
     val spokenPunctuation = remember(revision) { speech.spokenPunctuation }
     val customVocabulary = remember(revision) { speech.customVocabulary }
+    // Settings › Dictation › Network server: the switch and its address, kept as the vocabulary editor keeps its terms.
+    val networkServer = remember(revision) { speech.networkServer }
+    var networkDraft by remember(networkServer) { mutableStateOf(speech.networkUrl) }
+    val networkProblem = remember(networkDraft) { NetworkAsr.urlProblem(networkDraft.trim()) }
     // An import or its Undo changes the terms under the editor, so it reloads them.
     val words = remember(context) { WordsStore(context) }
     val imports = remember(revision) { words.imports }
@@ -379,6 +383,30 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
                             if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
                         }
+                        // Network server: the person's own transcriber, asked first; the phone's model answers when
+                        // it can't be reached. The address is checked as it is typed, and plain http only ever
+                        // names a host on the phone's own network (NetworkAsr refuses the rest in code).
+                        Card {
+                            Toggle(stringResource(R.string.network_server), stringResource(R.string.network_server_detail),
+                                networkServer, noteLines = 3) { speech.networkServer = it }
+                            if (networkServer) {
+                                Rule()
+                                val ink = colorResource(R.color.ink)
+                                BasicTextField(value = networkDraft, onValueChange = {
+                                    networkDraft = it; speech.networkUrl = it
+                                }, singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
+                                    textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
+                                    cursorBrush = SolidColor(ink), decorationBox = { field ->
+                                        Box { if (networkDraft.isEmpty()) Label(stringResource(R.string.network_server_hint), muted = true); field() }
+                                    })
+                                if (networkProblem != null) Label(stringResource(when (networkProblem) {
+                                    NetworkAsr.UrlProblem.NotPrivate -> R.string.network_server_private
+                                    else -> R.string.network_server_scheme
+                                }), size = 13, muted = true, lines = Int.MAX_VALUE,
+                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+                            }
+                        }
                     }
                     Page.Keyboard -> {
                         Card {
@@ -410,6 +438,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Spacer(Modifier.width(8.dp)); Label(stringResource(R.string.settings_privacy_line), weight = FontWeight.Medium, lines = Int.MAX_VALUE)
                         }
                         Label(stringResource(R.string.settings_privacy_detail), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        // The Network server setting is the one thing that carries dictations off the phone: its
+                        // line stands beside the promise while it is on, and the promise holds without it.
+                        if (networkServer) Label(stringResource(R.string.settings_privacy_network), muted = true, size = 14, lines = Int.MAX_VALUE)
                         // What each lab keeps, one row per lab under its own name: rows with no arrow, so they read as a
                         // list, not as links. The policy, one tap below, keeps the long form.
                         Label(stringResource(R.string.settings_privacy_labs), muted = true, size = 14, lines = Int.MAX_VALUE)

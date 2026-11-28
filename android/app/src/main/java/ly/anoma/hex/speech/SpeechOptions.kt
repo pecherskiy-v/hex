@@ -219,6 +219,15 @@ internal class SpeechPreferences(private val context: Context) {
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
         set(value) { prefs.edit().putBoolean("learnFixes", value).apply() }
+    // Settings › Dictation › Network server, off by default: dictations go first to this OpenAI-compatible server
+    // of the person's own (desktop Hex's network_asr.url), and to the phone's model when it can't be reached. The
+    // address is kept while the switch is off.
+    var networkServer: Boolean
+        get() = prefs.getBoolean("networkServer", false)
+        set(value) { prefs.edit().putBoolean("networkServer", value).apply() }
+    var networkUrl: String
+        get() = prefs.getString("networkUrl", null).orEmpty().trim()
+        set(value) { prefs.edit().putString("networkUrl", value.trim().trimEnd('/')).apply() }
     // Labs › Signature: the line added to each keyboard dictation, off by default.
     var signature: Boolean
         get() = prefs.getBoolean("signature", false)

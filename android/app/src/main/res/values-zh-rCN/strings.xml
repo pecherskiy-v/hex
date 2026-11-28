@@ -95,6 +95,11 @@
     <string name="dictation_vocabulary">自定词汇</string>
     <string name="dictation_vocabulary_detail">按你的方式拼写名字和术语</string>
     <string name="dictation_vocabulary_hint">每行一个名字或术语</string>
+    <string name="network_server">网络服务器</string>
+    <string name="network_server_detail">通过你自己的语音服务器听写；无法连接时由这台手机的模型作答</string>
+    <string name="network_server_hint">服务器地址，如 http://192.168.1.74:10302</string>
+    <string name="network_server_scheme">请使用 http 或 https 地址，不含密码、查询或片段</string>
+    <string name="network_server_private">明文 http 仅限私有地址：192.168.x.x、10.x.x.x、172.16–31.x.x、localhost，或 .lan / .local 名称</string>
     <string name="settings_keyboard_layout">键盘布局</string>
     <string name="settings_layout_follows">跟随听写 · %1$s</string>
     <string name="settings_layout_automatic_detail">跟随你的听写语言</string>
@@ -125,6 +130,7 @@
     <!-- Hex Preview has its own copy, with its update check (src/preview/res/values-zh-rCN): edit both. -->
     <string name="settings_privacy_detail">Hex 在这台手机上将语音转换为文字，绝不上传你的声音或用它的键盘输入的内容，也不保存任何按键记录或转录内容。</string>
     <string name="settings_privacy_labs">部分实验功能只有在你开启后，才会在这台手机上保存内容，并且绝不发送：</string>
+    <string name="settings_privacy_network">开启“听写”中的“网络服务器”后，每段听写的音频会在服务器可连接时发送给你指定的服务器；无法连接时由手机上的模型作答。不会随音频发送其他任何内容。</string>
     <string name="settings_privacy_lab_fixes">你听写后改正的词对。在实验室中点按“删除 Hex 学到的内容”即可删除。</string>
     <string name="settings_privacy_lab_touch">你点击每个按键的平均位置。在实验室中点按“删除 Hex 学到的内容”即可删除。</string>
     <string name="settings_privacy_lab_model">只保存你最近几次听写的转写用时与说话时长之比以及几项计数，绝不保存文字或音频。关闭后即删除。</string>

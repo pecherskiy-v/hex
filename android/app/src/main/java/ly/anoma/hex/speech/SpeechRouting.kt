@@ -1,5 +1,13 @@
 package ly.anoma.hex.speech
 
+import android.content.Context
+
+/** The recognizer every dictation runs on, whichever made it (the keyboard, Home, the Quick Settings sheet): the
+ * phone's model, or with Settings › Dictation › Network server switched on, that server while it answers and the
+ * phone's model whenever it doesn't. The switch is read as each dictation starts, so turning it changes the next
+ * one without restarting the keyboard. */
+internal fun speechRecognizer(app: Context): Recognizer = NetworkSpeech(app, LocalSpeech(app))
+
 /** The model a dictation runs on: today's ([Standard]) or Labs › Faster English dictation's ([English]). */
 internal enum class Engine { Standard, English }
 

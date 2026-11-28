@@ -108,6 +108,13 @@
     <string name="dictation_vocabulary">Custom vocabulary</string>
     <string name="dictation_vocabulary_detail">Spell names and terms your way</string>
     <string name="dictation_vocabulary_hint">One name or term per line</string>
+    <!-- Settings › Dictation › Network server (desktop Hex's network_asr.url): an OpenAI-compatible transcriber the
+         person runs themselves; the phone's model answers whenever the server can't be reached. -->
+    <string name="network_server">Network server</string>
+    <string name="network_server_detail">Dictate through your own speech server; this phone’s model answers when it can’t be reached</string>
+    <string name="network_server_hint">Server address, like http://192.168.1.74:10302</string>
+    <string name="network_server_scheme">Use an http or https address, with no password, query or fragment</string>
+    <string name="network_server_private">Plain http only to a private address: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, localhost, or a .lan or .local name</string>
     <string name="settings_keyboard_layout">Keyboard layout</string>
     <string name="settings_layout_follows">Follows dictation · %1$s</string>
     <string name="settings_layout_automatic_detail">Follows your dictation language</string>
@@ -138,6 +145,8 @@
     <!-- Hex Preview has its own copy, with its update check (src/preview/res/values): edit both. -->
     <string name="settings_privacy_detail">Hex turns speech into text on this phone and never uploads your voice or what you type with its keyboard. It keeps no keystrokes or transcripts.</string>
     <string name="settings_privacy_labs">Some labs keep something on this phone, only once you turn them on, and never send it:</string>
+    <!-- Shown while Settings › Dictation › Network server is on, beside the promise above, which holds without it. -->
+    <string name="settings_privacy_network">With Dictation’s Network server on, each dictation’s audio goes to the server you named while it can be reached; the phone’s model answers when it can’t. Nothing else is sent with it.</string>
     <string name="settings_privacy_lab_fixes">The word pairs you corrected after dictating. Delete what Hex learned in Labs removes them.</string>
     <string name="settings_privacy_lab_touch">An average of where you tap each key. Delete what Hex learned in Labs removes it.</string>
     <string name="settings_privacy_lab_model">Only how long your recent dictations took to transcribe against how long you spoke, and a few counts, never words or audio. Turning it off deletes them.</string>
