@@ -60,7 +60,9 @@ internal interface OnnxAsrRecognizer {
  * there with adb rather than bundled in the APK. The model is present once every file it needs is. */
 internal object OnnxModelFiles {
     fun dir(app: Context, name: String): File = File(app.getExternalFilesDir(null), "models/$name")
-    fun present(dir: File, files: List<String>) = files.all { File(dir, it).length() > 0 }
+    fun present(dir: File, files: List<String>) = missing(dir, files).isEmpty()
+    /** The files a model is missing — empty length or unreadable — named, so a failure says which file it was. */
+    fun missing(dir: File, files: List<String>) = files.filter { File(dir, it).length() <= 0 }
     /** The files' combined size, for Settings' and setup's line about them. */
     fun footprint(dir: File, files: List<String>): Long = files.sumOf { File(dir, it).length() }
 }
@@ -73,12 +75,16 @@ private fun cpuMs() = runCatching { android.os.Process.getElapsedCpuTime() }.get
  * (onTrimMemory, the keyboard still up) or the input method going away frees it ([releaseSoon]). Load and decode are
  * timed and logged apart, so a slow first dictation says which it was. */
 internal object FluidSpeechPro : OnnxAsrRecognizer {
+    private const val LOG_TAG = "HexSpeech"
     override val label = "Fluid Speech Pro"
     const val DIR = "fluid-speech-pro"
     private val files = listOf("nemo128.onnx", "encoder-model.int8.onnx", "encoder-model.int8.onnx.data",
         "decoder_joint-model.int8.onnx", "decoder_joint-model.int8.onnx.data", "vocab.txt", "config.json")
 
     override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, DIR), files)
+
+    /** The files the phone doesn't have, named; for the bench's line when they are not all there. */
+    fun missing(app: Context): List<String> = OnnxModelFiles.missing(OnnxModelFiles.dir(app, DIR), files)
 
     /** Its files for Settings' and setup's line: whether they are all there, and their combined size. */
     fun status(app: Context) =
@@ -108,15 +114,24 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
     private var spent: Spent? = null
     private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex fluid release").apply { isDaemon = true } }
 
+    /** Why the last load or decode failed — the throwable itself, for the bench and the log; null when the last one
+     * worked, nothing has run yet, or the failure left no throwable (a transcript that came back empty). */
+    @Volatile var failure: Throwable? = null
+        private set
+
     /** Reads the model if it isn't loaded (FluidDictation checked the files are there); whether it loaded one now. A
      * load that failed isn't retried in this process — every dictation would otherwise pay its wait again. */
     @Synchronized override fun prepare(app: Context): Boolean {
         if (model != null || failed) return false
         return try {
             model = Model(OnnxModelFiles.dir(app, DIR), SpeechThreads.threads.coerceAtLeast(1))
+            failure = null
             true
-        } catch (e: Exception) {
-            Log.w("HexSpeech", "Fluid Speech Pro didn't load: ${e.javaClass.simpleName}: ${e.message}")
+        } catch (t: Throwable) {
+            // Everything a load can die of is logged whole — class, message and frames — where Huawei's EMUI keeps
+            // Log.i but shows Log.w, and Bench writes the same to bench.txt.
+            Log.w(LOG_TAG, "Fluid Speech Pro didn't load", t)
+            failure = t
             failed = true
             false
         }
@@ -130,17 +145,30 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
         val loaded = prepare(app)
         val readyAt = System.nanoTime()
         val before = cpuMs()
-        val text = model?.let { runCatching { it.decode(pcm, count, job) { job -> discarded == job } }.getOrNull() }
+        var text: String? = null
+        var error: Throwable? = null
+        model?.let { loaded ->
+            try {
+                text = loaded.decode(pcm, count, job) { job -> discarded == job }
+            } catch (t: Throwable) {
+                // A decode that dies says why it dies — logged whole, and kept for the bench to write; only a
+                // dictation the person discarded (FluidDictation's [abandoned]) is nobody's failure.
+                error = t
+            }
+        }
         val after = cpuMs()
         val ended = System.nanoTime()
-        Log.i("HexSpeech", "$label: ${if (loaded) "loaded in ${(readyAt - started) / 1_000_000} ms, " else "already loaded, "}" +
+        error?.let { Log.w(LOG_TAG, "Fluid Speech Pro decode failed", it) }
+        failure = error
+        Log.i(LOG_TAG, "$label: ${if (loaded) "loaded in ${(readyAt - started) / 1_000_000} ms, " else "already loaded, "}" +
             "decoded in ${(ended - readyAt) / 1_000_000} ms")
         spent = Spent(job, started, ended, if (before < 0 || after < 0) -1L else after - before, loaded,
             RanOn.Fluid, SpeechThreads.threads)
+        val heard = text
         return when {
             model == null -> OnnxRun.LoadFailed
-            text == null -> OnnxRun.Failed
-            else -> OnnxRun.Text(text)
+            heard == null -> OnnxRun.Failed
+            else -> OnnxRun.Text(heard)
         }
     }
 

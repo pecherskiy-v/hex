@@ -14,9 +14,12 @@ internal object Bench {
     /** What a run said and measured. [lines] are the log's lines, [label] the recognizer's own name,
      * [loadMs] the model's load timed on its own, [decodeMs] the transcription after it and [wallMs] the
      * whole run, [realtime] that wall time as a multiple of the audio's length, and [memory] the process's
-     * memory once it finished, each null where the run never got that far. */
+     * memory once it finished, each null where the run never got that far. [error] says why a run that
+     * wrote no text failed: an exception's class, message and first stack frames, a missing file's name,
+     * or an empty transcript — the same lines the log and the screen get. */
     internal class Run(val lines: List<String>, val model: String, val label: String?, val loadMs: Long?,
-                       val decodeMs: Long?, val wallMs: Long?, val realtime: Double?, val text: String?, val memory: String?)
+                       val decodeMs: Long?, val wallMs: Long?, val realtime: Double?, val text: String?, val memory: String?,
+                       val error: List<String> = emptyList())
 
     /** Transcribes the 16 kHz mono PCM WAV at [path] with Fluid Speech Pro, the phone's only model,
      * loading it first and timing that on its own, as a dictation would; a later run in the same process
@@ -30,17 +33,22 @@ internal object Bench {
         var wallMs: Long? = null
         var realtime: Double? = null
         var text: String? = null
+        var error: List<String> = emptyList()
+        fun ending(memory: String?) = Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory, error)
         try {
             val pcm = readWav(path)
             if (pcm == null) {
                 lines += "$model: not a 16 kHz mono PCM WAV: $path"
-                return Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory())
+                error = listOf("not a 16 kHz mono PCM WAV: $path")
+                return ending(memory())
             }
             val seconds = pcm.second / 16_000.0
             lines += "$model: ${seconds}s of audio, ${pcm.first.size} samples, from $path"
-            if (!FluidSpeechPro.present(app)) {
-                lines += "$model: files missing — copy them to Android/data/ly.anoma.hex/files/models/${FluidSpeechPro.DIR}"
-                return Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory())
+            val missing = FluidSpeechPro.missing(app)
+            if (missing.isNotEmpty()) {
+                lines += "$model: files missing (${missing.joinToString()}) — copy them to Android/data/ly.anoma.hex/files/models/${FluidSpeechPro.DIR}"
+                error = listOf("files missing: ${missing.joinToString()}")
+                return ending(memory())
             }
             label = FluidSpeechPro.label
             val job = System.nanoTime()
@@ -56,19 +64,42 @@ internal object Bench {
             lines += "$model: decode $decodeMs ms, wall $wallMs ms (${if (loaded) "load $loadMs ms and decode" else "model already loaded"}), " +
                 "${String.format(Locale.ROOT, "%.2f", realtime)}× real time"
             if (text != null) text.ifBlank { "(nothing recognized)" }.lines().forEach { lines += "$model: $it" }
-            else lines += "$model: no text (see HexSpeech for why)"
-        } catch (e: Exception) {
-            lines += "$model: ${e.javaClass.simpleName}: ${e.message}"
+            else {
+                // What the model's own failure says, or the absence of a failure: both belong in the file.
+                error = FluidSpeechPro.failure?.let(::describe)
+                    ?: listOf("no exception — the model ran and the transcript came back empty")
+                error.forEach { lines += "$model: $it" }
+            }
+        } catch (t: Throwable) {
+            error = describe(t)
+            error.forEach { lines += "$model: $it" }
         }
-        return Run(lines, model, label, loadMs, decodeMs, wallMs, realtime, text, memory())
+        return ending(memory())
+    }
+
+    /** A throwable as the bench's lines have it: the class with its message, the first frames of its stack,
+     * and its cause's first line — enough to tell a missing library from a bad model file, in a file that
+     * outlives the log. */
+    private fun describe(t: Throwable): List<String> {
+        val described = ArrayList<String>()
+        var error: Throwable? = t
+        var depth = 0
+        while (error != null && depth < 3) {
+            described += (if (depth == 0) "" else "caused by ") + "${error.javaClass.name}: ${error.message}"
+            if (depth == 0) error.stackTrace.take(6).forEach { described += "  at $it" }
+            error = error.cause
+            depth++
+        }
+        return described
     }
 
     /** Appends a run to bench.txt in Hex's own external files dir (Android/data/ly.anoma.hex/files, no
      * permission to ask for): the time, the phone, the model with its load and decode times and the wall
-     * time of the whole run, the real time the audio ran, the process's memory and the text under it.
-     * Huawei's EMUI drops the log's own lines and stops background broadcasts reaching the receiver, so
-     * the file is what a run leaves behind either way; adb pull the file, or read it in any file manager
-     * that shows Android/data. */
+     * time of the whole run, the real time the audio ran, the process's memory and the text under it —
+     * and, when the run wrote no text, why ([Run.error]): the exception's class, message and first stack
+     * frames, or which files were missing. Huawei's EMUI drops the log's own lines and stops background
+     * broadcasts reaching the receiver, so the file is what a run leaves behind either way; adb pull the
+     * file, or read it in any file manager that shows Android/data. */
     fun append(context: Context, run: Run) {
         val line = listOfNotNull(
             Instant.now().toString(),
@@ -80,9 +111,11 @@ internal object Bench {
             run.realtime?.let { String.format(Locale.ROOT, "%.2f× real time", it) },
             run.memory,
         ).joinToString(", ")
-        val text = (run.text?.ifBlank { "(nothing recognized)" } ?: "no text").lines().joinToString("\n") { "  $it" }
+        val text = (run.text?.ifBlank { "(nothing recognized)" } ?: "no text").lines() +
+            (if (run.error.isEmpty()) emptyList() else listOf("") + run.error)
+        val written = text.joinToString("\n") { "  $it" }
         try {
-            File(context.getExternalFilesDir(null), "bench.txt").appendText("$line\n$text\n")
+            File(context.getExternalFilesDir(null), "bench.txt").appendText("$line\n$written\n")
         } catch (_: Exception) {
             // Nothing to fall back to but the log, which is what this file is for.
         }

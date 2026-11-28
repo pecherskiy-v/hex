@@ -27,11 +27,12 @@ internal class AsrVocab(text: String) {
 }
 
 /** onnx-asr's rule that joins decoded tokens into text (_AsrWithDecoding.DECODE_SPACE_PATTERN): a whitespace run
- * collapses to one space, a leading one goes, and one before a non-word character (punctuation) does too. Compiled
- * with Unicode classes, as Python's re has them: without that, Java's \b knows no Cyrillic letter, and a Russian
- * space would be taken for one before punctuation. */
-private val decodeSpace = java.util.regex.Pattern.compile("\\A\\s|\\s\\B|(\\s)\\b",
-    java.util.regex.Pattern.UNICODE_CHARACTER_CLASS).toRegex()
+ * collapses to one space, a leading one goes, and one before a non-word character (punctuation) does too. A word
+ * character is named as Unicode letters, digits and underscore, because Android's java.util.regex has no
+ * Pattern.UNICODE_CHARACTER_CLASS — it throws "Unsupported flags: 256", which is what made every decode die on a
+ * phone while the same code passed its JVM tests. Without those classes Java's \b knows no Cyrillic letter, and a
+ * Russian space before a word would be taken for one before punctuation. */
+private val decodeSpace = Regex("\\A\\s|\\s(?![\\p{L}\\p{N}_])|(\\s)(?=[\\p{L}\\p{N}_])")
 
 internal fun asrText(tokens: List<String>): String =
     decodeSpace.replace(tokens.joinToString("")) { match -> if (match.groups[1] != null) " " else "" }
