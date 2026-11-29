@@ -321,7 +321,8 @@ class HexKeyboard : InputMethodService() {
      * the next showing has them. */
     private fun restyle() {
         val old = view ?: return
-        if (old.styled(feedback.letterSize, feedback.keyHints, KeyDesigns(this).text()) || capture.phase != SpeechPhase.Idle) return
+        if (old.styled(feedback.letterSize, feedback.keyHints, feedback.keyCorner, feedback.keyBorders,
+                KeyDesigns(this).text()) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (!isInputViewShown) return
@@ -368,7 +369,8 @@ class HexKeyboard : InputMethodService() {
         // the new keys now, before they show.
         if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.background,
             feedback.photoDim, feedback.photoBlur, feedback.photoRevision) == false ||
-            view?.styled(feedback.letterSize, feedback.keyHints, KeyDesigns(this).text()) == false ||
+            view?.styled(feedback.letterSize, feedback.keyHints, feedback.keyCorner, feedback.keyBorders,
+                KeyDesigns(this).text()) == false ||
             view?.placed(feedback.oneHand) == false) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
