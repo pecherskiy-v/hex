@@ -5,8 +5,9 @@ import ly.anoma.hex.R
 /** Settings › Оформление › Theme: a ready theme for the keys — the keys and the background they sit on,
  * where KeyColor paints the keys alone. System leaves the board to the phone's own light or dark and
  * the keys to the Key colors choice; every other theme carries a whole key set of its own and the board
- * colour under it, and while one is chosen it wins over Key colors. The board itself stands apart
- * ([KeyboardBackground]): a colour or a picture of this phone takes the theme's place under any of them. */
+ * colour under it, which Key colors stands over while a choice apart from Automatic is made. The board
+ * itself stands apart ([KeyboardBackground]): a colour or a picture of this phone takes the theme's place
+ * under any of them. */
 internal enum class KeyboardTheme(val key: String, val label: Int, val keys: KeyColorSet?, val board: Int?) {
     System("system", R.string.theme_system, null, null),
     /** iPhone's dark keyboard whole: a near-black board under its black keys. */

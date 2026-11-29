@@ -83,10 +83,13 @@ class KeyboardThemeTest {
         }
     }
 
-    @Test fun aThemeWinsOverTheKeyColorsChoice() {
-        // KeyPaints' rule: a whole-board theme's key set replaces the Key colors choice's.
-        assertEquals(KeyboardTheme.Night.keys, themeKeys(KeyboardTheme.Night, KeyColor.Navy))
+    @Test fun theKeyColorsChoiceWinsOverTheThemeWhileItIsNotAutomatic() {
+        // KeyPaints' rule: a Key colors choice apart from Automatic replaces the theme's key set, and the
+        // theme's own keys stand while the choice is Automatic.
+        assertEquals(KeyColor.Navy.keys, themeKeys(KeyboardTheme.Night, KeyColor.Navy))
+        assertEquals(KeyboardTheme.Night.keys, themeKeys(KeyboardTheme.Night, KeyColor.Automatic))
         assertEquals(KeyColor.Navy.keys, themeKeys(KeyboardTheme.System, KeyColor.Navy))
+        assertNull(themeKeys(KeyboardTheme.System, KeyColor.Automatic))
     }
 
     @Test fun boardsSplitLightAndDarkAtHalfLuminance() {
@@ -142,4 +145,4 @@ class KeyboardThemeTest {
 }
 
 /** The key set the keys draw with for a theme and a Key colors choice, as KeyPaints picks it. */
-private fun themeKeys(theme: KeyboardTheme, color: KeyColor) = theme.keys ?: color.keys
+private fun themeKeys(theme: KeyboardTheme, color: KeyColor) = color.keys ?: theme.keys

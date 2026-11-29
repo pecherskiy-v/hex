@@ -7,9 +7,10 @@ import ly.anoma.hex.R
 
 /** Settings › Оформление › Key colors: iPhone Hex's key themes (KeyboardTheme.swift), in the same colours so the
  * two apps match. A theme colours the keys only: every keycap, the special keys included, a pressed key, the
- * pop-up and the held key's options, an action field's enter key and the labels. The keyboard's background, the
- * strip, the emoji panel's grid and the Hex menu keep the system's light or dark. Automatic is the keys as they
- * always were. */
+ * pop-up and the held key's options, an action field's enter key and the labels. While a whole-board theme is
+ * chosen, a colour here replaces its keys and the theme keeps the board under them; Automatic leaves the keys
+ * the theme's own. The keyboard's background, the strip, the emoji panel's grid and the Hex menu keep the
+ * system's light or dark. Automatic is the keys as they always were. */
 internal enum class KeyColor(val key: String, val label: Int, val keys: KeyColorSet?) {
     Automatic("automatic", R.string.settings_automatic, null),
     /** Black keys with white labels, on whichever background the phone shows. */
@@ -62,15 +63,15 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
 }
 
 /** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the
- * phone), and Оформление's corner and borders the keycaps are shaped with. A whole-board theme ([KeyboardTheme])
- * carries its own key set, which wins over the Key colors choice while one is chosen, and the Key constructor's
- * own choices ([designs]) win over both, key by key. The background choice ([KeyboardBackground]) paints the
- * board under any of them: [backdrop] is its colour — one of one's own, or the picture's average — null for
- * the theme's own board. */
+ * phone), and Оформление's corner and borders the keycaps are shaped with. The Key colors choice, where one
+ * is made, replaces the whole-board theme's ([KeyboardTheme]) own key set — Automatic keeps the theme's — and
+ * the Key constructor's own choices ([designs]) win over both, key by key. The background choice
+ * ([KeyboardBackground]) still paints the board under any of them: [backdrop] is its colour — one of one's
+ * own, or the picture's average — null for the theme's own board. */
 internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean,
                          val theme: KeyboardTheme = KeyboardTheme.System, designs: KeyDesigns? = null,
                          backdrop: Int? = null) {
-    private val set = (theme.keys ?: color.keys)
+    private val set = (color.keys ?: theme.keys)
     /** Settings › Оформление › Corner rounding: every keycap's corner radius, in px. */
     val corner = KeyLooks.corner(corner) * context.resources.displayMetrics.density
     val key = set?.keyFill ?: context.getColor(R.color.key)
