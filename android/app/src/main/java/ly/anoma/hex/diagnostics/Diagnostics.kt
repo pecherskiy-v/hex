@@ -32,6 +32,7 @@ import ly.anoma.hex.speech.DictationTimes
 import ly.anoma.hex.speech.FluidSpeechPro
 import ly.anoma.hex.speech.ModelAtTick
 import ly.anoma.hex.speech.RanOn
+import ly.anoma.hex.speech.ServerAddress
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.SpeechThreads
 import ly.anoma.hex.speech.lastDictation
@@ -105,7 +106,8 @@ internal object Diagnostics {
             "Speech: ${SpeechThreads.threads} threads; Fluid Speech Pro " +
                 (if (status.present) "files present, ${String.format(Locale.ROOT, "%.0f", status.bytes / 1e6)} MB"
                     else "files missing") + "; network server " +
-                (if (preferences.networkServer) preferences.networkUrl.ifEmpty { "on, no address" } else "off"),
+                (if (preferences.networkServer) preferences.networkChoice.takeIf { it.host.isNotEmpty() }
+                    ?.let(ServerAddress::summary) ?: "on, no address" else "off"),
         ) + haptics(c)
     }
 

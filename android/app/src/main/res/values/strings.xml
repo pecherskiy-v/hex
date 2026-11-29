@@ -160,12 +160,23 @@
          person runs themselves; the phone's model answers whenever the server can't be reached. -->
     <string name="network_server">Network server</string>
     <string name="network_server_detail">Dictate through your own speech server; this phone’s model answers when it can’t be reached</string>
-    <string name="network_server_hint">Server address, like http://192.168.1.74:10302</string>
-    <string name="network_server_scheme">Use an http or https address, with no password, query or fragment</string>
+    <string name="network_server_hint">Server address, like 192.168.1.74</string>
+    <string name="network_server_address_help">The server’s address on your network — a name or an IP</string>
+    <string name="network_server_scheme">Only the host or IP — no http://, no port, no password</string>
+    <string name="network_server_bad_port">Port is a number from 1 to 65535</string>
     <string name="network_server_private">Plain http only to a private address: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, localhost, or a .lan or .local name</string>
     <!-- Under the address, from a probe of the server's /v1/models. -->
-    <string name="network_server_reachable">Server reachable</string>
-    <string name="network_server_unreachable">Server unreachable</string>
+    <string name="network_server_setup">Server</string>
+    <string name="network_protocol">Protocol</string>
+    <string name="network_protocol_http">HTTP (home network)</string>
+    <string name="network_protocol_https">HTTPS</string>
+    <string name="network_protocol_wyoming">Wyoming (as Home Assistant)</string>
+    <string name="network_port">Port</string>
+    <string name="network_server_check">Check</string>
+    <string name="network_server_checking">Checking…</string>
+    <string name="network_server_answers">Server answers</string>
+    <string name="network_server_no_answer">No answer from %1$s</string>
+    <string name="network_server_answers_model">Server answers · model %1$s</string>
     <string name="settings_keyboard_layout">Keyboard layout</string>
     <string name="settings_layout_follows">Follows dictation · %1$s</string>
     <string name="settings_layout_automatic_detail">Follows your dictation language</string>

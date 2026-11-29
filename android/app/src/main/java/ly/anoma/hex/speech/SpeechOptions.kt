@@ -176,15 +176,26 @@ internal class SpeechPreferences(private val context: Context) {
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
         set(value) { prefs.edit().putBoolean("learnFixes", value).apply() }
-    // Settings › Dictation › Network server, off by default: dictations go first to this OpenAI-compatible server
-    // of the person's own (desktop Hex's network_asr.url), and to the phone's model when it can't be reached. The
-    // address is kept while the switch is off.
+    // Settings › Dictation › Network server, off by default: dictations go first to this server of the person's
+    // own — over the protocol chosen, HTTP the OpenAI-compatible transcriber or Wyoming, Home Assistant's — and
+    // to the phone's model when it can't be reached. The choice is kept while the switch is off, and an older
+    // install's saved url is carried into it whole on the first read.
     var networkServer: Boolean
         get() = prefs.getBoolean("networkServer", false)
         set(value) { prefs.edit().putBoolean("networkServer", value).apply() }
-    var networkUrl: String
-        get() = prefs.getString("networkUrl", null).orEmpty().trim()
-        set(value) { prefs.edit().putString("networkUrl", value.trim().trimEnd('/')).apply() }
+    var networkChoice: ServerChoice
+        get() {
+            val carried = prefs.getString("networkUrl", null)?.let(ServerAddress::carried)
+            if (carried != null && !prefs.contains("networkHost")) { networkChoice = carried; return carried }
+            val protocol = prefs.getString("networkProtocol", null)
+                ?.let { stored -> ServerProtocol.entries.firstOrNull { it.name == stored } } ?: ServerProtocol.Http
+            return ServerChoice(protocol, prefs.getString("networkHost", null).orEmpty().trim(),
+                prefs.getInt("networkPort", protocol.defaultPort))
+        }
+        set(value) {
+            prefs.edit().putString("networkProtocol", value.protocol.name)
+                .putString("networkHost", value.host.trim()).putInt("networkPort", value.port).apply()
+        }
     // Settings › Dictation › Fluid Speech Pro: where its files download from — a manifest address checked as it is
     // typed by the same rules as the server's, empty for the default (Hugging Face) — and whether the download
     // waits for an unmetered network, on by default. The address is kept while empty.

@@ -108,10 +108,11 @@ private enum class Page(val title: Int) {
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
-    DictationLength(R.string.dictation_limit), Dictionary(R.string.settings_personal_dictionary);
+    DictationLength(R.string.dictation_limit), Dictionary(R.string.settings_personal_dictionary),
+    NetworkServer(R.string.network_server);
     val parent get() = when (this) {
         Diagnostics -> Labs
-        Language, Styles, Replacements, WordsFile, DictationLength -> Dictation
+        Language, Styles, Replacements, WordsFile, DictationLength, NetworkServer -> Dictation
         Dictionary -> Keyboard
         TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds -> Appearance
         Layout, EmojiPlace -> Keyboard
@@ -206,20 +207,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // Settings › Dictation › Maximum recording length, as the page and its choices page read it.
     val dictationLimit = remember(revision) { speech.dictationLimitMinutes }
     val customVocabulary = remember(revision) { speech.customVocabulary }
-    // Settings › Dictation › Network server: the switch and its address, kept as the vocabulary editor keeps its terms.
+    // Settings › Dictation › Network server: the switch on the Dictation page, the choice on its own.
     val networkServer = remember(revision) { speech.networkServer }
-    var networkDraft by remember(networkServer) { mutableStateOf(speech.networkUrl) }
-    val networkProblem = remember(networkDraft) { NetworkAsr.urlProblem(networkDraft.trim()) }
+    val networkChoice = remember(revision) { speech.networkChoice }
     // Settings › Dictation › Fluid Speech Pro › Download over Wi-Fi only, on by default.
     val modelWifiOnly = remember(revision) { speech.modelWifiOnly }
-    // Whether the server answers, asked off the main thread each time the address or the switch changes: the row's
-    // line under the address. Null while it is being asked (or there is nothing to ask).
-    var serverReachable by remember(networkServer, networkDraft) { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(networkServer, networkDraft) {
-        serverReachable = null
-        if (networkServer && networkDraft.isNotBlank() && networkProblem == null)
-            serverReachable = withContext(Dispatchers.IO) { NetworkServerStatus.reachable(networkDraft.trim()) }
-    }
     // Fluid Speech Pro's files on this phone: present with their size, or missing with the line that says where
     // they go. Re-read when the page is revisited, when a download ends, and after the card's own Delete
     // (modelCheck), so all three show up without a restart.
@@ -494,31 +486,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
                         // Network server: the person's own transcriber, asked first; Fluid Speech Pro on this phone
-                        // answers when it can't be reached. The address is checked as it is typed, and plain http only
-                        // ever names a host on the phone's own network (NetworkAsr refuses the rest in code).
+                        // answers when it can't be reached. The protocol, the host and the port are chosen on the
+                        // page, and plain http and Wyoming only ever name a host on the phone's own network
+                        // (ServerAddress refuses the rest in code).
                         Card {
                             Toggle(stringResource(R.string.network_server), stringResource(R.string.network_server_detail),
                                 networkServer) { speech.networkServer = it }
                             if (networkServer) {
                                 Rule()
-                                val ink = hexColor(R.color.ink)
-                                BasicTextField(value = networkDraft, onValueChange = {
-                                    networkDraft = it; speech.networkUrl = it
-                                }, singleLine = true,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
-                                    textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
-                                    cursorBrush = SolidColor(ink), decorationBox = { field ->
-                                        Box { if (networkDraft.isEmpty()) Label(stringResource(R.string.network_server_hint), muted = true); field() }
-                                    })
-                                if (networkProblem != null) Label(stringResource(when (networkProblem) {
-                                    NetworkAsr.UrlProblem.NotPrivate -> R.string.network_server_private
-                                    else -> R.string.network_server_scheme
-                                }), size = 13, muted = true, lines = Int.MAX_VALUE,
-                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
-                                else serverReachable?.let { reachable ->
-                                    Label(stringResource(if (reachable) R.string.network_server_reachable else R.string.network_server_unreachable),
-                                        size = 13, muted = true, mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
-                                }
+                                Entry(stringResource(R.string.network_server_setup),
+                                    value = networkChoice.host.takeIf { it.isNotEmpty() }?.let { ServerAddress.summary(networkChoice) } ?: "",
+                                    action = { open(Page.NetworkServer) })
                             }
                         }
                         Card {
@@ -982,6 +960,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     // Settings › Keyboard › Личный словарь: Hex's own screen for Android's personal dictionary.
                     Page.Dictionary -> DictionaryPage(context)
+                    // Settings › Dictation › Network server's own page: the protocol, the host and the port.
+                    Page.NetworkServer -> NetworkServerPage(speech) { open(Page.Dictation) }
                     // Settings › Оформление › Keyboard background: what sits under the keys whatever the theme —
                     // the theme's own board, one colour of one's own, or this phone's picture under its dim and
                     // blur. Choosing the picture stays here, so it can be picked at once; the others return.
@@ -1354,6 +1334,114 @@ private fun percent(state: FluidModelState.Downloading): Int =
 
 /** Settings › Оформление › Own hold symbols: the editor where any letter key of the Russian and Latin rows
  * takes its own hold options, one a line, and the kept entries under it, each with its Remove. */
+
+/** Settings › Dictation › Network server's own page: the protocol — HTTP, the OpenAI-compatible transcriber;
+ * https; or Wyoming, Home Assistant's — the host and the port, kept as drafts, checked as they are typed,
+ * asked of the server with Проверить and saved together, so the switch never works on a half-choice. Plain
+ * http and Wyoming name a host on the phone's own network only ([ServerAddress] refuses the rest in code),
+ * and the port follows the protocol's own until the person chooses one. */
+@Composable private fun NetworkServerPage(speech: SpeechPreferences, leave: () -> Unit) {
+    val saved = remember { speech.networkChoice }
+    var protocol by remember { mutableStateOf(saved.protocol) }
+    var host by remember { mutableStateOf(saved.host) }
+    var port by remember { mutableStateOf(saved.port.toString()) }
+    var protocolsOpen by remember { mutableStateOf(false) }
+    // Проверить's answer: what it learned, asked — or nothing yet: nothing is said of the server before it is.
+    var answer by remember { mutableStateOf<ServerAnswer?>(null) }
+    var asked by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var askingUnsaved by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val kept = host.trim()
+    val number = port.trim().toIntOrNull()
+    val problem = ServerAddress.problem(protocol, kept, number ?: 0)
+    val dirty = protocol != saved.protocol || kept != saved.host || (number ?: -1) != saved.port
+    fun choose(next: ServerProtocol) {
+        if (next == protocol) return
+        // The port keeps the person's own choice; a protocol's default follows the protocol.
+        port = ServerAddress.port(protocol, next, number ?: 0).toString()
+        protocol = next
+        answer = null
+    }
+    fun save() {
+        if (number == null || problem != null) return
+        speech.networkChoice = ServerChoice(protocol, kept, number)
+    }
+    fun check() {
+        if (checking || kept.isEmpty() || number == null || problem != null) return
+        checking = true
+        answer = null
+        scope.launch {
+            answer = withContext(Dispatchers.IO) { NetworkServerStatus.check(protocol, kept, number) }
+            asked = true
+            checking = false
+        }
+    }
+    // Back out of the page: with changes waiting, they are asked after first.
+    BackHandler(dirty && !askingUnsaved) { askingUnsaved = true }
+    BackHandler(askingUnsaved) { askingUnsaved = false }
+
+    Card {
+        Entry(stringResource(R.string.network_protocol), value = if (protocolsOpen) "▴" else "▾",
+            action = { protocolsOpen = !protocolsOpen })
+        if (protocolsOpen) ServerProtocol.entries.forEach { pick ->
+            Rule()
+            Entry(stringResource(pick.label), value = if (pick == protocol) "✓" else "",
+                action = { choose(pick); protocolsOpen = false })
+        }
+        Rule()
+        OwnHoldField(host, stringResource(R.string.network_server_hint)) { host = it; answer = null }
+        Rule()
+        OwnHoldField(port, stringResource(R.string.network_port)) { typed ->
+            port = typed.filter(Char::isDigit).take(5)
+            answer = null
+        }
+        when (problem) {
+            ServerAddress.Problem.NotHost -> Label(stringResource(R.string.network_server_scheme), size = 13, muted = true,
+                lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+            ServerAddress.Problem.BadPort -> Label(stringResource(R.string.network_server_bad_port), size = 13, muted = true,
+                mod = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+            ServerAddress.Problem.NotPrivate -> Label(stringResource(R.string.network_server_private), size = 13, muted = true,
+                lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+            null -> if (kept.isEmpty()) Label(stringResource(R.string.network_server_address_help), size = 13, muted = true,
+                lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp))
+        }
+    }
+    Card(Modifier.padding(top = 8.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
+            when {
+                checking -> Label(stringResource(R.string.network_server_checking), muted = true, size = 14)
+                answer != null -> {
+                    val model = answer?.model
+                    Label(model?.let { stringResource(R.string.network_server_answers_model, it) }
+                        ?: stringResource(R.string.network_server_answers), muted = true, size = 14)
+                }
+                // Asked and nothing answered: the address it asked of, said plainly.
+                asked -> Label(stringResource(R.string.network_server_no_answer, "$kept:$number"), muted = true, size = 14)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (askingUnsaved) {
+                    Label(stringResource(R.string.changes_unsaved), weight = FontWeight.Medium, mod = Modifier.weight(1f))
+                    Action(stringResource(R.string.dictionary_save)) { save(); leave() }
+                    Action(stringResource(R.string.changes_discard)) { leave() }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                    // Nothing is asked of a choice that fails its checks, or while an answer is waited for.
+                    if (checking || kept.isEmpty() || number == null || problem != null)
+                        Label(stringResource(R.string.network_server_check), muted = true, size = 15,
+                            mod = Modifier.padding(horizontal = 12.dp))
+                    else Action(stringResource(R.string.network_server_check), onClick = ::check)
+                    // Save stands only over unsaved changes that pass the checks.
+                    if (dirty && problem == null && number != null) Action(stringResource(R.string.dictionary_save), onClick = ::save)
+                    else Label(stringResource(R.string.dictionary_save), muted = true, size = 15,
+                        mod = Modifier.padding(horizontal = 12.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable private fun OwnHoldsPage(context: Context, revision: Int) {
     val own = remember { OwnHolds(context) }
     val kept = remember(revision) { own.entries() }

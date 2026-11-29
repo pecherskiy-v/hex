@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Socket
 import java.net.URL
 import java.time.LocalDate
 import java.util.UUID
@@ -26,41 +27,47 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
     /** Dictations go straight to the phone's model until this time (SystemClock.elapsedRealtime) after the server
      * couldn't be reached, as desktop Hex keeps its fallback: no every-dictation wait for a dead server. */
     @Volatile private var unreachableUntil = 0L
-    /** The request in flight, so [abort] can drop it from the main thread. */
+    /** The request in flight, so [abort] can drop it from the main thread: the http connection, or the
+     * Wyoming socket. */
     @Volatile private var connection: HttpURLConnection? = null
+    @Volatile private var socket: Socket? = null
     /** [abort] dropped the request in flight: its failure says nothing about the server, so it marks nothing. */
     @Volatile private var dropped = false
     /** The server's own decode times for Labs › Diagnostics (RanOn.Server); a local answer is [local]'s. */
     private var spent: Spent? = null
 
-    /** The server's address while the switch is on and it passes the checks; null — and the phone's model answers
-     * alone — while the switch is off, no address is set, or the address can't be used (Settings says so there). */
-    private fun serverUrl(): String? {
+    /** The server as chosen while the switch is on and the choice passes the checks; null — and the phone's
+     * model answers alone — while the switch is off, no host is set, or the choice can't be used (Settings
+     * says so there). */
+    private fun serverChoice(): ServerChoice? {
         if (!preferences.networkServer) return null
-        val url = preferences.networkUrl
-        return url.takeIf { it.isNotEmpty() && NetworkAsr.urlProblem(it) == null }
+        val choice = preferences.networkChoice
+        return choice.takeIf { it.host.isNotEmpty() && ServerAddress.problem(it.protocol, it.host, it.port) == null }
     }
 
     /** While the person speaks: /v1/models — the cheapest request the API has — says the server is there, so the
      * phone's model stays unloaded; it doesn't answer, and the model loads now as a dictation always would, ready
      * for the fallback. */
     override fun prepare(options: SpeechOptions): Boolean {
-        val url = serverUrl() ?: return local.prepare(options)
-        if (!usesServer(url, unreachableUntil, SystemClock.elapsedRealtime())) return local.prepare(options)
-        if (probe(url)) return false
+        val choice = serverChoice() ?: return local.prepare(options)
+        if (!usesServer(choice.host, unreachableUntil, SystemClock.elapsedRealtime())) return local.prepare(options)
+        val there = if (choice.protocol == ServerProtocol.Wyoming) WyomingAsr.describe(choice.host, choice.port) != null
+        else probe(ServerAddress.url(choice))
+        if (there) return false
         return local.prepare(options)
     }
 
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
-        val url = serverUrl()
+        val choice = serverChoice()
         val now = SystemClock.elapsedRealtime()
         dropped = false
-        val address = url?.takeIf { usesServer(it, unreachableUntil, now) }
-        if (address != null) {
+        val server = choice?.takeIf { usesServer(it.host, unreachableUntil, now) }
+        if (server != null) {
             val started = System.nanoTime()
             val before = cpuMs()
             try {
-                val text = transcribe(address, pcm, count, options)
+                val text = if (server.protocol == ServerProtocol.Wyoming)
+                    wyoming(server, pcm, count) else transcribe(ServerAddress.url(server), pcm, count, options)
                 spent = Spent(job, started, System.nanoTime(), cpuMs(before), false, RanOn.Server, 0)
                 return Heard(text)
             } catch (error: Exception) {
@@ -72,7 +79,7 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         // The same audio on the phone's model. The note says the server couldn't be reached whenever that is why
         // (just now, or in the wait kept from the last failure); the switch off or its address unusable simply
         // dictates on the phone, as Settings already says.
-        return fellBack(pcm, count, options, job, saySo = url != null)
+        return fellBack(pcm, count, options, job, saySo = choice != null)
     }
 
     /** [local]'s result for the same audio, with the unreachable note when [saySo] and none came with it. */
@@ -86,6 +93,7 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         // The request in flight is dropped; the decode then fails and its result goes with the discarded dictation.
         dropped = true
         connection?.disconnect()
+        runCatching { socket?.close() }
         local.abort(job)
     }
 
@@ -147,21 +155,14 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
 
     private fun missed() { unreachableUntil = SystemClock.elapsedRealtime() + UNREACHABLE_MS }
 
-    private fun open(address: String) = URL(address).openConnection() as HttpURLConnection
-
-    /** [stream] read to its end, at most [NetworkAsr.MAX_RESPONSE] bytes: a longer answer is an error, not a
-     * full memory. */
-    private fun read(stream: InputStream): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        while (true) {
-            val n = stream.read(buffer)
-            if (n < 0) break
-            if (out.size() + n > NetworkAsr.MAX_RESPONSE) throw IOException("answer too long")
-            out.write(buffer, 0, n)
-        }
-        return out.toByteArray()
+    /** The transcription over Wyoming's socket; an answer with no text to use is the server failing, as an
+     * empty http answer is. */
+    private fun wyoming(server: ServerChoice, pcm: ShortArray, count: Int): String {
+        val text = WyomingAsr.transcribe(server.host, server.port, pcm, count, language()) { socket = it }
+        return text ?: throw IOException("no text")
     }
+
+    private fun open(address: String) = URL(address).openConnection() as HttpURLConnection
 
     /** The language the request names: the one chosen in Settings. Automatic sends none, and the server listens
      * for it itself. */
@@ -182,15 +183,27 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
     }
 }
 
-/** Settings › Dictation › Network server's status line: whether the address answers /v1/models, the cheapest
- * request the API has, as [NetworkSpeech]'s own probe asks it while the person speaks. Runs on the caller's
- * thread, so Settings asks off the main one. */
+/** What Settings' Проверить button learned: the server answered, [model] naming the one it runs when it says
+ * so itself. */
+internal data class ServerAnswer(val model: String?)
+
+/** Settings › Dictation › Network server's Проверить: whether the choice names a server that answers, and
+ * which model it runs when it says. HTTP and https: /health, the page the OpenAI-compatible servers keep —
+ * or, where the server has none, half a second of silence transcribed, the cheapest request that still says
+ * the whole road works. Wyoming: describe, answered by the info event that names the server's programs. Runs
+ * on the caller's thread, so Settings asks off the main one. */
 internal object NetworkServerStatus {
-    fun reachable(url: String): Boolean {
+    fun check(protocol: ServerProtocol, host: String, port: Int): ServerAnswer? = when (protocol) {
+        ServerProtocol.Wyoming -> WyomingAsr.describe(host, port)?.let { info -> ServerAnswer(Wyoming.nameOf(info)) }
+        else -> health(protocol, host, port) ?: silence(protocol, host, port)
+    }
+
+    /** /health's answer, its model field when the body carries one; null when there is no such page. */
+    private fun health(protocol: ServerProtocol, host: String, port: Int): ServerAnswer? {
         val connection = try {
-            URL(url.trimEnd('/') + "/v1/models").openConnection() as HttpURLConnection
+            URL(ServerAddress.url(ServerChoice(protocol, host, port)).trimEnd('/') + "/health").openConnection() as HttpURLConnection
         } catch (_: Exception) {
-            return false
+            return null
         }
         return try {
             connection.requestMethod = "GET"
@@ -198,13 +211,64 @@ internal object NetworkServerStatus {
             connection.readTimeout = NetworkAsr.CONNECT_MS
             connection.useCaches = false
             connection.instanceFollowRedirects = false
-            connection.responseCode in 200..299
+            if (connection.responseCode !in 200..299) return null
+            val body = read(connection.inputStream).decodeToString()
+            ServerAnswer((Wyoming.readObject(body)["model"] as? String)?.takeIf { it.isNotEmpty() })
         } catch (_: Exception) {
-            false
+            null
         } finally {
             connection.disconnect()
         }
     }
+
+    /** Half a second of silence, transcribed: the cheapest recording the whole road takes, so a server with no
+     * health page is still asked something it exists to answer. */
+    private fun silence(protocol: ServerProtocol, host: String, port: Int): ServerAnswer? {
+        val quiet = ShortArray(8_000)
+        return try {
+            val url = ServerAddress.url(ServerChoice(protocol, host, port))
+            val boundary = "hex-" + java.util.UUID.randomUUID().toString().replace("-", "")
+            val body = NetworkAsr.multipart(quiet, quiet.size, null, null, boundary)
+            val connection = open(url, body.size, boundary)
+            try {
+                connection.outputStream.use { it.write(body) }
+                if (connection.responseCode !in 200..299) return null
+                ServerAnswer(null)
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun open(address: String, length: Int, boundary: String): HttpURLConnection {
+        val connection = URL(address.trimEnd('/') + "/v1/audio/transcriptions").openConnection() as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.connectTimeout = NetworkAsr.CONNECT_MS
+        connection.readTimeout = NetworkAsr.CONNECT_MS
+        connection.useCaches = false
+        connection.instanceFollowRedirects = false
+        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setFixedLengthStreamingMode(length)
+        return connection
+    }
+}
+
+/** [stream] read to its end, at most [NetworkAsr.MAX_RESPONSE] bytes: a longer answer is an error, not a
+ * full memory. */
+private fun read(stream: InputStream): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (true) {
+        val n = stream.read(buffer)
+        if (n < 0) break
+        if (out.size() + n > NetworkAsr.MAX_RESPONSE) throw IOException("answer too long")
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
 }
 
 private fun cpuMs() = runCatching { android.os.Process.getElapsedCpuTime() }.getOrDefault(-1L)
