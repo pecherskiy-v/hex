@@ -56,6 +56,7 @@ import ly.anoma.hex.speech.modelOfferLine
 import ly.anoma.hex.speech.swipeUnreadableIn
 import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.typing.AdaptiveTouchStore
+import ly.anoma.hex.typing.AppLanguages
 import ly.anoma.hex.typing.ImportedWords
 import ly.anoma.hex.typing.OwnHolds
 import ly.anoma.hex.typing.PersonalWords
@@ -157,7 +158,8 @@ class HexKeyboard : InputMethodService() {
         // Settings › Оформление › the keys' look: borders, corner, letter size, corner hints or the Key
         // constructor's own choices, each drawn again as a new view.
         if (key == TypingPreferences.KEY_BORDERS || key == TypingPreferences.KEY_CORNER ||
-            key == TypingPreferences.LETTER_SIZE || key == TypingPreferences.KEY_HINTS ||
+            key == TypingPreferences.LETTER_SIZE || key == TypingPreferences.DIGIT_SIZE ||
+            key == TypingPreferences.KEY_HINTS ||
             key == KeyDesigns.KEY) restyle()
         // Own hold symbols changed: the keys draw their own options again, at once.
         if (key == OwnHolds.KEY) view?.holdsChanged()
@@ -176,7 +178,8 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.PASSWORD_MANAGER_SUGGESTIONS) clearInline()
         if (key == TypingPreferences.HEIGHT) resize()
         if (key == TypingPreferences.ADAPTIVE_TOUCH) engine.adaptiveTouchChanged()
-        if (key == TypingPreferences.HEX_KEY_LEFT) view?.hexKeySideChanged()
+        if (key == TypingPreferences.HEX_KEY_PLACE) view?.hexKeySideChanged()
+        if (key == TypingPreferences.TOP_ROW_ALIGN) view?.toolsChanged()
         // The space bar's hold and swipe: its mic and its arrows come or go at once.
         if (key == TypingPreferences.SPACE_HOLD_DICTATES || key == TypingPreferences.SPACE_SWIPE_LANGUAGE) view?.spaceChanged()
         if (key == TypingPreferences.USE_IMPORTED_WORDS || key == TypingPreferences.IMPORTED_WORDS) engine.personalWordsChanged()
@@ -328,8 +331,8 @@ class HexKeyboard : InputMethodService() {
      * the next showing has them. */
     private fun restyle() {
         val old = view ?: return
-        if (old.styled(feedback.letterSize, feedback.keyHints, feedback.keyCorner, feedback.keyBorders,
-                KeyDesigns(this).text()) || capture.phase != SpeechPhase.Idle) return
+        if (old.styled(feedback.letterSize, feedback.digitSize, feedback.keyHints, feedback.keyCorner,
+                feedback.keyBorders, KeyDesigns(this).text()) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (!isInputViewShown) return
@@ -349,6 +352,7 @@ class HexKeyboard : InputMethodService() {
         field.started(attribute.packageName)
         capture.leave()
         engine.startInput(attribute)
+        startAppLanguage(attribute)
         inField = true
     }
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -376,8 +380,8 @@ class HexKeyboard : InputMethodService() {
         // the new keys now, before they show.
         if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.background,
             feedback.photoDim, feedback.photoBlur, feedback.photoRevision) == false ||
-            view?.styled(feedback.letterSize, feedback.keyHints, feedback.keyCorner, feedback.keyBorders,
-                KeyDesigns(this).text()) == false ||
+            view?.styled(feedback.letterSize, feedback.digitSize, feedback.keyHints, feedback.keyCorner,
+                feedback.keyBorders, KeyDesigns(this).text()) == false ||
             view?.placed(feedback.oneHand) == false) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
@@ -523,7 +527,40 @@ class HexKeyboard : InputMethodService() {
      * Russian rows and the Latin ones, and remember the side for the next field and the next keyboard. */
     internal fun switchLayout() {
         feedback.russianKeys = RussianLayout.pressed(feedback.russianKeys)
+        keepAppLanguage()
         engine.configureTyping()
+    }
+
+    /** Settings › Keyboard › Remember the language in each app: the language last typed in each one comes
+     * back with its next field. Kept as the field is left or its app changes, and on every switch of the
+     * language in it; a password, email or URL field neither keeps one nor takes one (a card number's
+     * field is no app's language). Nothing kept leaves the phone ([AppLanguages]). */
+    private var appLanguages: AppLanguages? = null
+    private fun appLanguages() = appLanguages ?: AppLanguages(this).also { appLanguages = it }
+
+    /** The app whose field the keys are in, and whether its field is one a language is kept for. */
+    private var fieldApp: String? = null
+    private var keepingLanguage = false
+
+    /** Keeps the language last typed in the app the keys are leaving. */
+    private fun keepAppLanguage() {
+        val app = fieldApp ?: return
+        if (!keepingLanguage || !feedback.rememberAppLanguage) return
+        appLanguages().keep(app, feedback.russianKeys)
+    }
+
+    /** The field's app changed ([attribute] the new field): the old app keeps its language, the new field
+     * takes back its own if it has one kept — nothing kept, and the keys stay on the language they were
+     * left in. Read after [KeyboardEngine.startInput], so the field's own kind and security are the new
+     * field's. */
+    private fun startAppLanguage(attribute: EditorInfo) {
+        keepAppLanguage()
+        fieldApp = attribute.packageName
+        keepingLanguage = feedback.rememberAppLanguage && !engine.secure &&
+            FieldKind.of(attribute.inputType) == FieldKind.Text
+        if (keepingLanguage) appLanguages().languageOf(attribute.packageName)?.let { remembered ->
+            if (remembered != feedback.russianKeys) feedback.russianKeys = remembered
+        }
     }
 
     internal fun nextIme() {
@@ -722,6 +759,7 @@ class HexKeyboard : InputMethodService() {
      * already offered goes with this showing. */
     private fun leaveEditor(fieldGone: Boolean) {
         bar?.removeCallbacks(pendingLeave)
+        keepAppLanguage() // The app being left keeps the language it was last typed in.
         viewing = false; watchClipboard()
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave()
         if (fieldGone) capture.leave() else finishSpeech()

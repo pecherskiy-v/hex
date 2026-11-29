@@ -125,4 +125,9 @@
     <string name="settings_auto_capitalisation_detail">Начинает предложения с заглавной буквы</string>
     <string name="settings_russian_layout">Русская раскладка</string>
     <string name="settings_russian_layout_detail">Клавиша языка рядом с пробелом переключает русские и латинские клавиши</string>
+    <!-- Настройки › Клавиатура › Запоминать язык для каждого приложения. -->
+    <string name="settings_remember_language">Запоминать язык для каждого приложения</string>
+    <string name="settings_remember_language_detail">Каждое приложение открывается на языке, на котором в нём печатали в последний раз; хранится только на этом телефоне</string>
+    <string name="settings_forget_languages">Сбросить запомненные языки</string>
+    <string name="settings_forget_languages_detail">Все приложения начинают на языке, на котором осталась клавиатура</string>
 </resources>

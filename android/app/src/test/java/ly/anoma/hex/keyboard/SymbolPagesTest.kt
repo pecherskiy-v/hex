@@ -138,4 +138,35 @@ class SymbolPagesTest {
             assertEquals(columns / page.lines[1].length, width, 0.0001f)
         }
     }
+
+    @Test fun everySymbolKeyThatHoldsSomethingShowsItsFirstHoldInTheCorner() {
+        // The corner hints the letters' keys always had (Settings › Оформление › Corner hints): each key
+        // of the symbol pages shows its first own option, else the first of the symbols its hold offers
+        // that isn't the key itself — the symbol pages' keys drew none, though they hold options too.
+        for (more in listOf(false, true)) for (currency in currencies + null) {
+            val page = page(more = more, currency = currency)
+            for (line in page.lines) for (c in line) {
+                val holds = LetterFeedback.symbolHolds(c, page.currency)
+                val expected = holds.firstOrNull { it != c.toString() }
+                assertEquals(expected, LetterFeedback.symbolCornerHint(emptyList(), c, page.currency))
+            }
+            for (text in listOf(page.commaText, page.periodText)) {
+                val c = text[0]
+                val expected = LetterFeedback.symbolHolds(c).firstOrNull { it != c.toString() }
+                assertEquals(expected, LetterFeedback.symbolCornerHint(emptyList(), c))
+            }
+        }
+    }
+
+    @Test fun anOwnHoldSymbolTakesTheCornerBeforeTheStandardOne() {
+        assertEquals("_", LetterFeedback.symbolCornerHint(emptyList(), '-'))
+        assertEquals("¢", LetterFeedback.symbolCornerHint(emptyList(), '$'))
+        assertEquals("”", LetterFeedback.symbolCornerHint(emptyList(), '"'))
+        // The key's own character says nothing in its own corner: the next of its holds speaks instead,
+        // and a key that holds nothing but itself has no hint.
+        assertEquals("½", LetterFeedback.symbolCornerHint(emptyList(), '1'))
+        assertEquals(null, LetterFeedback.symbolCornerHint(emptyList(), '6'))
+        // An own option wins over the standard one.
+        assertEquals("–", LetterFeedback.symbolCornerHint(listOf("–", "—"), '-'))
+    }
 }

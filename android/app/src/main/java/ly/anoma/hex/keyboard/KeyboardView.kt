@@ -46,8 +46,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     private val size = KeySize.of(resources, ime.feedback.height)
     /** The rest of Оформление these keys were built with: borders, corner, letter size, corner hints and the Key
      * constructor's choices, each needing a new view. */
-    private val look = Look(ime.feedback.letterSize, ime.feedback.keyHints, ime.feedback.keyCorner,
-        ime.feedback.keyBorders, designs.text())
+    private val look = Look(ime.feedback.letterSize, ime.feedback.digitSize, ime.feedback.keyHints,
+        ime.feedback.keyCorner, ime.feedback.keyBorders, designs.text())
     private val strip = StripView(context, ime, this)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
     private val menu: SpeechMenu
@@ -181,8 +181,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
             ?: KeyboardBackground.None
         return painted == Boarding(color, ime.feedback.theme, now, backdropOf(now), dim, blur, revision)
     }
-    fun styled(letters: Int, hints: Boolean, corner: Int, borders: Boolean, designs: String?) =
-        look == Look(letters, hints, corner, borders, designs)
+    fun styled(letters: Int, digits: Int, hints: Boolean, corner: Int, borders: Boolean, designs: String?) =
+        look == Look(letters, digits, hints, corner, borders, designs)
     /** Whether the board still hugs the side Settings asks for: another one-handed choice needs a new view.
      * A landscape keeps the full keyboard whatever the choice, so there it is always placed. */
     fun placed(oneHand: OneHand) = landscape || oneHand == side
@@ -302,9 +302,10 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
 
 /** The parts of Settings › Оформление's look that draw no colour of their own: the letters' size, the keys'
  * corner hints, the corner rounding, the borders and the Key constructor's choices, kept as the keys were
- * built to tell a change needing a new view. */
-private data class Look(val letters: Int, val hints: Boolean, val corner: Int, val borders: Boolean,
-                        val designs: String?)
+ * built to tell a change needing a new view. The digits have a size of their own (the 1–0 row and the
+ * phone and PIN pads), everything else following the letters'. */
+private data class Look(val letters: Int, val digits: Int, val hints: Boolean, val corner: Int,
+                        val borders: Boolean, val designs: String?)
 
 /** The board's colours as the keys were built — the Key colors choice, the theme, the background, its
  * own colour and the photo's dim, blur and picture — kept the same way, to tell a change needing a new view. */

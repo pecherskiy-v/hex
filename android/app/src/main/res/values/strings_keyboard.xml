@@ -148,4 +148,9 @@
     <string name="settings_auto_capitalisation_detail">Capitalises the start of sentences</string>
     <string name="settings_russian_layout">Russian layout</string>
     <string name="settings_russian_layout_detail">A language key beside space switches between Russian and the Latin keys</string>
+    <!-- Settings › Keyboard › Remember the language in each app. -->
+    <string name="settings_remember_language">Remember the language in each app</string>
+    <string name="settings_remember_language_detail">Each app opens on the language last typed in it; kept only on this phone</string>
+    <string name="settings_forget_languages">Forget the remembered languages</string>
+    <string name="settings_forget_languages_detail">Every app starts on the language the keyboard was left in</string>
 </resources>

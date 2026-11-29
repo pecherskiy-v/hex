@@ -79,6 +79,7 @@ import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.HexKeyPlace
 import ly.anoma.hex.keyboard.KeyClicks
 import ly.anoma.hex.keyboard.KeyDesigns
 import ly.anoma.hex.keyboard.KeyGroup
@@ -98,11 +99,14 @@ import ly.anoma.hex.keyboard.hsvToColor
 import ly.anoma.hex.keyboard.OwnColors
 import ly.anoma.hex.keyboard.shapePath
 import ly.anoma.hex.keyboard.StripTool
+import ly.anoma.hex.keyboard.TopRowAlign
 import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.keyboard.VoiceOnly
+import ly.anoma.hex.upstream.UpstreamWatcher
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
+import ly.anoma.hex.typing.AppLanguages
 import ly.anoma.hex.typing.OwnHoldProblem
 import ly.anoma.hex.typing.OwnHolds
 import ly.anoma.hex.typing.PersonalDictionary
@@ -165,6 +169,21 @@ internal val EmojiKeyPlace.label get() = when (this) {
     EmojiKeyPlace.Both -> R.string.emoji_key_both
 }
 
+/** A Settings › Keyboard › Top row alignment's name. */
+internal val TopRowAlign.label get() = when (this) {
+    TopRowAlign.Start -> R.string.top_row_align_start
+    TopRowAlign.Center -> R.string.top_row_align_center
+    TopRowAlign.End -> R.string.top_row_align_end
+}
+
+/** A Settings › Keyboard › Top row Hex button place's name. */
+internal val HexKeyPlace.label get() = when (this) {
+    HexKeyPlace.Right -> R.string.hex_key_place_right
+    HexKeyPlace.Left -> R.string.hex_key_place_left
+    HexKeyPlace.Between -> R.string.hex_key_place_between
+    HexKeyPlace.Hidden -> R.string.hex_key_place_hidden
+}
+
 /** A strip tool's name in Settings › Keyboard › Top row. */
 internal val StripTool.label get() = when (this) {
     StripTool.Emoji -> R.string.keyboard_emoji
@@ -216,6 +235,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val topRowOrder = remember(revision) { typing.topRowOrder }
     val topRowHidden = remember(revision) { typing.topRowHidden }
     val topRowMenuKey = remember(revision) { typing.topRowMenuKey }
+    val topRowAlign = remember(revision) { typing.topRowAlign }
+    val hexKeyPlace = remember(revision) { typing.hexKeyPlace }
     val topRowMenuLabel = remember(revision) { typing.topRowMenuLabel }
     val style = remember(revision) { speech.style }
     val clean = remember(revision) { speech.clean }
@@ -292,7 +313,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val passwordManager = remember(revision) { typing.passwordManagerSuggestions }
     val voiceOnly = remember(revision) { typing.voiceOnly }
     val voiceBarFromMenu = remember(revision) { typing.voiceBarFromMenu }
-    val hexKeyLeft = remember(revision) { typing.hexKeyLeft }
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
@@ -310,6 +330,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val keyBorders = remember(revision) { typing.keyBorders }
     val keyCorner = remember(revision) { typing.keyCorner }
     val letterSize = remember(revision) { typing.letterSize }
+    val digitSize = remember(revision) { typing.digitSize }
     val keyHints = remember(revision) { typing.keyHints }
     val keySound = remember(revision) { typing.keySound }
     // Звук нажатия: the click's own set, and whether it sounds in vibrate mode.
@@ -325,6 +346,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     LaunchedEffect(page) { if (page != Page.Labs) resettingTouch = false }
     val autoCapitalize = remember(revision) { typing.autoCapitalize }
     val russianLayout = remember(revision) { typing.russianLayout }
+    val rememberLanguage = remember(revision) { typing.rememberAppLanguage }
     val autocorrect = remember(revision) { typing.autocorrect }
     val swearWords = remember(revision) { typing.suggestSwearWords }
     val spatial = remember(revision) { typing.spatial }
@@ -678,6 +700,16 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 value = stringResource(emojiPlace.label), action = { open(Page.EmojiPlace) })
                             Rule(); Toggle(stringResource(R.string.settings_russian_layout), stringResource(R.string.settings_russian_layout_detail),
                                 russianLayout) { typing.russianLayout = it }
+                            // Each app keeps the language last typed in it; off, every field starts on the
+                            // one the keyboard was left in.
+                            Rule(); Toggle(stringResource(R.string.settings_remember_language),
+                                stringResource(R.string.settings_remember_language_detail),
+                                rememberLanguage) { typing.rememberAppLanguage = it }
+                            if (rememberLanguage) {
+                                Rule(); Entry(stringResource(R.string.settings_forget_languages),
+                                    stringResource(R.string.settings_forget_languages_detail),
+                                    action = { AppLanguages(context).clear() })
+                            }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
@@ -714,8 +746,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 keyBorders) { typing.keyBorders = it }
                             Rule(); SlideRow(stringResource(R.string.key_corner), keyCorner, KeyLooks.CORNER_MIN..KeyLooks.CORNER_MAX, null) {
                                 typing.keyCorner = it }
-                            Rule(); SlideRow(stringResource(R.string.letter_size), letterSize, KeyLooks.LETTER_MIN..KeyLooks.LETTER_MAX, "%") {
-                                typing.letterSize = it }
+                            // The letters and everything that follows them — the symbols on ?123 and =\<, the
+                            // service keys' words, the corner hints — have their size, the digits above the
+                            // letters and on the phone and PIN pads their own; an older install's letter size
+                            // stands in for both until the digits are given theirs.
+                            Rule(); SlideRow(stringResource(R.string.letter_size), letterSize,
+                                KeyLooks.LETTER_MIN..KeyLooks.LETTER_MAX, "%", stringResource(R.string.letter_size_detail)) { typing.letterSize = it }
+                            Rule(); SlideRow(stringResource(R.string.digit_size), digitSize,
+                                KeyLooks.LETTER_MIN..KeyLooks.LETTER_MAX, "%", stringResource(R.string.digit_size_detail)) { typing.digitSize = it }
                             Rule(); Toggle(stringResource(R.string.key_hints), stringResource(R.string.key_hints_detail),
                                 keyHints) { typing.keyHints = it }
                         }
@@ -941,10 +979,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.voice_bar_from_menu), stringResource(R.string.voice_bar_from_menu_detail),
                                     voiceBarFromMenu) { typing.voiceBarFromMenu = it }
                                 Rule()
-                                // Labs › Keyboard › Hex key on the left: off, the Hex key stays at the strip's right end.
-                                Toggle(stringResource(R.string.hex_key_left), stringResource(R.string.hex_key_left_detail),
-                                    hexKeyLeft) { typing.hexKeyLeft = it }
-                                Rule()
                                 // Labs › Keyboard › Volume in the Hex menu: off, the Hex menu has no Volume row.
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
                                     volumeInMenu) { typing.volumeInMenu = it }
@@ -995,10 +1029,37 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     action = { typing.topRowMenuLabel = true })
                             }
                         }
+                        // Where the buttons sit when the empty place isn't between them to stretch.
+                        Card {
+                            Entry(stringResource(R.string.top_row_alignment), note = stringResource(R.string.top_row_alignment_detail),
+                                value = stringResource(topRowAlign.label))
+                            TopRowAlign.entries.forEachIndexed { i, it ->
+                                Rule(); Entry(stringResource(it.label), value = if (it == topRowAlign) "✓" else "",
+                                    action = { typing.topRowAlign = it })
+                            }
+                        }
                         Card {
                             TopRowRows(topRowOrder, topRowHidden,
                                 show = { tool, on -> typing.topRowHidden = if (on) topRowHidden - tool else topRowHidden + tool },
                                 move = { order -> typing.topRowOrder = order })
+                        }
+                        // The Hex key's own place in the strip. Between the arrows it needs them shown;
+                        // hidden, it says where dictation is left.
+                        Card {
+                            Entry(stringResource(R.string.hex_key_place), note = stringResource(R.string.hex_key_place_detail),
+                                value = stringResource(hexKeyPlace.label))
+                            HexKeyPlace.entries.forEachIndexed { i, it ->
+                                // Between the arrows ← and → asks for the pair itself; it is asked for only
+                                // while the arrows are shown, the note saying what would turn them on.
+                                val between = it == HexKeyPlace.Between && StripTool.ArrowsSide in topRowHidden
+                                Rule(); Entry(stringResource(it.label),
+                                    note = if (between) stringResource(R.string.hex_key_place_needs_arrows) else null,
+                                    value = if (it == hexKeyPlace) "✓" else "",
+                                    action = { if (!between) { typing.hexKeyPlace = it } })
+                            }
+                            if (hexKeyPlace == HexKeyPlace.Hidden && !spaceHold)
+                                Label(stringResource(R.string.hex_key_place_only_menu), muted = true, size = 13,
+                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
                         }
                     }
                     // Settings › Оформление › Theme: the whole board's ready themes, iPhone Hex's key sets on their
@@ -1233,7 +1294,8 @@ private fun percent(state: FluidModelState.Downloading): Int =
 /** One of Settings › Оформление's sliders: its name, the value it stands at with [unit] (dp or %) — or as the bare
  * number where a unit would only be jargon, a rounding measured in dp but shown as one. Whole dp move one by one;
  * percents five at a time, the keyboard rebuilding at each step it lands on. */
-@Composable private fun SlideRow(title: String, at: Int, range: IntRange, unit: String?, change: (Int) -> Unit) {
+@Composable private fun SlideRow(title: String, at: Int, range: IntRange, unit: String?, note: String? = null,
+                                 change: (Int) -> Unit) {
     val span = range.last - range.first
     val step = if (span <= 20) 1 else 5
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 4.dp)) {
@@ -1241,6 +1303,7 @@ private fun percent(state: FluidModelState.Downloading): Int =
             Label(title, weight = FontWeight.Medium, mod = Modifier.weight(1f))
             Label(if (unit == null) "$at" else "$at $unit", muted = true, size = 14)
         }
+        note?.let { Label(it, muted = true, size = 13, mod = Modifier.padding(bottom = 6.dp)) }
         Slider(value = at.toFloat(), onValueChange = { change(it.toInt()) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (span / step - 1).coerceAtLeast(0),

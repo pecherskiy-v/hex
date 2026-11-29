@@ -28,6 +28,24 @@ internal enum class EmojiKeyPlace(val key: String) {
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Both }
 }
 
+/** Settings › Keyboard › Top row › Alignment: where the row's buttons sit in their line — left (what the
+ * row always was), centred, or right. The empty place between them is the alignment itself when it shows:
+ * it stretches to fill what's left, so the buttons then keep their left and right groups whatever this is. */
+internal enum class TopRowAlign(val key: String) {
+    Start("start"), Center("center"), End("end");
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Start }
+}
+
+/** Settings › Keyboard › Top row › Hex button: where the strip's Hex key sits — its usual place at the
+ * strip's right end, the same end at the left for the other hand, exactly between the arrows ← and →, or
+ * nowhere at all (dictation then starts from the space bar's hold or Enter's menu, as Settings notes). */
+internal enum class HexKeyPlace(val key: String) {
+    Right("right"), Left("left"), Between("between"), Hidden("hidden");
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Right }
+}
+
 /** What [TopRowTools.carried] read out of an older save: the row's order and its hidden buttons now. */
 internal data class Carried(val order: List<StripTool>, val hidden: Set<StripTool>)
 

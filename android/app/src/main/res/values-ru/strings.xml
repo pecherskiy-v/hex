@@ -195,6 +195,21 @@
     <string name="top_row_gap">Пустое место</string>
     <string name="top_row_gap_note">Растягивается по строке: кнопки выше него — слева, ниже — справа</string>
     <string name="top_row_drag">Перетащите, чтобы переставить</string>
+    <!-- Настройки › Клавиатура › Верхняя строка › Выравнивание. -->
+    <string name="top_row_alignment">Выравнивание</string>
+    <string name="top_row_alignment_detail">Где стоят кнопки, когда пустого места между ними нет</string>
+    <string name="top_row_align_start">Слева</string>
+    <string name="top_row_align_center">По центру</string>
+    <string name="top_row_align_end">Справа</string>
+    <!-- Настройки › Клавиатура › Верхняя строка › Кнопка Hex. -->
+    <string name="hex_key_place">Кнопка Hex</string>
+    <string name="hex_key_place_detail">Где находится кнопка Hex; скрыта — диктовка начинается удержанием пробела или из меню Enter</string>
+    <string name="hex_key_place_right">Справа</string>
+    <string name="hex_key_place_left">Слева</string>
+    <string name="hex_key_place_between">Между стрелками</string>
+    <string name="hex_key_place_needs_arrows">Включите стрелки ← → выше</string>
+    <string name="hex_key_place_hidden">Скрыта</string>
+    <string name="hex_key_place_only_menu">Диктовка будет доступна только из меню Enter</string>
     <string name="settings_autocorrect">Автоисправление</string>
     <string name="settings_autocorrect_detail">Исправляет опечатки при нажатии пробела</string>
     <string name="settings_spatial">Пространственное автоисправление</string>
@@ -322,8 +337,6 @@
     <string name="voice_only_detail">Позволяет переключиться на Hex лишь для диктовки с другой клавиатуры, а потом вернуться обратно</string>
     <string name="voice_bar_from_menu">Голосовая полоса из меню Hex</string>
     <string name="voice_bar_from_menu_detail">Добавляет «Только голос» в меню Hex: клавиши сворачиваются в небольшую полосу диктовки в том же поле</string>
-    <string name="hex_key_left">Клавиша Hex слева</string>
-    <string name="hex_key_left_detail">Переносит клавишу Hex, которую вы держите, чтобы говорить, к левому краю полосы подсказок</string>
     <string name="volume_in_menu">Громкость в меню Hex</string>
     <string name="volume_in_menu_detail">Добавляет «Громкость» в меню Hex: открываются настройки громкости телефона</string>
     <string name="theme">Тема</string>
@@ -388,6 +401,9 @@
     <string name="key_borders_detail">Рисует рамку вокруг каждой клавиши</string>
     <string name="key_corner">Скругление углов</string>
     <string name="letter_size">Размер букв</string>
+    <string name="letter_size_detail">Буквы, символы на ?123 и =\&lt;, служебные клавиши и подсказки в углах</string>
+    <string name="digit_size">Размер цифр</string>
+    <string name="digit_size_detail">Цифровой ряд 1–0 над буквами и цифровые поля (телефон, PIN)</string>
     <string name="key_hints">Подсказки в углах</string>
     <string name="key_hints_detail">Мелкие цифры и символы в углах клавиш</string>
     <string name="key_sound">Звук нажатия</string>

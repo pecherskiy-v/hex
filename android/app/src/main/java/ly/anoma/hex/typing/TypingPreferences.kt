@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import java.security.MessageDigest
 import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.HexKeyPlace
+import ly.anoma.hex.keyboard.TopRowAlign
 import ly.anoma.hex.keyboard.KeyDesigns
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardHeight
@@ -32,6 +34,12 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var russianKeys: Boolean
         get() = prefs.getBoolean(RUSSIAN_KEYS, false)
         set(value) { prefs.edit().putBoolean(RUSSIAN_KEYS, value).apply() }
+    /** Settings › Keyboard › Remember the language in each app: the language last typed in an app comes
+     * back with its next field ([AppLanguages] keeps them). On by default; off, every field starts on the
+     * one the keyboard was left in. Password, email and URL fields neither remember nor restore. */
+    var rememberAppLanguage: Boolean
+        get() = prefs.getBoolean(REMEMBER_APP_LANGUAGE, true)
+        set(value) { prefs.edit().putBoolean(REMEMBER_APP_LANGUAGE, value).apply() }
     /** Settings › Keyboard › Auto-capitalisation: shift comes on where the field asks for a capital. On by default. */
     var autoCapitalize: Boolean
         get() = prefs.getBoolean("autoCapitalize", true)
@@ -107,11 +115,18 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var passwordManagerSuggestions: Boolean
         get() = prefs.getBoolean(PASSWORD_MANAGER_SUGGESTIONS, false)
         set(value) { prefs.edit().putBoolean(PASSWORD_MANAGER_SUGGESTIONS, value).apply() }
-    /** Labs › Keyboard › Hex key on the left: the strip's Hex key, ✕ and the recording bar at its left end instead
-     * of its right, for the other hand (#2800). Off by default. */
-    var hexKeyLeft: Boolean
-        get() = prefs.getBoolean(HEX_KEY_LEFT, false)
-        set(value) { prefs.edit().putBoolean(HEX_KEY_LEFT, value).apply() }
+    /** Settings › Keyboard › Top row › Hex button: where the strip's Hex key sits — right, as it always
+     * was; left for the other hand (#2800), once Labs' own choice; between the arrows ← and →; or hidden,
+     * dictation then starting from the space bar's hold or Enter's menu. */
+    var hexKeyPlace: HexKeyPlace
+        get() {
+            // An older install's Hex key at the strip's left end is carried once into the same place in
+            // the choices it became.
+            if (!prefs.contains(HEX_KEY_PLACE) && prefs.getBoolean(HEX_KEY_LEFT, false))
+                prefs.edit().putString(HEX_KEY_PLACE, HexKeyPlace.Left.key).apply()
+            return HexKeyPlace.of(prefs.getString(HEX_KEY_PLACE, null))
+        }
+        set(value) { prefs.edit().putString(HEX_KEY_PLACE, value.key).apply() }
     /** Labs › Keyboard › Volume in the Hex menu: a Volume row that opens Android's own volume panel (#2868).
      * Off by default. */
     var volumeInMenu: Boolean
@@ -157,6 +172,11 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var topRowHidden: Set<StripTool>
         get() { carried(); return TopRowTools.hidden(prefs.getString(TOP_ROW_HIDDEN, null)) }
         set(value) { prefs.edit().putString(TOP_ROW_HIDDEN, TopRowTools.kept(value)).apply() }
+    /** Settings › Keyboard › Top row › Alignment: where the row's buttons sit when the empty place isn't
+     * there to stretch between them. Left, as the row always was, by default. */
+    var topRowAlign: TopRowAlign
+        get() = TopRowAlign.of(prefs.getString(TOP_ROW_ALIGN, null))
+        set(value) { prefs.edit().putString(TOP_ROW_ALIGN, value.key).apply() }
 
     /** An older install's Top row — four arrow buttons and an alignment of its own — carried once into the
      * pairs and the empty place it is now. */
@@ -224,10 +244,17 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var keyCorner: Int
         get() = prefs.getInt(KEY_CORNER, KeyboardMetrics.CORNER.toInt())
         set(value) { prefs.edit().putInt(KEY_CORNER, value).apply() }
-    /** Settings › Оформление › Letter size: whole percents of the letters' drawn size, 100 theirs. */
+    /** Settings › Оформление › Letter size: whole percents of the letters' drawn size, 100 theirs. The
+     * letters, the symbols on ?123 and =\<, the service keys' words and the corner hints follow it. */
     var letterSize: Int
         get() = prefs.getInt(LETTER_SIZE, 100)
         set(value) { prefs.edit().putInt(LETTER_SIZE, value).apply() }
+    /** Settings › Оформление › Digit size: the same percents for the digits alone — the 1–0 row above the
+     * letters and the phone and PIN pads. An older install's letter size, kept whole for both until the
+     * digits are given their own. */
+    var digitSize: Int
+        get() = prefs.getInt(DIGIT_SIZE, prefs.getInt(LETTER_SIZE, 100))
+        set(value) { prefs.edit().putInt(DIGIT_SIZE, value).apply() }
     /** Settings › Оформление › Corner hints: the small digits and symbols in the keys' corners, on by default. */
     var keyHints: Boolean
         get() = prefs.getBoolean(KEY_HINTS, true)
@@ -288,6 +315,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val SUGGEST_SWEAR_WORDS = "suggestSwearWords"
         const val RUSSIAN_LAYOUT = "russianLayout"
         const val RUSSIAN_KEYS = "russianKeys"
+        const val REMEMBER_APP_LANGUAGE = "rememberAppLanguage"
         const val NUMBER_ROW = "numberRow"
         const val LOCAL_CURRENCY = "localCurrency"
         const val EMOJI_SUGGESTIONS = "emojiSuggestions"
@@ -312,11 +340,13 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val EMOJI_KEY_PLACE = "emojiKeyPlace"
         const val TOP_ROW_ORDER = "topRowOrder"
         const val TOP_ROW_HIDDEN = "topRowHidden"
+        const val TOP_ROW_ALIGN = "topRowAlign"
         /** An older install's Top row › Alignment, kept only to be carried into the empty place. */
         const val TOP_ROW_RIGHT = "topRowRight"
         const val TOP_ROW_MENU_KEY = "topRowMenuKey"
         const val TOP_ROW_MENU_LABEL = "topRowMenuLabel"
-        const val HEX_KEY_LEFT = "hexKeyLeft"
+        const val HEX_KEY_LEFT = "hexKeyLeft" // An older install's Labs choice, carried into hexKeyPlace.
+        const val HEX_KEY_PLACE = "hexKeyPlace"
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val KEY_COLOR = "keyColor"
         const val THEME = "boardTheme"
@@ -328,6 +358,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val KEY_BORDERS = "keyBorders"
         const val KEY_CORNER = "keyCorner"
         const val LETTER_SIZE = "letterSize"
+        const val DIGIT_SIZE = "digitSize"
         const val KEY_HINTS = "keyHints"
         const val KEY_SOUND = "keySound"
         const val SOUND_IN_VIBRATE = "soundInVibrate"

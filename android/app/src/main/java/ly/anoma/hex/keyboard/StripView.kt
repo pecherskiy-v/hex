@@ -132,8 +132,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val spinner = ProgressBar(context, null, 0, android.R.style.Widget_Material_ProgressBar_Small)
 
     private var idle = true
-    /** Labs › Keyboard › Hex key on the left, as [placeHexKey] last laid the strip out. */
+    /** The Hex key's place as [placeHexKey] last laid the strip out: its side for the recording bar's
+     * growth, and whether it sits in the tools' own line. */
     private var hexKeyLeft = false
+    private var hexBetween = false
     private var reveal: ValueAnimator? = null
     private val holdHint = context.getString(R.string.keyboard_hint_hold)
     var hint = holdHint
@@ -267,27 +269,59 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             setOnClickListener { ime.toggleSpeech() }
             setOnTouchListener { v, e -> hexTouch(v, e) }
         }
-        addView(hexKey, LayoutParams(hexWidth, -1))
+        if (hexKey.parent == null) addView(hexKey, LayoutParams(hexWidth, -1))
         placeHexKey()
         showIdle(true)
     }
 
-    /** The Hex key's end of the strip: the right, where Gboard has its mic, or the left with Labs › Keyboard ›
-     * Hex key on the left. ✕ sits beside it and the recording well grows out of it towards the other end; the
-     * idle row (hint, suggestions, menu key) keeps its order in the rest. The keyboard is always laid out
-     * left to right, so start is the left. */
+    /** The Hex key's place (Settings › Keyboard › Top row › Hex button): its usual one at the strip's end —
+     * right, where Gboard has its mic, or left for the other hand — where ✕ sits beside it and the recording
+     * well grows out of it towards the other end; between the arrows ← and →, a key of their own line, the
+     * recording bar then growing from the strip's middle; or hidden, its ✓ still coming for the dictation
+     * itself. The idle row (hint, suggestions, menu key) keeps its order in whatever room the key leaves.
+     * The key moves between parents only here — from init or a Settings change, never under a finger — and
+     * each parent is cleared of it first (a view reused over two parents once crashed the keyboard). The
+     * keyboard is always laid out left to right, so start is the left. */
     fun placeHexKey() {
-        val left = ime.feedback.hexKeyLeft
+        val place = ime.feedback.hexKeyPlace
+        val left = place == HexKeyPlace.Left
+        val between = place == HexKeyPlace.Between
+        val hidden = place == HexKeyPlace.Hidden
         hexKeyLeft = left
-        val edge = if (left) Gravity.START else Gravity.END
-        fun FrameLayout.LayoutParams.ends(hexEnd: Int, otherEnd: Int) = apply {
-            marginStart = if (left) hexEnd else otherEnd; marginEnd = if (left) otherEnd else hexEnd
+        hexBetween = between
+        if (between) {
+            // The key sits exactly between ← and →, with room of its own either side; the pair's order in
+            // Settings keeps it in the middle wherever the pair itself sits.
+            if (hexKey.parent !== toolsRow || toolsRow.indexOfChild(hexKey) != toolsRow.indexOfChild(toolRight) - 1) {
+                (hexKey.parent as? ViewGroup)?.removeView(hexKey)
+                toolsRow.addView(hexKey, toolsRow.indexOfChild(toolRight), LinearLayout.LayoutParams(hexWidth, -1).apply {
+                    marginStart = dp(8); marginEnd = dp(8) })
+            }
+        } else if (hexKey.parent !== this) {
+            (hexKey.parent as? ViewGroup)?.removeView(hexKey)
+            addView(hexKey, childCount, LayoutParams(hexWidth, -1))
         }
-        idleRow.layoutParams = (idleRow.layoutParams as LayoutParams).ends(side + hexWidth, side)
-        well.layoutParams = (well.layoutParams as LayoutParams).ends(
-            side + hexWidth + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
-        cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexWidth, 0)
-        hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
+        // Hidden, the key is gone while idle and comes back for the dictation itself, whose ✓ finishes it.
+        hexKey.visibility = if (hidden && idle) GONE else VISIBLE
+        val edge = if (left) Gravity.START else Gravity.END
+        // The end the Hex key sits at takes its width off the idle row and the recording bar; between the
+        // arrows it lives in the row's own line, and hidden while idle it takes none anywhere.
+        val hexEnd = if (between || hidden && idle) 0 else hexWidth
+        fun FrameLayout.LayoutParams.ends(hexSide: Int, otherSide: Int) = apply {
+            marginStart = if (left) hexSide else otherSide; marginEnd = if (left) otherSide else hexSide
+        }
+        idleRow.layoutParams = (idleRow.layoutParams as LayoutParams).ends(side + hexEnd, side)
+        if (between) {
+            // The well grows out of the strip's middle, ✕ waiting at its start.
+            well.layoutParams = (well.layoutParams as LayoutParams).ends(side + px(KeyboardMetrics.GAP / 2), side + px(KeyboardMetrics.GAP / 2))
+            cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = Gravity.START }.ends(side, 0)
+        } else {
+            well.layoutParams = (well.layoutParams as LayoutParams).ends(
+                side + hexEnd + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
+            cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexEnd, 0)
+        }
+        if (!between) hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
+        fitToolsLine(shownTools)
     }
 
     private fun hexTouch(v: View, e: MotionEvent): Boolean {
@@ -418,6 +452,14 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             clipboard = { clipboard.hasPrimaryClip() }, history = { ime.feedback.clipboardHistory },
             order = ime.feedback.topRowOrder.filter { it !in ime.feedback.topRowHidden })
         layTools()
+        // Settings › Keyboard › Top row › Alignment: the empty place stretching between the buttons is the
+        // alignment itself when it shows, so the choice is for the rows without it — the buttons sit at the
+        // line's left end (what the row always was), its middle, or its right end.
+        toolsRow.gravity = if (StripTool.Gap in tools) Gravity.START else when (ime.feedback.topRowAlign) {
+            TopRowAlign.Center -> Gravity.CENTER
+            TopRowAlign.End -> Gravity.END
+            TopRowAlign.Start -> Gravity.START
+        }
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -448,7 +490,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
         inlineArea.visibility = if (chips) VISIBLE else GONE
         slotRow.visibility = if (show) VISIBLE else GONE
-        toolsScroll.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
+        // Between the arrows, the Hex key's line stays up for the dictation's own ✓ while it runs.
+        toolsScroll.visibility = if (tools.isNotEmpty() || (!idle && hexBetween)) VISIBLE else GONE
         for ((tool, buttons) in toolButtons) buttons.forEach { it.visibility = if (tool in tools) VISIBLE else GONE }
         toolGap.visibility = if (StripTool.Gap in tools) VISIBLE else GONE
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty()) VISIBLE else GONE
@@ -467,8 +510,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
     /** Whether the menu key takes a place in the row: the menu's own Done while choosing, else Settings ›
-     * Keyboard › Top row's choice of the button. */
-    private fun menuShown() = choosing || ime.feedback.topRowMenuKey
+     * Keyboard › Top row's choice of the button — idle, for the row is the recording bar's while it runs. */
+    private fun menuShown() = choosing || idle && ime.feedback.topRowMenuKey
     /** Whether the menu key's words are the long ones ("Hex menu ›"), which its mark may stand in for. */
     private var menuLong = false
 
@@ -494,9 +537,16 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val buttons = tools.sumOf(StripTool::buttons)
         if (buttons == 0) { shrinkMenuKey(false); return }
         if (width <= 0) return
+        // What the line has left after its own sides and the Hex key: its end when the key sits at one,
+        // its width and both its margins when it is one of the line's own keys, nothing while it is hidden.
+        val taken = when (ime.feedback.hexKeyPlace) {
+            HexKeyPlace.Between -> hexWidth + 2 * dp(8)
+            HexKeyPlace.Hidden -> if (idle) 0 else hexWidth
+            else -> hexWidth
+        }
         val words = (menuKey.paint.measureText(context.getString(R.string.keyboard_menu_open)) +
             menuKey.paddingLeft + menuKey.paddingRight) / density
-        val fit = topRowFit(buttons, (width - paddingLeft - paddingRight - 2 * side - hexWidth) / density,
+        val fit = topRowFit(buttons, (width - paddingLeft - paddingRight - 2 * side - taken) / density,
             dp(40).toFloat(), if (shown) words else 0f, if (shown) dp(40).toFloat() else 0f)
         shrinkMenuKey(!fit.menuWords || shown && menuLong && !ime.feedback.topRowMenuLabel)
     }
@@ -528,7 +578,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     fun status(phase: SpeechPhase, hint: String, menuVisible: Boolean, note: Boolean = false) {
         this.hint = hint
         noting = note && phase == SpeechPhase.Idle
-        val wasIdle = idleRow.visibility == VISIBLE
+        // The idle row itself stays up while recording when the Hex key sits between the arrows, so the
+        // strip's own state says what changed, not the row's visibility.
+        val wasIdle = idle
         idle = phase == SpeechPhase.Idle
         val processing = phase == SpeechPhase.Transcribing
         if (!menuVisible) { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_open); statusText.text = hint }
@@ -572,18 +624,22 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     fun prepare(phase: SpeechPhase, hint: String) { this.hint = hint; idle = phase == SpeechPhase.Idle }
     fun setLevel(value: Float) = scope.push(value)
 
-    /** Idle: suggestions and the Hex mark. Dictating: the mark is ✓ and the well grows out of it, leftwards (or
-     * rightwards with the Hex key on the left). */
+    /** Idle: suggestions and the Hex mark. Dictating: the mark is ✓ and the well grows out of it, leftwards
+     * (or rightwards with the Hex key at the left end, from the middle when it sits between the arrows); a
+     * hidden key comes back for the dictation itself, its ✓ the only way to finish it there. */
     private fun showIdle(idle: Boolean) {
         reveal?.cancel(); reveal = null
         // The Hex key's mark sits on the board while idle; while recording its face is a key of the
         // theme, so the mark, its ✓ and the spinner take that key's own ink.
         val tone = ColorStateList.valueOf(if (idle) boardInk else ink)
         mark.imageTintList = tone; check.imageTintList = tone; spinner.indeterminateTintList = tone
-        idleRow.visibility = if (idle) VISIBLE else GONE
+        // Between the arrows the key's own line stays up while recording, its ✓ in it; the rest of the idle
+        // row has each of its lines hidden by [update] already.
+        idleRow.visibility = if (idle || hexBetween) VISIBLE else GONE
         well.visibility = if (idle) GONE else VISIBLE
         cancelKey.visibility = if (idle) GONE else VISIBLE
         mark.visibility = if (idle) VISIBLE else GONE
+        placeHexKey() // A key hidden while idle takes its place back for the recording itself.
         hexFace.background = if (idle) pressable(android.graphics.Color.TRANSPARENT) else pressable(key)
         well.clipBounds = null
         if (idle || !ValueAnimator.areAnimatorsEnabled()) return
@@ -593,8 +649,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             addUpdateListener {
                 val f = it.animatedValue as Float
                 val w = well.width
-                if (w > 0) well.clipBounds = if (hexKeyLeft) Rect(0, 0, (w * f).roundToInt(), well.height)
-                    else Rect((w * (1 - f)).roundToInt(), 0, w, well.height)
+                if (w > 0) well.clipBounds = when {
+                    hexBetween -> Rect((w * (1 - f) / 2).roundToInt(), 0, (w * (1 + f) / 2).roundToInt(), well.height)
+                    hexKeyLeft -> Rect(0, 0, (w * f).roundToInt(), well.height)
+                    else -> Rect((w * (1 - f)).roundToInt(), 0, w, well.height)
+                }
                 cancelKey.alpha = f
             }
             start()
@@ -665,7 +724,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     /** The tool buttons in Settings › Keyboard › Top row's order — the empty place among them, so the
      * buttons above it sit at the line's left end and those below at its right; laid again only when the
-     * order changes, so a tap's focus never moves with an update. */
+     * order changes, so a tap's focus never moves with an update. Laid anew, the line takes the Hex key
+     * between the arrows back in, [placeHexKey] putting it in its place among the new children. */
     private var toolsLaid: List<StripTool>? = null
     private fun layTools() {
         val order = ime.feedback.topRowOrder
@@ -676,6 +736,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             if (tool == StripTool.Gap) toolsRow.addView(toolGap, LinearLayout.LayoutParams(0, -1, 1f))
             else toolButtons[tool]?.forEach { toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1)) }
         }
+        if (hexBetween) placeHexKey()
     }
     private fun icon(res: Int, tint: Int = boardInk) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(tint) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(fill); cornerRadius = radius }

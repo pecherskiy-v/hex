@@ -3,6 +3,8 @@ package ly.anoma.hex.typing
 import android.content.SharedPreferences
 import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.HexKeyPlace
+import ly.anoma.hex.keyboard.TopRowAlign
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.KeyboardTheme
@@ -240,5 +242,57 @@ class TypingPreferencesTest {
         // Read back as the keyboard reads it, from what the phone keeps.
         assertEquals(ClickSet.Typewriter, TypingPreferences(memory).clickSet)
         assertFalse(TypingPreferences(memory).soundInVibrate)
+    }
+
+    /** The Hex key's place (Settings › Keyboard › Top row › Hex button): right as it always was, saved as
+     * the choice it is, and an older install's key at the left end carried into the same place among the
+     * choices. */
+    @Test fun theHexKeySitsAtTheRightEndUntilItsPlaceIsChosen() {
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        assertEquals(HexKeyPlace.Right, typing.hexKeyPlace)
+        typing.hexKeyPlace = HexKeyPlace.Between
+        assertEquals(HexKeyPlace.Between, typing.hexKeyPlace)
+        assertEquals(HexKeyPlace.Between, TypingPreferences(memory).hexKeyPlace)
+    }
+
+    @Test fun anOlderHexKeyOnTheLeftCarriesIntoItsPlace() {
+        val memory = Memory()
+        memory.values[TypingPreferences.HEX_KEY_LEFT] = true
+        assertEquals(HexKeyPlace.Left, TypingPreferences(memory).hexKeyPlace)
+        // Carried once: the choice it became is what the phone keeps.
+        assertEquals(HexKeyPlace.Left.key, memory.values[TypingPreferences.HEX_KEY_PLACE])
+        // An install that never asked stays on the right.
+        assertEquals(HexKeyPlace.Right, preferences().hexKeyPlace)
+    }
+
+    /** The top row's alignment: left, as the row always was, until another is chosen and saved. */
+    @Test fun theTopRowAlignsLeftUntilAnotherEndIsChosen() {
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        assertEquals(TopRowAlign.Start, typing.topRowAlign)
+        typing.topRowAlign = TopRowAlign.Center
+        assertEquals(TopRowAlign.Center, typing.topRowAlign)
+        assertEquals(TopRowAlign.Center, TypingPreferences(memory).topRowAlign)
+    }
+
+    /** The digits' own size: an older install's letter size stands in for both until the digits are given
+     * theirs; each then saves and reads back on its own. */
+    @Test fun theDigitsTakeTheLettersSizeUntilGivenTheirOwn() {
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        assertEquals(100, typing.digitSize)
+        typing.letterSize = 85
+        assertEquals(85, typing.digitSize)
+        typing.digitSize = 120
+        typing.letterSize = 70
+        assertEquals(120, typing.digitSize)
+        assertEquals(120, TypingPreferences(memory).digitSize)
+        assertEquals(70, TypingPreferences(memory).letterSize)
+    }
+
+    /** Remembering each app's language is on by default. */
+    @Test fun eachAppsLanguageIsRememberedByDefault() {
+        assertTrue(preferences().rememberAppLanguage)
     }
 }

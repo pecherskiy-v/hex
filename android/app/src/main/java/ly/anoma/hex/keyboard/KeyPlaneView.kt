@@ -59,7 +59,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun px(value: Float) = (value * density).roundToInt()
     private val caps = KeyCaps(context, host.paints, KeyRows.labelBase(resources), { ime.feedback.hapticLevel },
         // Settings › Оформление › Sound: the key click at its volume, null while the switch is off.
-        { if (ime.feedback.keySound) KeyLooks.volume(ime.feedback.soundVolume) else null }, ime.feedback.letterSize)
+        { if (ime.feedback.keySound) KeyLooks.volume(ime.feedback.soundVolume) else null }, ime.feedback.letterSize,
+        ime.feedback.digitSize)
     private val ink = caps.ink
     private val modifier = caps.modifier
     private val quiet = caps.paints.quiet
@@ -380,7 +381,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     /** The bottom row's keys in their cells: mode, comma, emoji, the language key, space, period and enter.
      * Settings › Keyboard › Emoji key can take the emoji key out of the row (the strip's Emoji button
      * instead), and space takes its cell; on the symbol pages the key stays, being the number pad's 1234
-     * switch there. The row is laid again only when what it holds changes ([bottomEmoji]). */
+     * switch there. The row is laid again only when what it holds changes ([bottomEmoji]); [BottomRow.spans]
+     * says where each key then sits, so every key keeps its own cell and none moves in with another. */
     private var bottomEmoji: Boolean? = null
     private fun layBottom(symbols: Boolean = false) {
         val emoji = ime.feedback.emojiKeyPlace.inLayout || symbols
@@ -500,8 +502,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                     currency = currency) else null
                 // Settings › Оформление › Corner hints: off, no small digit or symbol sits in a key's corner.
                 // Own hold symbols take the corner before the digit and the standard symbol, the quick hold
-                // typing the first of them.
-                k.hint(if (ime.feedback.keyHints) OwnHolds.cornerHint(ownHolds.holds(c), digit, symbol) else null)
+                // typing the first of them. The symbol pages' keys had no hint of their own, though they
+                // hold options like the letters do: the first of them sits in their corners now.
+                k.hint(if (ime.feedback.keyHints) (if (symbols)
+                    LetterFeedback.symbolCornerHint(ownHolds.holds(c), c, currency)
+                else OwnHolds.cornerHint(ownHolds.holds(c), digit, symbol)) else null)
                 fun holds() = // Settings › Оформление › Own hold symbols: the key's own options first, then Gboard's.
                     ownHolds.holds(c) + (if (symbols) LetterFeedback.symbolHolds(c, currency)
                     else LetterFeedback.holds(cased(c).single(), language.layoutCode, digit, letterHolds,

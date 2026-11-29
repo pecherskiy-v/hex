@@ -204,6 +204,13 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
             return held.filter { it != currency }.map { it.toString() }
         }
 
+        /** A symbol page key's corner hint, as the letters' keys have theirs: its first own option
+         * (Settings › Оформление › Own hold symbols), else the first of the symbols its hold offers that
+         * isn't the key's own character — a hint repeating its key would say nothing. None while the key
+         * holds nothing beyond itself. */
+        fun symbolCornerHint(own: List<String>, c: Char, currency: Char? = null): String? =
+            own.firstOrNull() ?: symbolHolds(c, currency).firstOrNull { it != c.toString() }
+
         /** The period key's held punctuation on the letters page, as Gboard's three rows (nearest the key
          * first), with the comma under the finger. */
         val periodHolds = listOf(listOf("(", ")", "#", "!", ",", "?"), listOf("-", ":", "@", "'", "/", ";"),
