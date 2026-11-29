@@ -706,7 +706,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val grow = minOf(px(KeyboardMetrics.EMOJI_GROW), (resources.displayMetrics.heightPixels * share).toInt() - keyboard).coerceAtLeast(0)
         // With the number row on, the panel takes its place too, so the keyboard keeps its height.
         val height = upperHeight(current) + reach + extra + grow
-        val p = picker?.also { it.setRecentEmojiProvider(recents); it.post { it.toTop() } } ?: EmojiPickerView(ContextThemeWrapper(context, R.style.HexEmoji)).also { p ->
+        val p = picker?.also { it.setRecentEmojiProvider(recents); it.post { it.toTop() } } ?: EmojiPickerView(pickerContext()).also { p ->
             p.setRecentEmojiProvider(recents)
             p.setOnEmojiPickedListener { item ->
                 // Gboard's tap as an emoji is chosen; the picker's own view plays the click.
@@ -738,6 +738,18 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
     private val recents by lazy { RecentEmoji(context) { ime.engine.learnsTyping } }
     private var pickerSized = 0
+    /** The picker's own light or dark follows the board a theme sets (KeyColors' board colours), whatever the
+     * phone's own is, so its icons and labels stay readable on it. */
+    private fun pickerContext(): Context {
+        val night = host.paints.dark
+        val nowNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        if (night == nowNight) return ContextThemeWrapper(context, R.style.HexEmoji)
+        val themed = context.createConfigurationContext(Configuration(resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        })
+        return ContextThemeWrapper(themed, R.style.HexEmoji)
+    }
     /** The picker back at Recently used: its tab for them (the icon's clickable item), tapped. */
     private fun EmojiPickerView.toTop() {
         val name = context.getString(R.string.emoji_category_recent)

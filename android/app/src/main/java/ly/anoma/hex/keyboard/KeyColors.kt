@@ -1,6 +1,7 @@
 package ly.anoma.hex.keyboard
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.R
@@ -40,9 +41,9 @@ internal enum class KeyColor(val key: String, val label: Int, val keys: KeyColor
     }
 }
 
-/** One theme's key colours (0xRRGGBB, opaque), the same in light and dark: iPhone Hex's KeyboardThemeColors, named
- * as there. Android has one pressed state for every key, so the iPhone's held steps are not used, except the special
- * key's held step as the pop-up's rim. */
+/** One theme's key colours (0xRRGGBB, opaque — Own photo's translucent white excepted, its alpha kept), the same in
+ * light and dark: iPhone Hex's KeyboardThemeColors, named as there. Android has one pressed state for every key, so
+ * the iPhone's held steps are not used, except the special key's held step as the pop-up's rim. */
 internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPressedFill: Int, functionHeldFill: Int,
                            bubbleFill: Int, accentSelectFill: Int, actionFill: Int, actionPressedFill: Int) {
     val keyFill = opaque(keyFill)
@@ -57,13 +58,15 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     /** Row 1's digits, the space bar's language and a phone key's letters: white at 0.7 on tinted keys keeps 5:1 or
      * more, and on White iPhone Hex's grey. */
     val quiet = if (darkLabels) opaque(0x525763) else 0xB3FFFFFF.toInt()
-    private companion object { fun opaque(rgb: Int) = rgb or 0xFF000000.toInt() }
+    private companion object { fun opaque(rgb: Int) = if ((rgb and 0xFF000000.toInt()) == 0) rgb or 0xFF000000.toInt() else rgb }
 }
 
 /** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the
- * phone), and Оформление's corner and borders the keycaps are shaped with. */
-internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean) {
-    private val set = color.keys
+ * phone), and Оформление's corner and borders the keycaps are shaped with. A whole-board theme ([KeyboardTheme])
+ * carries its own key set, which wins over the Key colors choice while one is chosen. */
+internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean,
+                         val theme: KeyboardTheme = KeyboardTheme.System) {
+    private val set = (theme.keys ?: color.keys)
     /** Settings › Оформление › Corner rounding: every keycap's corner radius, in px. */
     val corner = KeyLooks.corner(corner) * context.resources.displayMetrics.density
     val key = set?.keyFill ?: context.getColor(R.color.key)
@@ -81,6 +84,18 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
      * colour under a white symbol. Null for Automatic, whose enter key stays a special key. */
     fun action(editorAction: Int): Int? = set?.actionFill?.takeIf { isAction(editorAction) }
     val actionPressed get() = set?.actionPressedFill ?: pressed
+    /** The board under the keys and the strip: null for the phone's own light or dark, which System and the key
+     * colours alone keep. */
+    val board = theme.board
+    /** Whether the board reads dark (a theme's own colour, a photo's translucent white counted light), for what
+     * follows it with its own light and dark; System follows the phone. */
+    val dark = when {
+        board != null -> KeyboardTheme.isDark(board)
+        theme == KeyboardTheme.Photo -> false
+        else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    }
+    /** The strip's rules and the menu's dividers: a theme's own hairline of its board, else the resource. */
+    val rule = board?.let(KeyboardTheme::rule) ?: context.getColor(R.color.rule)
 
     companion object {
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||

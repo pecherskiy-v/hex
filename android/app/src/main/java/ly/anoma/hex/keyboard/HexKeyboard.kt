@@ -142,7 +142,11 @@ class HexKeyboard : InputMethodService() {
     }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
-        if (key == TypingPreferences.KEY_COLOR) recolor()
+        // The board's colours: the Key colors choice, a whole-board theme, or Own photo's dim, blur or newly
+        // kept picture — each builds the keys again in their colours.
+        if (key == TypingPreferences.KEY_COLOR || key == TypingPreferences.THEME ||
+            key == TypingPreferences.PHOTO_DIM || key == TypingPreferences.PHOTO_BLUR ||
+            key == TypingPreferences.PHOTO_REVISION) recolor()
         // Settings › Оформление › the keys' look: borders, corner, letter size or corner hints, each drawn
         // again as a new view.
         if (key == TypingPreferences.KEY_BORDERS || key == TypingPreferences.KEY_CORNER ||
@@ -291,11 +295,13 @@ class HexKeyboard : InputMethodService() {
         currentSubtype = newSubtype
         modeChanged(newSubtype)
     }
-    /** Settings › Оформление › Key colors changed (tried in Hex's own settings, the keyboard may be showing): the keys
-     * are built again in the new colours, at once unless a dictation is running; then the next showing has them. */
+    /** Settings › Оформление's colours — Key colors, a whole-board theme, Own photo's dim, blur or picture —
+     * changed (tried in Hex's own settings, the keyboard may be showing): the keys are built again in the new
+     * colours, at once unless a dictation is running; then the next showing has them. */
     private fun recolor() {
         val old = view ?: return
-        if (old.colored(feedback.keyColor) || capture.phase != SpeechPhase.Idle) return
+        if (old.colored(feedback.keyColor, feedback.photoDim, feedback.photoBlur, feedback.photoRevision) ||
+            capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (!isInputViewShown) return
@@ -352,7 +358,8 @@ class HexKeyboard : InputMethodService() {
         }
         // Settings › Оформление's height, colours, look or one-handed side changed while a dictation ran:
         // the new keys now, before they show.
-        if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor) == false ||
+        if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.photoDim,
+            feedback.photoBlur, feedback.photoRevision) == false ||
             view?.styled(feedback.letterSize, feedback.keyHints) == false ||
             view?.placed(feedback.oneHand) == false) setInputView(inputView())
         view?.cancelGestures()

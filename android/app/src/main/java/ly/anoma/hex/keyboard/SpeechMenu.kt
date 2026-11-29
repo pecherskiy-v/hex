@@ -15,7 +15,7 @@ import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
 /** Stays inside the IME window; opening a choice never changes the active editor. */
-internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
+internal class SpeechMenu(context: Context, private val ime: HexKeyboard, private val paints: KeyPaints,
                           private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
@@ -25,7 +25,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
-    private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
+    private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     private var direct = false
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
@@ -120,10 +120,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
         fun text(s: String, weight: Int, color: Int) = TextView(context).apply {
             text = s; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(weight); includeFontPadding = false
-            setTextColor(context.getColor(color)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setTextColor(color); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        line.addView(text(label, 500, R.color.ink), LinearLayout.LayoutParams(0, -2, 1f))
-        line.addView(text(value, 450, R.color.quiet))
+        line.addView(text(label, 500, paints.ink), LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(text(value, 450, paints.quiet))
         body.addView(line)
     }
 }

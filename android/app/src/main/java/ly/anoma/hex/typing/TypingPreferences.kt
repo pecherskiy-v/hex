@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import java.security.MessageDigest
 import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.KeyboardHeight
+import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyboardMetrics
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.OneHand
@@ -164,6 +165,23 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var keyColor: KeyColor
         get() = KeyColor.of(prefs.getString(KEY_COLOR, null))
         set(value) { prefs.edit().putString(KEY_COLOR, value.key).apply() }
+    /** Settings › Оформление › Theme: a whole-board theme — the keys and the background both — which wins over
+     * Key colors while one is chosen. System is the board as it always was. */
+    var theme: KeyboardTheme
+        get() = KeyboardTheme.of(prefs.getString(THEME, null))
+        set(value) { prefs.edit().putString(THEME, value.key).apply() }
+    /** Settings › Оформление › Theme › Own photo: the veil's whole percents of black over the picture. */
+    var photoDim: Int
+        get() = prefs.getInt(PHOTO_DIM, 30)
+        set(value) { prefs.edit().putInt(PHOTO_DIM, value).apply() }
+    /** Settings › Оформление › Theme › Own photo: the blur's whole percents of its own furthest reach. */
+    var photoBlur: Int
+        get() = prefs.getInt(PHOTO_BLUR, 15)
+        set(value) { prefs.edit().putInt(PHOTO_BLUR, value).apply() }
+    /** Own photo: bumped each time a new picture is kept, so the keyboard builds itself again over it. */
+    var photoRevision: Int
+        get() = prefs.getInt(PHOTO_REVISION, 0)
+        set(value) { prefs.edit().putInt(PHOTO_REVISION, value).apply() }
     /** Settings › Оформление › Key borders: a rim drawn around each keycap, off (the keys as they always were)
      * by default. */
     var keyBorders: Boolean
@@ -254,6 +272,10 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val HEX_KEY_LEFT = "hexKeyLeft"
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val KEY_COLOR = "keyColor"
+        const val THEME = "boardTheme"
+        const val PHOTO_DIM = "photoDim"
+        const val PHOTO_BLUR = "photoBlur"
+        const val PHOTO_REVISION = "photoRevision"
         const val KEY_BORDERS = "keyBorders"
         const val KEY_CORNER = "keyCorner"
         const val LETTER_SIZE = "letterSize"

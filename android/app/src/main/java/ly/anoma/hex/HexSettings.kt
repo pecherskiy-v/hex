@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -52,6 +53,8 @@ import ly.anoma.hex.feedback.FeedbackForm
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyboardPhoto
+import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyLooks
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.OneHand
@@ -70,6 +73,7 @@ import ly.anoma.hex.words.WordsFilePage
 import ly.anoma.hex.words.WordsRows
 import ly.anoma.hex.words.WordsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class Page(val title: Int) {
@@ -80,11 +84,12 @@ private enum class Page(val title: Int) {
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
-    Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color);
+    Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
+    Themes(R.string.theme);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
-        TopRow, OneHand, KeyColors -> Appearance
+        TopRow, OneHand, KeyColors, Themes -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -212,6 +217,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         else FluidModelDownload.start(context)
     }
+    // Settings › Оформление › Theme › Own photo: the system's Photo Picker, which hands a picture over with no
+    // permission. It is copied into the app's own storage off the main thread, and the revision bump that follows
+    // has the keyboard build itself again over the new picture.
+    val keeping = rememberCoroutineScope()
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) keeping.launch { if (KeyboardPhoto.keep(context, uri)) typing.photoRevision++ }
+    }
     // An import or its Undo changes the terms under the editor, so it reloads them.
     val words = remember(context) { WordsStore(context) }
     val imports = remember(revision) { words.imports }
@@ -246,7 +258,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
-    // Settings › Оформление: the keys' colours and look, their sound and taps, the number row, one hand and height.
+    // Settings › Оформление: the board's theme and the keys' colours and look, their sound and taps, the number row,
+    // one hand and height.
+    val theme = remember(revision) { typing.theme }
+    val photoDim = remember(revision) { typing.photoDim }
+    val photoBlur = remember(revision) { typing.photoBlur }
+    // Own photo: whether a picture is kept, re-read whenever a new one arrives (the bump that follows it).
+    val photoKept = remember(page, revision) { page == Page.Themes && KeyboardPhoto.file(context).isFile }
     val keyColor = remember(revision) { typing.keyColor }
     val keyBorders = remember(revision) { typing.keyBorders }
     val keyCorner = remember(revision) { typing.keyCorner }
@@ -595,7 +613,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     // change tries itself in the practice field below.
                     Page.Appearance -> {
                         Card {
-                            Entry(stringResource(R.string.key_colors), value = stringResource(keyColor.label), action = { open(Page.KeyColors) })
+                            Entry(stringResource(R.string.theme), note = stringResource(R.string.theme_note),
+                                value = stringResource(theme.label), action = { open(Page.Themes) })
+                            Rule(); Entry(stringResource(R.string.key_colors), value = stringResource(keyColor.label), action = { open(Page.KeyColors) })
                             Rule(); Toggle(stringResource(R.string.key_borders), stringResource(R.string.key_borders_detail),
                                 keyBorders) { typing.keyBorders = it }
                             Rule(); SlideRow(stringResource(R.string.key_corner), keyCorner, KeyLooks.CORNER_MIN..KeyLooks.CORNER_MAX, "dp") {
@@ -870,6 +890,25 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     change = { show -> typing.topRowHidden = if (show) topRowHidden - tool else topRowHidden + tool },
                                     move = { up -> typing.topRowOrder = TopRowTools.moved(topRowOrder, tool, up) })
                             }
+                        }
+                    }
+                    // Settings › Оформление › Theme: the whole board's ready themes, iPhone Hex's key sets on their
+                    // own boards, and Own photo with its picture, dim and blur. Choosing Own photo stays here, so the
+                    // picture can be picked at once; the others return to Оформление as the key colours do.
+                    Page.Themes -> {
+                        Card {
+                            KeyboardTheme.entries.forEachIndexed { i, it ->
+                                if (i != 0) Rule()
+                                Entry(stringResource(it.label), value = if (it == theme) "✓" else "",
+                                    action = { typing.theme = it; if (it != KeyboardTheme.Photo) open(Page.Appearance) })
+                            }
+                        }
+                        if (theme == KeyboardTheme.Photo) Card {
+                            Entry(stringResource(R.string.theme_photo_pick),
+                                note = stringResource(if (photoKept) R.string.theme_photo_kept else R.string.theme_photo_pick_note),
+                                action = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                            Rule(); SlideRow(stringResource(R.string.theme_photo_dim), photoDim, 0..100, "%") { typing.photoDim = it }
+                            Rule(); SlideRow(stringResource(R.string.theme_photo_blur), photoBlur, 0..100, "%") { typing.photoBlur = it }
                         }
                     }
                     // Settings › Оформление › Key colors: iPhone Hex's themes, the keys only.

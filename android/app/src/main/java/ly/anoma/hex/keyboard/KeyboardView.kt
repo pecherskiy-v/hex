@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -24,8 +27,14 @@ import kotlin.math.roundToInt
  * full width until Settings › Оформление › One-handed narrows it to a side, the arrow that gives it its
  * width back beside it. */
 internal class KeyboardView(context: Context, private val ime: HexKeyboard) : FrameLayout(context), KeyboardSurface {
-    /** Settings › Оформление › Key colors, corner and borders as these keys were built: another choice builds a new view. */
-    val paints = KeyPaints(context, ime.feedback.keyColor, ime.feedback.keyCorner, ime.feedback.keyBorders)
+    /** Settings › Оформление › Theme as these keys were built: a whole-board theme, with Own photo falling back to
+     * System until a picture is kept. Another choice builds a new view. */
+    private val theme = ime.feedback.theme.takeIf { it != KeyboardTheme.Photo || KeyboardPhoto.file(context).isFile }
+        ?: KeyboardTheme.System
+    /** The theme's own dim and blur of the photo, and the revision a newly kept picture bumps. */
+    private val painted = Boarding(ime.feedback.keyColor, theme, ime.feedback.photoDim, ime.feedback.photoBlur, ime.feedback.photoRevision)
+    /** Key colors, corner and borders as these keys were built: another choice builds a new view. */
+    val paints = KeyPaints(context, ime.feedback.keyColor, ime.feedback.keyCorner, ime.feedback.keyBorders, theme)
     private val feedback = LetterFeedback(this, paints)
     /** The rows' height these keys were built at (Settings › Оформление › Height on this screen). */
     private val size = KeySize.of(resources, ime.feedback.height)
@@ -45,12 +54,15 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     }
     /** One-handed's arrow, on the side the keys leave empty: a tap gives the keyboard its width back. */
     private val arrow = ImageView(context).apply {
-        imageTintList = ColorStateList.valueOf(context.getColor(R.color.ink))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.key)) }
+        imageTintList = ColorStateList.valueOf(paints.ink)
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(paints.modifier) }
         contentDescription = context.getString(R.string.one_hand_restore)
         setOnClickListener { ime.feedback.oneHand = OneHand.Off }
         visibility = GONE
     }
+    /** Own photo's picture and the dim veil over it, when the theme keeps one. */
+    private var photo: ImageView? = null
+    private var dim: View? = null
 
     init {
         // On edge-to-edge IME windows the system draws its back and switcher buttons and the
@@ -67,11 +79,25 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
             }
             insets
         }
-        setBackgroundColor(context.getColor(R.color.keyboard))
+        setBackgroundColor(paints.board ?: context.getColor(R.color.keyboard))
+        // Theme › Own photo: the picture under everything, behind its dim veil, the keys translucent over it.
+        // They sit at the keyboard's own size, which the board above them settles ([onMeasure]'s exact sizes).
+        if (theme == KeyboardTheme.Photo) KeyboardPhoto.read(context)?.let { picture ->
+            val radius = KeyboardPhoto.blurRadius(ime.feedback.photoBlur, resources.displayMetrics.density)
+            photo = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) picture else KeyboardPhoto.blurred(picture, radius))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                    setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+            }
+            addView(photo, LayoutParams(LayoutParams.MATCH_PARENT, 0))
+            dim = View(context).apply { setBackgroundColor(KeyboardPhoto.dimAlpha(ime.feedback.photoDim) shl 24) }
+            addView(dim, LayoutParams(LayoutParams.MATCH_PARENT, 0))
+        }
         addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         board.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, strip.stripHeight))
         board.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
+        menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
         board.addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keys.menuHeight))
         addView(arrow, LayoutParams(44 * resources.displayMetrics.density.roundToInt(), 44 * resources.displayMetrics.density.roundToInt()))
         status(SpeechPhase.Idle, context.getString(R.string.keyboard_hint_hold))
@@ -80,6 +106,19 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         placeBoard()
+    }
+
+    /** The photo and its veil are laid at the keyboard's own size, which the board sets: measured to nothing
+     * (so they never stretch the window), then measured and placed exactly, under the board. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        for (layer in listOf(photo, dim)) layer?.measure(
+            View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(measuredHeight, View.MeasureSpec.EXACTLY))
+    }
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        for (layer in listOf(photo, dim)) layer?.layout(0, 0, r - l, b - t)
     }
 
     /** Settings › Оформление › One-handed: the board keeps a share of the keyboard's width and hugs the left
@@ -107,7 +146,13 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */
     fun sized(height: KeyboardHeight) = size.height == height
-    fun colored(color: KeyColor) = paints.color == color
+    /** Whether these keys are still the colours Settings asks for — the Key colors choice, the theme and the photo's
+     * own dim, blur and picture: another of any needs a new view. */
+    fun colored(color: KeyColor, dim: Int, blur: Int, revision: Int): Boolean {
+        val now = ime.feedback.theme.takeIf { it != KeyboardTheme.Photo || KeyboardPhoto.file(context).isFile }
+            ?: KeyboardTheme.System
+        return painted == Boarding(color, now, dim, blur, revision)
+    }
     fun styled(letters: Int, hints: Boolean) = look == Look(letters, hints)
     /** Whether the board still hugs the side Settings asks for: another one-handed choice needs a new view.
      * A landscape keeps the full keyboard whatever the choice, so there it is always placed. */
@@ -219,3 +264,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
 /** The parts of Settings › Оформление's look that draw no colour of their own: the letters' size and the
  * keys' corner hints, kept as the keys were built to tell a change needing a new view. */
 private data class Look(val letters: Int, val hints: Boolean)
+
+/** The board's colours as the keys were built — the Key colors choice, the theme and Own photo's own dim,
+ * blur and picture — kept the same way, to tell a change needing a new view. */
+private data class Boarding(val color: KeyColor, val theme: KeyboardTheme, val dim: Int, val blur: Int, val revision: Int)
