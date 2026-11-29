@@ -304,4 +304,7 @@
     <string name="quick_hint">请说话，然后点按“完成听写”</string>
     <string name="quick_copied">已复制。请粘贴到你刚才输入的位置。</string>
     <string name="quick_close">关闭</string>
+    <string name="preview_keyboard">预览键盘</string>
+    <string name="preview_choose_hex">将 Hex RU 设为默认键盘即可在此预览</string>
+    <string name="preview_choose">选择</string>
 </resources>

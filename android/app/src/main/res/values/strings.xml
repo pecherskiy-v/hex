@@ -274,6 +274,9 @@
     <string name="emoji_suggestions_detail">Show an emoji for the English word you type, such as 😊 for “smile”</string>
     <string name="signature">Signature</string>
     <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex RU”</string>
+    <string name="preview_keyboard">Preview the keyboard</string>
+    <string name="preview_choose_hex">Choose Hex RU as the default keyboard to see it here</string>
+    <string name="preview_choose">Choose</string>
     <string name="signature_default">Sent from Hex RU</string>
     <string name="signature_one_line">Use one line</string>
     <string name="signature_too_long">Use 200 characters or fewer</string>

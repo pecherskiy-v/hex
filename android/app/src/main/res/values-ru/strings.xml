@@ -257,6 +257,9 @@
     <string name="emoji_suggestions_detail">Показывает эмодзи для английского слова, например 😊 для «smile»</string>
     <string name="signature">Подпись</string>
     <string name="signature_detail">Добавляет строку в конец каждой диктовки, например «Отправлено из Hex RU»</string>
+    <string name="preview_keyboard">Предпросмотр клавиатуры</string>
+    <string name="preview_choose_hex">Выберите Hex RU клавиатурой по умолчанию, чтобы увидеть её здесь</string>
+    <string name="preview_choose">Выбрать</string>
     <string name="signature_default">Отправлено из Hex RU</string>
     <string name="signature_one_line">Подпись должна быть одной строкой</string>
     <string name="signature_too_long">Не больше 200 символов</string>

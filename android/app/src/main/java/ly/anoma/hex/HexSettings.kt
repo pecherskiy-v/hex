@@ -9,6 +9,8 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -319,6 +322,36 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         if (phase != SpeechPhase.Idle) cancel(); page = next
     }
     BackHandler(page != Page.Home) { open(page.parent) }
+    // The keyboard preview: the button in Оформление's own headers raises Hex itself over the page, over a
+    // hidden field the InputMethodManager needs; back (or the button again) takes it down. Only a page the
+    // keyboard's look is chosen on carries the button.
+    val previewable = page in PREVIEW_PAGES
+    var previewing by remember { mutableStateOf(false) }
+    var wantedPreview by remember { mutableStateOf(false) }
+    // Tapped while another keyboard is the default: the hint says so, with the chooser a tap away.
+    LaunchedEffect(page, setup.chosen) { if (!previewable || setup.chosen) wantedPreview = false }
+    val imm = remember { context.getSystemService(InputMethodManager::class.java) }
+    val previewField = remember {
+        EditText(context).apply {
+            alpha = 0f
+            layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
+            isFocusableInTouchMode = true
+            contentDescription = context.getString(ly.anoma.hex.R.string.preview_keyboard)
+        }
+    }
+    fun showPreview() {
+        if (!setup.chosen) { wantedPreview = true; return }
+        previewing = true
+        previewField.requestFocus()
+        imm.showSoftInput(previewField, InputMethodManager.SHOW_IMPLICIT)
+    }
+    fun hidePreview() {
+        previewing = false
+        imm.hideSoftInputFromWindow(previewField.windowToken, 0)
+        previewField.clearFocus()
+    }
+    // The preview comes down before the page behind it is left.
+    BackHandler(previewing) { hidePreview() }
     // Home's dictation result, painted over in the form's picture of Hex: a transcript never leaves the phone.
     var transcriptCard by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var transcriptCut by remember { mutableStateOf(false) }
@@ -365,6 +398,24 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             else -> stringResource(page.title)
                         }, size = 26, weight = FontWeight.SemiBold,
                             lines = 2, mod = Modifier.semantics { heading() })
+                        if (previewable) {
+                            Spacer(Modifier.weight(1f))
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp))
+                                .clickable(role = Role.Button) { if (previewing) hidePreview() else showPreview() },
+                                contentAlignment = Alignment.Center) {
+                                Image(painterResource(R.drawable.ic_keyboard), stringResource(R.string.preview_keyboard),
+                                    Modifier.size(22.dp), colorFilter = ColorFilter.tint(
+                                        hexColor(if (previewing || wantedPreview && !setup.chosen) R.color.ink else R.color.quiet)))
+                            }
+                        }
+                    }
+                    // Another keyboard is the default: the preview cannot show Hex, so the hint asks for it.
+                    if (previewable && wantedPreview && !setup.chosen) Card(Modifier.padding(top = 8.dp)) {
+                        Label(stringResource(R.string.preview_choose_hex), muted = true, size = 14, lines = Int.MAX_VALUE,
+                            mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Action(stringResource(R.string.preview_choose)) { imm.showInputMethodPicker() }
+                        }
                     }
                     if (page == Page.Home) {
                         val steps = listOf(setup.mic, setup.chosen).count { !it }
@@ -1042,9 +1093,16 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                 }
             }
+            // The preview's own field: a pixel of an EditText, transparent, that never holds anything — the
+            // one thing showSoftInput needs to raise the keyboard over the page.
+            AndroidView(factory = { previewField }, modifier = Modifier.size(1.dp))
         }
     }
 }
+
+/** The pages whose header carries the keyboard preview: Оформление and every nested screen the keyboard's
+ * look is chosen on. */
+private val PREVIEW_PAGES = setOf(Page.Appearance, Page.Themes, Page.KeyColors, Page.KeyForge, Page.Background, Page.TopRow)
 
 @Composable internal fun Label(text: String, size: Int = 16, weight: FontWeight = FontWeight.Normal,
                               muted: Boolean = false, inverted: Boolean = false, lines: Int = 1, mod: Modifier = Modifier) {
