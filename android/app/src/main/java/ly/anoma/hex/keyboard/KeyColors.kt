@@ -65,7 +65,7 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
  * phone), and Оформление's corner and borders the keycaps are shaped with. A whole-board theme ([KeyboardTheme])
  * carries its own key set, which wins over the Key colors choice while one is chosen. */
 internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean,
-                         val theme: KeyboardTheme = KeyboardTheme.System) {
+                         val theme: KeyboardTheme = KeyboardTheme.System, val kid: KidStyle = KidStyle.Off) {
     private val set = (theme.keys ?: color.keys)
     /** Settings › Оформление › Corner rounding: every keycap's corner radius, in px. */
     val corner = KeyLooks.corner(corner) * context.resources.displayMetrics.density
@@ -73,8 +73,9 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
     /** Shift, delete, ?123, enter and the other special keys: one colour with the letters under a theme, as on iPhone. */
     val modifier = set?.keyFill ?: context.getColor(R.color.modifier)
     val pressed = set?.keyPressedFill ?: context.getColor(R.color.pressed)
-    val ink = set?.ink ?: context.getColor(R.color.ink)
-    val quiet = set?.quiet ?: context.getColor(R.color.quiet)
+    // Kids' style draws white letters on its bright figures, whatever the theme under it.
+    val ink = if (kid != KidStyle.Off) Color.WHITE else set?.ink ?: context.getColor(R.color.ink)
+    val quiet = if (kid != KidStyle.Off) 0xB3FFFFFF.toInt() else set?.quiet ?: context.getColor(R.color.quiet)
     val popup = set?.bubbleFill ?: context.getColor(R.color.sheet)
     val popupRim = set?.functionHeldFill ?: context.getColor(R.color.modifier)
     /** A held key's chosen option: Automatic inverts it; a theme puts it on a lighter square, as on iPhone. */

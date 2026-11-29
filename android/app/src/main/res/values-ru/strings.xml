@@ -289,6 +289,14 @@
     <string name="theme_photo_kept">Фото остаётся на этом телефоне; выберите другое, чтобы заменить его</string>
     <string name="theme_photo_dim">Затемнение</string>
     <string name="theme_photo_blur">Размытие</string>
+    <string name="kid_style">Детский стиль</string>
+    <string name="kid_style_detail">Клавиши-фигурки ярких цветов с крупными буквами; нажатие ловится всей клавишей, а не только фигуркой</string>
+    <string name="kid_style_off">Выкл</string>
+    <string name="kid_style_circle">Кружки</string>
+    <string name="kid_style_cloud">Облачка</string>
+    <string name="kid_style_star">Звёздочки</string>
+    <string name="kid_style_heart">Сердечки</string>
+    <string name="kid_style_alternate">Чередуются</string>
     <string name="key_colors">Цвета клавиш</string>
     <string name="key_color">Цвет</string>
     <string name="key_borders">Рамки клавиш</string>

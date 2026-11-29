@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KidStyle
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyboardMetrics
@@ -182,6 +183,10 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var photoRevision: Int
         get() = prefs.getInt(PHOTO_REVISION, 0)
         set(value) { prefs.edit().putInt(PHOTO_REVISION, value).apply() }
+    /** Settings › Оформление › Kids' style: the keys as bright figures with bigger letters. Off by default. */
+    var kidStyle: KidStyle
+        get() = KidStyle.of(prefs.getString(KID_STYLE, null))
+        set(value) { prefs.edit().putString(KID_STYLE, value.key).apply() }
     /** Settings › Оформление › Key borders: a rim drawn around each keycap, off (the keys as they always were)
      * by default. */
     var keyBorders: Boolean
@@ -277,6 +282,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val PHOTO_BLUR = "photoBlur"
         const val PHOTO_REVISION = "photoRevision"
         const val KEY_BORDERS = "keyBorders"
+        const val KID_STYLE = "kidStyle"
         const val KEY_CORNER = "keyCorner"
         const val LETTER_SIZE = "letterSize"
         const val KEY_HINTS = "keyHints"

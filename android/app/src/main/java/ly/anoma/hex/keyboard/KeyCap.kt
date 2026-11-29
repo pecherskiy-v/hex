@@ -2,6 +2,7 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
@@ -38,6 +39,11 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     var textEntry = true
     /** What TalkBack names the key's long press, when it has one. */
     var longClickLabel: String? = null
+    /** Kids' style: which figure and colour this key takes, counting from the last build (-1 until placed). */
+    var figure = -1
+        set(value) { field = value; if (paints.kid != KidStyle.Off) fill(drawnFill, drawnPressed) }
+    private var drawnFill = Color.TRANSPARENT
+    private var drawnPressed = paints.pressed
     private var downAt = 0L
     private var liftAt = 0L
     init {
@@ -50,8 +56,15 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
         addView(face, LayoutParams(-1, -1))
     }
     /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. With
-     * Settings › Оформление › Key borders on, each shape carries a hair of the rim the pop-up's edge takes. */
+     * Settings › Оформление › Key borders on, each shape carries a hair of the rim the pop-up's edge takes.
+     * Kids' style draws the key as its figure in its turn's colour instead, whatever colours were asked (the
+     * symbol pad's transparent operators over their pill stay as they were); a figure has no rim or corner. */
     fun fill(fill: Int, pressed: Int = paints.pressed) {
+        drawnFill = fill; drawnPressed = pressed
+        if (paints.kid != KidStyle.Off && figure >= 0 && fill != Color.TRANSPARENT) {
+            face.background = kidFace(KidKeys.figure(figure, paints.kid), figure)
+            return
+        }
         fun shape(c: Int) = GradientDrawable().apply {
             cornerRadius = paints.corner; setColor(c)
             if (paints.borders) setStroke((resources.displayMetrics.density).roundToInt(), paints.popupRim)
@@ -145,8 +158,11 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
 internal class KeyCaps(private val context: Context, val paints: KeyPaints, private val labelBase: Float,
                        private val hapticLevel: () -> Int, private val soundVolume: () -> Float?, letters: Int) {
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
-    /** Settings › Оформление › Letter size, as a share of the letters' own size. */
-    private val letters = KeyLooks.letterScale(letters)
+    /** Settings › Оформление › Letter size, as a share of the letters' own size; Kids' style draws its letters
+     * this much bigger on top ([KidKeys.LETTER_SCALE]). */
+    private val letters = KeyLooks.letterScale(letters) * if (paints.kid != KidStyle.Off) KidKeys.LETTER_SCALE else 1f
+    /** Kids' style: each key built takes the next figure and colour in turn. */
+    private var placed = 0
     val ink = paints.ink
     val key = paints.key
     val modifier = paints.modifier
@@ -163,6 +179,7 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
             maxLines = 1; setTextColor(ink)
             c.face.addView(this, FrameLayout.LayoutParams(-1, -1))
         }
+        c.figure = placed++
         return c
     }
     fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24): KeyCap {
@@ -171,6 +188,7 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
             setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
         }
         c.face.addView(image, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
+        c.figure = placed++
         return c
     }
 }
