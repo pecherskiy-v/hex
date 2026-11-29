@@ -6,9 +6,10 @@ import ly.anoma.hex.words.Json
 import ly.anoma.hex.words.StrictJson
 
 /** Settings › Оформление › Own hold symbols: what a held key offers of your own, before the standard
- * options. One entry a letter of the Russian or the Latin rows with its own strings; kept as JSON in the
- * typing preferences — {"а":["«","»"],"q":["q@ex.com"]} — written here and read strictly, as the words
- * file is ([StrictJson]), the shaping pure for tests. */
+ * options. One entry a key of the Russian or the Latin rows, the number row's digits or the ?123 and =<
+ * pages' marks, with its own strings; kept as JSON in the typing preferences — {"а":["«","»"],"q":
+ * ["q@ex.com"]} — written here and read strictly, as the words file is ([StrictJson]), the shaping pure
+ * for tests. */
 internal class OwnHolds(context: Context) {
     private val prefs = context.getSharedPreferences("typing", Context.MODE_PRIVATE)
 
@@ -36,8 +37,17 @@ internal class OwnHolds(context: Context) {
         /** How long one option may run: symbols and short strings, as a hold types them. */
         const val LONGEST = 48
 
-        /** The letters an entry may hold a key for: the Russian rows' own and the Latin ones's. */
-        val letters: Set<Char> by lazy { (KeyboardLetters.rows("ru") + KeyboardLetters.rows("en")).joinToString("").toSet() }
+        /** The keys an entry may hold options for: the Russian rows' own letters and the Latin ones's, the
+         * number row's digits, and the marks of the ?123 and =< pages. */
+        val letters: Set<Char> by lazy {
+            (KeyboardLetters.rows("ru") + KeyboardLetters.rows("en") + KeyboardLetters.numbers() +
+                KeyboardLetters.symbols()).joinToString("").toSet()
+        }
+
+        /** The corner hint a key shows for what a quick hold types: its first own option, else the row's
+         * digit, else the standard symbol it holds; none while it holds none of them. */
+        fun cornerHint(own: List<String>, digit: Char?, symbol: Char?): String? =
+            own.firstOrNull() ?: digit?.toString() ?: symbol?.toString()
 
         /** The JSON as kept: a letter's own options under its lowercase key, empty ones dropped. Anything
          * else the file says is left out, so a hand-edited mess never breaks the keys. */

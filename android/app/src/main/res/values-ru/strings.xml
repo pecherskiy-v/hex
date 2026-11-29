@@ -331,11 +331,11 @@
     <string name="key_forge_reset_all">Сбросить всё</string>
     <string name="own_holds">Свои символы на удержание</string>
     <string name="own_holds_detail">Свои символы и строки, которые удержание клавиши предлагает первыми, перед стандартными</string>
-    <string name="own_holds_intro">Для любой буквенной клавиши русской и латинской раскладок: свои символы или строки на удержание, по одной на строку. Удержание клавиши предлагает их первыми, перед стандартными.</string>
-    <string name="own_holds_key_hint">Клавиша, одна буква</string>
+    <string name="own_holds_intro">Для любой клавиши — буквы, цифры или символа: свои символы или строки на удержание, по одной на строку. Удержание клавиши предлагает их первыми, перед стандартными, а первый стоит в углу клавиши.</string>
+    <string name="own_holds_key_hint">Клавиша: буква, цифра или символ</string>
     <string name="own_holds_options_hint">Варианты, по одному на строку</string>
     <string name="own_holds_problem_letter">Введите одну букву</string>
-    <string name="own_holds_problem_key">В русской и латинской раскладках нет клавиши с этой буквой</string>
+    <string name="own_holds_problem_key">Среди букв, цифр и символов клавиатуры нет такого знака</string>
     <string name="own_holds_problem_options">Введите хотя бы один вариант</string>
     <string name="own_holds_problem_many">Не больше %1$d вариантов</string>
     <string name="own_holds_problem_long">Каждый вариант — до %1$d знаков</string>

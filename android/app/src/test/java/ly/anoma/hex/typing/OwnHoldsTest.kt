@@ -55,9 +55,10 @@ class OwnHoldsTest {
     @Test fun theEditorRefusesWhatDoesNotFit() {
         assertEquals(OwnHoldProblem.NoLetter, OwnHolds.problem("", listOf("«")))
         assertEquals(OwnHoldProblem.NoLetter, OwnHolds.problem("аб", listOf("«")))
-        // Only letters the Russian or Latin rows have keys of.
+        // Only keys the keyboard has: the letters of its rows, the digits, the symbol pages' marks.
         assertEquals(OwnHoldProblem.NotAKey, OwnHolds.problem("ø", listOf("«")))
-        assertEquals(OwnHoldProblem.NotAKey, OwnHolds.problem("1", listOf("«")))
+        assertEquals(OwnHoldProblem.NotAKey, OwnHolds.problem("þ", listOf("«")))
+        assertNull(OwnHolds.problem("1", listOf("¹")))
         assertEquals(OwnHoldProblem.NoOptions, OwnHolds.problem("а", emptyList()))
         assertEquals(OwnHoldProblem.TooLong, OwnHolds.problem("а", listOf("x".repeat(OwnHolds.LONGEST + 1))))
         assertEquals(OwnHoldProblem.TooMany, OwnHolds.problem("а", (1..OwnHolds.MOST + 1).map { "$it" }))
@@ -73,5 +74,23 @@ class OwnHoldsTest {
         assertTrue('ё' !in OwnHolds.letters); assertTrue('ъ' !in OwnHolds.letters)
         assertTrue('й' in OwnHolds.letters); assertTrue('ю' in OwnHolds.letters)
         assertTrue('q' in OwnHolds.letters); assertTrue('m' in OwnHolds.letters)
+    }
+
+    @Test fun entriesMayHoldTheDigitsAndTheSymbolPagesToo() {
+        // The number row's digits and the ?123 and =< pages' marks are keys like the letters, each with
+        // their own hold options.
+        for (key in listOf('1', '0', '@', '$', '!', '?', '%', '£', '[', '\\', '~'))
+            assertTrue(key.toString(), key in OwnHolds.letters)
+        // What is on no key holds nothing.
+        for (key in listOf('þ', 'ą', ' ')) assertTrue(key.toString(), key !in OwnHolds.letters)
+    }
+
+    @Test fun theCornerShowsTheFirstOwnOptionBeforeTheDigitAndTheSymbol() {
+        // The quick hold types the first of the key's own options, so the corner names that one, not the
+        // standard symbol it also holds; without own options the digit, then the standard symbol.
+        assertEquals("«", OwnHolds.cornerHint(listOf("«", "»"), '1', '@'))
+        assertEquals("1", OwnHolds.cornerHint(emptyList(), '1', '@'))
+        assertEquals("@", OwnHolds.cornerHint(emptyList(), null, '@'))
+        assertNull(OwnHolds.cornerHint(emptyList(), null, null))
     }
 }

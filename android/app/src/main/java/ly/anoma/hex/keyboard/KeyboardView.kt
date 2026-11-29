@@ -194,6 +194,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     /** Settings › Keyboard's space bar changed — its hold's mic or its swipe's arrows: the bar draws
      * itself again. */
     fun spaceChanged() = keys.refreshSpace()
+    /** Settings › Оформление › Own hold symbols changed: the keys draw their own options again, in the
+     * corner and first in the hold menu. */
+    fun holdsChanged() = keys.holdsChanged()
     fun notice(notice: StripNotice?) = strip.notice(notice)
     fun noticeShowing(): StripNotice? = strip.noticeShowing()
     /** Android's inline autofill suggestions (the service's own views) in the strip's word slots. */

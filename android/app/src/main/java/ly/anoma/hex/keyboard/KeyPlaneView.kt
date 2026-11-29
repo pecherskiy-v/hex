@@ -427,13 +427,16 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // Shift only recases the letters and changes nothing on the symbol pages: neither draws the keys again,
         // which would drop a key a second finger is already on (typing the first of a sentence turns shift off).
         // A changed Labs letter-symbol setting draws them again, so the next showing picks it up.
+        // Own hold symbols changed as well: the keys are drawn again, their own options now in the corner
+        // and first in the hold menu.
+        val ownEntries = ownHolds.entries()
         if (shown != null && page.copy(shifted = shown.shifted, locked = shown.locked) == shown &&
-            letterSymbols == letterSymbolsDrawn) {
+            letterSymbols == letterSymbolsDrawn && ownEntries == ownHoldsDrawn) {
             current = page; if (!page.symbols) relabel(page); return
         }
         // Another kind of field in the same box (the app changed its type): the keys, not the emoji panel over them.
         if (emojiOpen) host.closeEmoji()
-        current = page; letterSymbolsDrawn = letterSymbols
+        current = page; letterSymbolsDrawn = letterSymbols; ownHoldsDrawn = ownEntries
         clearCallout(); endSlide(); cancelSwipe(); grid = null; letters.clear(); caseKeys.clear(); slides.clear(); shiftIcon = null
         rows.removeAllViews()
         page.pad?.let { showPad(page, it); return }
@@ -501,11 +504,13 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 val symbol = if (letterHolds) LetterFeedback.letterSymbol(c, topRow = index == 0,
                     currency = currency) else null
                 // Settings › Оформление › Corner hints: off, no small digit or symbol sits in a key's corner.
-                k.hint(if (ime.feedback.keyHints) digit?.toString() ?: symbol?.toString() else null)
-                fun holds() = if (symbols) LetterFeedback.symbolHolds(c, currency)
-                    // Settings › Оформление › Own hold symbols: the key's own options first, then Gboard's.
-                    else ownHolds.holds(c) + LetterFeedback.holds(cased(c).single(), language.layoutCode, digit, letterHolds,
-                        topRow = index == 0, currency = currency)
+                // Own hold symbols take the corner before the digit and the standard symbol, the quick hold
+                // typing the first of them.
+                k.hint(if (ime.feedback.keyHints) OwnHolds.cornerHint(ownHolds.holds(c), digit, symbol) else null)
+                fun holds() = // Settings › Оформление › Own hold symbols: the key's own options first, then Gboard's.
+                    ownHolds.holds(c) + (if (symbols) LetterFeedback.symbolHolds(c, currency)
+                    else LetterFeedback.holds(cased(c).single(), language.layoutCode, digit, letterHolds,
+                        topRow = index == 0, currency = currency))
                 if (holds().isNotEmpty()) {
                     k.setOnLongClickListener { host.openAccents(holds(), it); true }
                     k.longClickLabel = context.getString(R.string.keyboard_more_characters)
@@ -580,7 +585,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             val text = c.toString()
             val k = caps.cap(text, text, group = KeyGroup.Digits, id = text) { ime.engine.type(text) }
             row.add(k, position * width, width)
-            fun holds() = LetterFeedback.symbolHolds(c)
+            // Settings › Оформление › Own hold symbols: the digit's own options first, in the hold menu as
+            // in the corner.
+            k.hint(if (ime.feedback.keyHints) OwnHolds.cornerHint(ownHolds.holds(c), null, null) else null)
+            fun holds() = ownHolds.holds(c) + LetterFeedback.symbolHolds(c)
             if (holds().isNotEmpty()) {
                 k.setOnLongClickListener { host.openAccents(holds(), it); true }
                 k.longClickLabel = context.getString(R.string.keyboard_more_characters)
@@ -784,6 +792,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     // Settings › Оформление › Own hold symbols, read as each hold happens: the editor may change them while
     // the keys stay as they are.
     private val ownHolds = OwnHolds(context)
+    /** Own hold symbols as the keys were drawn, so a change redraws them ([holdsChanged]). */
+    private var ownHoldsDrawn: List<Pair<Char, List<String>>> = emptyList()
     private var pickerSized = 0
     /** The panel's whole height: the favourites' row and the picker under it together. */
     private var emojiPanel = 0
@@ -1115,6 +1125,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     /** The strip's Hex menu button shown or hidden (Settings › Keyboard › Top row): the gear on Enter
      * comes while it is hidden, for the hold that opens the menu in its place. */
     fun menuKeyChanged() { enterGear.visibility = if (ime.feedback.topRowMenuKey) GONE else VISIBLE }
+
+    /** Settings › Оформление › Own hold symbols changed: the keys are drawn again, their own options now
+     * in the corner and first in the hold menu, on the number row and the symbol pages as well. */
+    fun holdsChanged() { current?.let { showPage(it) } }
 
     private fun actionLabel(action: Int) = when (action) {
         EditorInfo.IME_ACTION_DONE -> R.string.keyboard_action_done

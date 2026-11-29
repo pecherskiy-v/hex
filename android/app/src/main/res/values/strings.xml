@@ -370,11 +370,11 @@
     <!-- Settings › Оформление › Own hold symbols: a held key's own options. -->
     <string name="own_holds">Own hold symbols</string>
     <string name="own_holds_detail">Your own symbols and strings a held key offers, before the standard ones</string>
-    <string name="own_holds_intro">For any letter key of the Russian and Latin rows: hold options of your own, one a line. A held key offers them first, before its standard ones.</string>
-    <string name="own_holds_key_hint">Key, one letter</string>
+    <string name="own_holds_intro">For any letter, digit or symbol key: hold options of your own, one a line. A held key offers them first, before its standard ones, and the first sits in the key’s corner.</string>
+    <string name="own_holds_key_hint">Key: a letter, digit or symbol</string>
     <string name="own_holds_options_hint">Options, one a line</string>
     <string name="own_holds_problem_letter">Type one letter</string>
-    <string name="own_holds_problem_key">No key of the Russian or Latin rows shows that letter</string>
+    <string name="own_holds_problem_key">No key of the rows, digits or symbol pages shows that</string>
     <string name="own_holds_problem_options">Type at least one option</string>
     <string name="own_holds_problem_many">At most %1$d options</string>
     <string name="own_holds_problem_long">Each option up to %1$d characters</string>

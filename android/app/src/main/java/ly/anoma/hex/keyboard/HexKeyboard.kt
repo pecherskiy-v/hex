@@ -57,6 +57,7 @@ import ly.anoma.hex.speech.swipeUnreadableIn
 import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.ImportedWords
+import ly.anoma.hex.typing.OwnHolds
 import ly.anoma.hex.typing.PersonalWords
 import ly.anoma.hex.typing.SpatialDecoder
 import ly.anoma.hex.typing.TypingModel
@@ -153,6 +154,8 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.KEY_BORDERS || key == TypingPreferences.KEY_CORNER ||
             key == TypingPreferences.LETTER_SIZE || key == TypingPreferences.KEY_HINTS ||
             key == KeyDesigns.KEY) restyle()
+        // Own hold symbols changed: the keys draw their own options again, at once.
+        if (key == OwnHolds.KEY) view?.holdsChanged()
         if (key == TypingPreferences.ONE_HAND) relayout()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.RUSSIAN_LAYOUT) relayout()
