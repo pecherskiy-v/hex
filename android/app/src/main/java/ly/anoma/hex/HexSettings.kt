@@ -1088,7 +1088,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             }
             // The preview's own field: a pixel of an EditText, transparent, that never holds anything — the
             // one thing showSoftInput needs to raise the keyboard over the page.
-            AndroidView(factory = { previewField }, modifier = Modifier.size(1.dp))
+            // One field for every page: a page entered before the last one left still holds it, so it moves.
+            AndroidView(factory = { (previewField.parent as? android.view.ViewGroup)?.removeView(previewField); previewField },
+                modifier = Modifier.size(1.dp))
         }
     }
 }
