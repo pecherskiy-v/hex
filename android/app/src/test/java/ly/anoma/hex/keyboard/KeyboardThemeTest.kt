@@ -24,6 +24,15 @@ class KeyboardThemeTest {
         }
     }
 
+    @Test fun aThemeSBoardPaintsOpaqueSoTheBoardReallyShows() {
+        // A colour without its alpha paints nothing, leaving the window's own light under the keys
+        // while the keys' white labels read as pale marks on it.
+        KeyboardTheme.entries.forEach {
+            val board = it.board ?: return@forEach
+            assertEquals(it.name, 0xFF, (board ushr 24) and 0xFF)
+        }
+    }
+
     @Test fun aThemeWinsOverTheKeyColorsChoice() {
         // KeyPaints' rule: a whole-board theme's key set replaces the Key colors choice's.
         assertEquals(KeyboardTheme.Night.keys, themeKeys(KeyboardTheme.Night, KeyColor.Navy))

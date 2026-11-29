@@ -31,7 +31,7 @@ internal class ClipboardPage(private val context: Context, private val body: Lin
     fun fill() {
         val items = ClipboardHistory.items(context)
         if (items.isEmpty()) {
-            body.addView(text(s(R.string.keyboard_clipboard_empty), 14f, 450, paints.quiet).apply {
+            body.addView(text(s(R.string.keyboard_clipboard_empty), 14f, 450, paints.boardQuiet).apply {
                 gravity = Gravity.CENTER; setPadding(dp(16f), dp(28f), dp(16f), dp(28f))
             }, LinearLayout.LayoutParams(-1, -2))
             return
@@ -48,13 +48,13 @@ internal class ClipboardPage(private val context: Context, private val body: Lin
         }
         if (clearing && unpinned > 0) {
             line.addView(text(context.resources.getQuantityString(R.plurals.keyboard_clipboard_clear_confirm, unpinned, unpinned),
-                13f, 500, paints.ink).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
+                13f, 500, paints.boardInk).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
             line.addView(action(R.string.keyboard_clipboard_cancel) { clearing = false; redraw() })
             line.addView(action(R.string.keyboard_clipboard_clear) {
                 ClipboardHistory.clearUnpinned(context); clearing = false; redraw()
             })
         } else {
-            line.addView(text(s(R.string.keyboard_clipboard_hint), 13f, 450, paints.quiet).apply { maxLines = 2 },
+            line.addView(text(s(R.string.keyboard_clipboard_hint), 13f, 450, paints.boardQuiet).apply { maxLines = 2 },
                 LinearLayout.LayoutParams(0, -2, 1f))
             if (unpinned > 0) line.addView(action(R.string.keyboard_clipboard_clear) { clearing = true; holding = null; redraw() })
         }

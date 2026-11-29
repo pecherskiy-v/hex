@@ -97,6 +97,12 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
     }
     /** The strip's rules and the menu's dividers: a theme's own hairline of its board, else the resource. */
     val rule = board?.let(KeyboardTheme::rule) ?: context.getColor(R.color.rule)
+    /** The ink of what sits on the board rather than on a key — the strip's words and tools, the menu,
+     * the clipboard page: dark on a light board, light on a dark one, whatever colour the keys' own
+     * labels take (White keys on a dark phone draw theirs black). */
+    val boardInk = if (dark) Color.WHITE else Color.BLACK
+    /** The same, quiet: the hint, the menu's values and the clipboard page's lines. */
+    val boardQuiet = if (dark) 0xB3FFFFFF.toInt() else 0xFF575E68.toInt()
 
     companion object {
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||

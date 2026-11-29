@@ -122,8 +122,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
             text = s; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(weight); includeFontPadding = false
             setTextColor(color); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        line.addView(text(label, 500, paints.ink), LinearLayout.LayoutParams(0, -2, 1f))
-        line.addView(text(value, 450, paints.quiet))
+        // The rows sit on the board, not on a key: their ink follows the board (dark on a light one,
+        // light on a dark one) whatever colour the keys' own labels take.
+        line.addView(text(label, 500, paints.boardInk), LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(text(value, 450, paints.boardQuiet))
         body.addView(line)
     }
 }

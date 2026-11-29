@@ -41,8 +41,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private fun dp(value: Int) = (value * density).roundToInt()
     private fun px(value: Float) = (value * density).roundToInt()
     // The theme's colours where one is chosen (KeyboardView's paints), else the phone's own light or dark.
+    // [ink] and [quiet] colour what sits on a key of the theme's own (the Undo chip, the recording
+    // bar's well); the words, the tools and the menu key sit on the board itself, so they take the
+    // board's own ink, dark on a light board and light on a dark one.
     private val ink = host.paints.ink
-    private val quiet = host.paints.quiet
+    private val boardInk = host.paints.boardInk
+    private val boardQuiet = host.paints.boardQuiet
     private val key = host.paints.key
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val stripHeight = px(if (landscape) KeyboardMetrics.STRIP_LANDSCAPE else KeyboardMetrics.STRIP)
@@ -135,7 +139,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         clipChildren = false
 
         statusText.apply {
-            useInter(500); setTextColor(quiet); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            useInter(500); setTextColor(boardQuiet); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(4), 0)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setOnClickListener { if (choosing) host.backInMenu() }
@@ -144,7 +148,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         noticeText.apply {
             // Two lines when it must, shrinking from 14 dp down to 10 only as far as it must, as a dictation's note beside
             // the ↶ chip does: "Swipe typing isn’t available in Nederlands yet" names its language even at 360 dp.
-            useInter(500); setTextColor(ink); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+            useInter(500); setTextColor(boardInk); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false; setLineSpacing(0f, 0.85f)
             setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(4), 0); isFocusable = true
@@ -163,7 +167,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             if (i > 0) slotRow.addView(dividers[i - 1].apply { setBackgroundColor(host.paints.rule) },
                 LinearLayout.LayoutParams(maxOf(1, dp(1) / 2 + 1), dp(20)).apply { gravity = Gravity.CENTER_VERTICAL })
             words[i].apply {
-                useInter(450); gravity = Gravity.CENTER; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_DIP, StripText.SIZE)
+                useInter(450); gravity = Gravity.CENTER; setTextColor(boardInk); setTextSize(TypedValue.COMPLEX_UNIT_DIP, StripText.SIZE)
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false
                 setPadding(dp(10), 0, dp(10), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
@@ -204,7 +208,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
         idleRow.addView(undoBox, LinearLayout.LayoutParams(0, -1, 1f))
         menuKey.apply {
-            useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
+            useInter(550); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(boardInk)
             setOnClickListener { if (choosing) host.closeMenu() else host.openMenu() }
             setPadding(dp(8), 0, dp(8), 0); isFocusable = true; minimumWidth = dp(40)
         }
@@ -225,7 +229,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             setOnClickListener { ime.cancelSpeech() }
             addView(View(context).apply { isDuplicateParentStateEnabled = true; background = pressable(host.paints.modifier) },
                 LayoutParams(pill, pill, Gravity.CENTER))
-            addView(icon(R.drawable.ic_cancel), LayoutParams(dp(19), dp(19), Gravity.CENTER))
+            addView(icon(R.drawable.ic_cancel, ink), LayoutParams(dp(19), dp(19), Gravity.CENTER))
         }
         addView(cancelKey, LayoutParams(cancelWidth, -1))
 
@@ -233,9 +237,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             isFocusable = true
             hexFace.isDuplicateParentStateEnabled = true
             addView(hexFace, LayoutParams(pill, pill, Gravity.CENTER))
-            mark.setImageResource(R.drawable.hex_mark); mark.imageTintList = ColorStateList.valueOf(ink)
+            mark.setImageResource(R.drawable.hex_mark)
             addView(mark, LayoutParams(px(KeyboardMetrics.MARK), px(KeyboardMetrics.MARK), Gravity.CENTER))
-            check.setImageResource(R.drawable.ic_check); check.imageTintList = ColorStateList.valueOf(ink)
+            check.setImageResource(R.drawable.ic_check)
             addView(check, LayoutParams(dp(19), dp(19), Gravity.CENTER))
             spinner.indeterminateTintList = ColorStateList.valueOf(ink)
             spinner.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -469,6 +473,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
      * rightwards with the Hex key on the left). */
     private fun showIdle(idle: Boolean) {
         reveal?.cancel(); reveal = null
+        // The Hex key's mark sits on the board while idle; while recording its face is a key of the
+        // theme, so the mark, its ✓ and the spinner take that key's own ink.
+        val tone = ColorStateList.valueOf(if (idle) boardInk else ink)
+        mark.imageTintList = tone; check.imageTintList = tone; spinner.indeterminateTintList = tone
         idleRow.visibility = if (idle) VISIBLE else GONE
         well.visibility = if (idle) GONE else VISIBLE
         cancelKey.visibility = if (idle) GONE else VISIBLE
@@ -563,7 +571,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolsRow.removeAllViews()
         order.forEach { toolsRow.addView(toolButtons[it], LinearLayout.LayoutParams(dp(40), -1)) }
     }
-    private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }
+    private fun icon(res: Int, tint: Int = boardInk) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(tint) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(fill); cornerRadius = radius }
     private fun pressable(fill: Int) = android.graphics.drawable.StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(host.paints.pressed) })

@@ -12,21 +12,22 @@ internal enum class KeyboardTheme(val key: String, val label: Int, val keys: Key
     /** iPhone's dark keyboard whole: a near-black board under its black keys. */
     Night("night", R.string.theme_night, KeyColorSet(keyFill = 0x2C2C2E, keyPressedFill = 0x3A3A3C,
         functionHeldFill = 0x48484A, bubbleFill = 0x1C1C1E, accentSelectFill = 0x48484A, actionFill = 0x0A84FF,
-        actionPressedFill = 0x086FD6), 0x121214),
+        actionPressedFill = 0x086FD6), 0xFF121214.toInt()),
     /** iPhone's light keyboard whole: a light board under its white keys, kept in a dark phone too. */
     Day("day", R.string.theme_day, KeyColorSet(darkLabels = true, keyFill = 0xFFFFFF, keyPressedFill = 0xD8DCE4,
         functionHeldFill = 0xC5C5C9, bubbleFill = 0xFFFFFF, accentSelectFill = 0xE3E3E6, actionFill = 0x007AFF,
-        actionPressedFill = 0x0062CC), 0xD6DAE0),
-    /** The tinted key sets' own boards, each a step darker than its keys. */
+        actionPressedFill = 0x0062CC), 0xFFD6DAE0.toInt()),
+    /** The tinted key sets' own boards, each a step darker than its keys. Every board is opaque: a
+     * colour without its alpha would paint nothing, leaving the window's own light under the keys. */
     Ocean("ocean", R.string.theme_ocean, KeyColorSet(keyFill = 0x294875, keyPressedFill = 0x416190,
         functionHeldFill = 0x4F70A0, bubbleFill = 0x345381, accentSelectFill = 0x4F70A0, actionFill = 0x2563EB,
-        actionPressedFill = 0x1D4ED8), 0x0D2036),
+        actionPressedFill = 0x1D4ED8), 0xFF0D2036.toInt()),
     Forest("forest", R.string.theme_forest, KeyColorSet(keyFill = 0x215339, keyPressedFill = 0x3B6D51,
         functionHeldFill = 0x4A7B5F, bubbleFill = 0x2D5E44, accentSelectFill = 0x4A7B5F, actionFill = 0x1F7A4C,
-        actionPressedFill = 0x186B41), 0x0E1F15),
+        actionPressedFill = 0x186B41), 0xFF0E1F15.toInt()),
     Sunset("sunset", R.string.theme_sunset, KeyColorSet(keyFill = 0x6E3524, keyPressedFill = 0x894E3C,
         functionHeldFill = 0x995D4A, bubbleFill = 0x7A402E, accentSelectFill = 0x995D4A, actionFill = 0xC2410C,
-        actionPressedFill = 0x9A3412), 0x241009),
+        actionPressedFill = 0x9A3412), 0xFF241009.toInt()),
     /** Own photo: the keys translucent white over the picture, its dim and blur set beside it in Settings. */
     Photo("photo", R.string.theme_photo, KeyColorSet(darkLabels = true, keyFill = 0x99FFFFFF.toInt(),
         keyPressedFill = 0xB3FFFFFF.toInt(), functionHeldFill = 0xCCFFFFFF.toInt(), bubbleFill = 0xF0FFFFFF.toInt(),
