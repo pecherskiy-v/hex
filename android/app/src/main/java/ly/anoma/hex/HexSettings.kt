@@ -105,10 +105,11 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
-    Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds);
+    Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
+    DictationLength(R.string.dictation_limit);
     val parent get() = when (this) {
         Diagnostics -> Labs
-        Language, Styles, Replacements, WordsFile -> Dictation
+        Language, Styles, Replacements, WordsFile, DictationLength -> Dictation
         TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
@@ -199,6 +200,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val endWithPeriod = remember(revision) { speech.endWithPeriod }
     val formatLists = remember(revision) { speech.formatLists }
     val spokenPunctuation = remember(revision) { speech.spokenPunctuation }
+    // Settings › Dictation › Maximum recording length, as the page and its choices page read it.
+    val dictationLimit = remember(revision) { speech.dictationLimitMinutes }
     val customVocabulary = remember(revision) { speech.customVocabulary }
     // Settings › Dictation › Network server: the switch and its address, kept as the vocabulary editor keeps its terms.
     val networkServer = remember(revision) { speech.networkServer }
@@ -467,6 +470,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.settings_dictation_language),
                                 if (selectedLanguage == null) automatic.label else null,
                                 selectedLanguage?.label ?: stringResource(R.string.settings_automatic), { open(Page.Language) })
+                            Rule(); Entry(stringResource(R.string.dictation_limit), stringResource(R.string.dictation_limit_detail),
+                                value = pluralStringResource(R.plurals.dictation_limit_minutes, dictationLimit, dictationLimit),
+                                action = { open(Page.DictationLength) })
                         }
                         Card {
                             Toggle(stringResource(R.string.settings_clean), stringResource(R.string.settings_clean_detail), clean) { speech.clean = it }
@@ -956,6 +962,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (i != 0) Rule()
                                 Entry(stringResource(it.label), value = if (it == theme) "✓" else "",
                                     action = { typing.theme = it; open(Page.Appearance) })
+                            }
+                        }
+                    }
+                    // Settings › Dictation › Maximum recording length's choices, a whole minute each.
+                    Page.DictationLength -> {
+                        Card {
+                            SpeechPreferences.LIMIT_MINUTES.forEachIndexed { i, minutes ->
+                                if (i != 0) Rule()
+                                Entry(pluralStringResource(R.plurals.dictation_limit_minutes, minutes, minutes),
+                                    value = if (minutes == dictationLimit) "✓" else "",
+                                    action = { speech.dictationLimitMinutes = minutes; open(Page.Dictation) })
                             }
                         }
                     }

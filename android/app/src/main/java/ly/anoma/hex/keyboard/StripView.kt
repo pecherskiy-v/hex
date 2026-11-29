@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.DisplayMetrics
@@ -110,6 +111,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     private val well = FrameLayout(context)
     private val scope = DotScopeView(context, ink)
+    /** How much recording is left, on the well through its last half minute before the limit: the timer
+     * that says the dictation is about to stop itself. */
+    private val countdown = TextView(context).apply {
+        useInter(600); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
+        visibility = GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
     private val cancelKey = FrameLayout(context)
     private val hexKey = FrameLayout(context)
     private val hexFace = View(context)
@@ -223,6 +231,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         well.background = shape(host.paints.popup, pill / 2f)
         well.clipToOutline = true
         well.addView(scope, LayoutParams(-1, -1).apply { marginStart = dp(10); marginEnd = dp(10) })
+        well.addView(countdown, LayoutParams(-2, -1, Gravity.CENTER))
         // TalkBack says "Recording" as the bar appears and "Transcribing" when it changes (a live region:
         // a pane title would stay behind as the keyboard window's name).
         scope.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -536,6 +545,29 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val state = context.getString(if (processing) R.string.keyboard_transcribing else R.string.keyboard_recording)
         if (idle) scope.contentDescription = null else scope.postDelayed({ if (!this.idle) scope.contentDescription = state }, 200)
         if (idle || phase == SpeechPhase.Opening) scope.clear()
+        // The countdown ticks while the bar records, and only then.
+        removeCallbacks(countRemaining)
+        if (phase == SpeechPhase.Listening) {
+            if (listeningSince == 0L) listeningSince = SystemClock.elapsedRealtime()
+            post(countRemaining)
+        } else { listeningSince = 0L; countdown.visibility = GONE }
+    }
+    /** When the bar began recording, to count what remains of the limit; 0 while it doesn't. */
+    private var listeningSince = 0L
+
+    /** Shows the recording's remaining time through its last [REMAINING_WARN_MS], a second at a time. */
+    private val countRemaining = object : Runnable {
+        override fun run() {
+            if (listeningSince == 0L) { countdown.visibility = GONE; return }
+            val limit = ime.preferences.dictationLimitMinutes * 60_000L
+            val remain = limit - (SystemClock.elapsedRealtime() - listeningSince)
+            if (remain > REMAINING_WARN_MS) { countdown.visibility = GONE; return }
+            val seconds = ceil(remain / 1000.0).toInt().coerceAtLeast(0)
+            countdown.text = "${seconds / 60}:${"%02d".format(seconds % 60)}"
+            countdown.contentDescription = context.resources.getQuantityString(R.plurals.keyboard_note_remaining, seconds, seconds)
+            countdown.visibility = VISIBLE
+            postDelayed(this, 1_000)
+        }
     }
     /** Before [status]: this phase's hint and whether it is idle, so the caller can close the menu first. */
     fun prepare(phase: SpeechPhase, hint: String) { this.hint = hint; idle = phase == SpeechPhase.Idle }
@@ -659,3 +691,6 @@ private fun dpToPx(size: Float, metrics: DisplayMetrics): Float =
  * ↶ alone and the note may take two lines; otherwise the chip says "Undo dictation" and the line is one. */
 internal data class UndoLook(val label: Boolean, val noteLines: Int)
 internal fun undoLook(shared: Boolean) = if (shared) UndoLook(label = false, noteLines = 2) else UndoLook(label = true, noteLines = 1)
+
+/** How long before the recording's limit the countdown in the well starts showing. */
+internal const val REMAINING_WARN_MS = 30_000

@@ -104,7 +104,10 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                     * Never used as forced spellings. */
                                    val hints: List<String> = emptyList(),
                                    /** Custom vocabulary's Word replacements, applied before learned fixes. */
-                                   val replacements: List<WordReplacement> = emptyList()) {
+                                   val replacements: List<WordReplacement> = emptyList(),
+                                   /** Settings › Dictation › Maximum recording length, in minutes: a recording stops
+                                    * itself there and transcribes what it heard. */
+                                   val limitMinutes: Int = 10) {
     /** The recognizer's hints: the custom terms, with the lab on, plus the learned spellings. */
     val recognitionHints get() = if (!learnFixes) vocabulary else hints
 }
@@ -192,6 +195,11 @@ internal class SpeechPreferences(private val context: Context) {
     var modelWifiOnly: Boolean
         get() = prefs.getBoolean("modelWifiOnly", true)
         set(value) { prefs.edit().putBoolean("modelWifiOnly", value).apply() }
+    // Settings › Dictation › Maximum recording length: how long one dictation records before it stops itself
+    // and transcribes what it heard.
+    var dictationLimitMinutes: Int
+        get() = LIMIT_MINUTES.firstOrNull { it == prefs.getInt("dictationLimit", DEFAULT_LIMIT_MINUTES) } ?: DEFAULT_LIMIT_MINUTES
+        set(value) { prefs.edit().putInt("dictationLimit", value).apply() }
     // Labs › Signature: the line added to each keyboard dictation, off by default.
     var signature: Boolean
         get() = prefs.getBoolean("signature", false)
@@ -214,6 +222,13 @@ internal class SpeechPreferences(private val context: Context) {
         val vocabulary = forcedSpellings(terms, learned, learnFixes)
         return SpeechOptions(style, spoken, clean, lowercase, endWithPeriod, formatLists, spokenPunctuation,
             vocabulary, learned, learnFixes, recognitionHints(terms, learned, learnFixes),
-            if (customVocabulary) wordReplacements else emptyList())
+            if (customVocabulary) wordReplacements else emptyList(), dictationLimitMinutes)
+    }
+
+    companion object {
+        /** The maximum recording length a new install starts with, in minutes. */
+        const val DEFAULT_LIMIT_MINUTES = 10
+        /** The choices Maximum recording length offers, in minutes. */
+        val LIMIT_MINUTES = listOf(1, 2, 5, 10, 20, 30)
     }
 }

@@ -73,12 +73,17 @@ internal fun Context.speechNote(note: String?) = when (note) {
     "Couldn’t transcribe. Try again." -> getString(R.string.keyboard_note_transcribe)
     "No speech heard" -> getString(R.string.keyboard_note_no_speech)
     "Speech model unavailable" -> getString(R.string.keyboard_note_model)
-    "Stopped at 1 minute" -> getString(R.string.keyboard_note_minute)
     SERVER_UNREACHABLE_NOTE -> getString(R.string.keyboard_note_server)
     MODEL_MISSING_NOTE -> getString(R.string.keyboard_note_model_missing)
     MODEL_FAILED_NOTE -> getString(R.string.keyboard_note_model_failed)
     LANGUAGE_NOTE -> getString(R.string.keyboard_note_language)
-    else -> note
+    else -> stoppedAtLimit(note) ?: note
+}
+
+/** The recording-limit note as MicCapture writes it ("Stopped at 10 minutes"), in the phone's own words. */
+private fun Context.stoppedAtLimit(note: String?): String? {
+    val minutes = note?.substringAfter("Stopped at ", "")?.substringBefore(" minute", "")?.toIntOrNull() ?: return null
+    return resources.getQuantityString(R.plurals.keyboard_note_minutes, minutes, minutes)
 }
 
 class HexKeyboard : InputMethodService() {

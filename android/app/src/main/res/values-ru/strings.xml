@@ -136,6 +136,14 @@
     <string name="dictation_spoken_punctuation_detail">Скажите «запятая» или «вопросительный знак» — и появится знак</string>
     <string name="dictation_end_with_period">Точка в конце</string>
     <string name="dictation_end_with_period_detail">Выключено — точка в конце не ставится, а ? и ! остаются</string>
+    <string name="dictation_limit">Максимальная длина записи</string>
+    <string name="dictation_limit_detail">Диктовка сама останавливается на этой длине и распознаёт услышанное</string>
+    <plurals name="dictation_limit_minutes">
+        <item quantity="one">%1$d минута</item>
+        <item quantity="few">%1$d минуты</item>
+        <item quantity="many">%1$d минут</item>
+        <item quantity="other">%1$d минуты</item>
+    </plurals>
     <string name="settings_clean">Убирать лишнее из речи</string>
     <string name="settings_clean_detail">Убирает слова-паразиты, повторы и исправленные слова</string>
     <string name="dictation_vocabulary">Свой словарь</string>

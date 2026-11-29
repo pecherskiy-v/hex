@@ -144,6 +144,13 @@
     <string name="dictation_spoken_punctuation_detail">Say “comma” or “question mark” for the mark</string>
     <string name="dictation_end_with_period">End with a period</string>
     <string name="dictation_end_with_period_detail">Off drops the final period, keeps ? and !</string>
+    <!-- Settings › Dictation › Maximum recording length: the choices, and what the value column shows. -->
+    <string name="dictation_limit">Maximum recording length</string>
+    <string name="dictation_limit_detail">A dictation stops itself at this length and transcribes what it heard</string>
+    <plurals name="dictation_limit_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="settings_clean">Clean up what I say</string>
     <string name="settings_clean_detail">Drops ums, repeats and corrected words</string>
     <string name="dictation_vocabulary">Custom vocabulary</string>

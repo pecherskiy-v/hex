@@ -14,7 +14,18 @@
     <string name="keyboard_note_transcribe">Не удалось распознать. Попробуйте ещё раз.</string>
     <string name="keyboard_note_no_speech">Речь не услышана</string>
     <string name="keyboard_note_model">Модель распознавания недоступна</string>
-    <string name="keyboard_note_minute">Остановлено на 1-й минуте</string>
+    <plurals name="keyboard_note_minutes">
+        <item quantity="one">Остановлено на %1$d-й минуте</item>
+        <item quantity="few">Остановлено на %1$d-й минуте</item>
+        <item quantity="many">Остановлено на %1$d-й минуте</item>
+        <item quantity="other">Остановлено на %1$d-й минуте</item>
+    </plurals>
+    <plurals name="keyboard_note_remaining">
+        <item quantity="one">Осталась %1$d секунда</item>
+        <item quantity="few">Осталось %1$d секунды</item>
+        <item quantity="many">Осталось %1$d секунд</item>
+        <item quantity="other">Осталось %1$d секунды</item>
+    </plurals>
     <string name="keyboard_note_swipe">Набор жестами для %1$s пока недоступен</string>
     <string name="keyboard_note_dismiss">Скрыть</string>
     <string name="keyboard_note_server">Сервер недоступен: использована модель этого телефона.</string>

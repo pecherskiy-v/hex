@@ -77,7 +77,7 @@ internal fun modelAtTick(tick: Long, prepared: Long, prepareLoaded: Boolean, dec
 }
 
 /** The last dictation that reached a recognizer, for Labs › Diagnostics: durations only, never what was said or typed.
- * Times are ms after ✓ (after recording stopped when it stopped at 1 minute, [tick] false); [insertedMs] is null
+ * Times are ms after ✓ (after recording stopped when it stopped at its limit, [tick] false); [insertedMs] is null
  * when no text went in. [cpuMs] is the process's processor time during the decode (-1: unreadable), [ran] the model
  * that wrote the text and [threads] the threads it ran on (0: not known). */
 internal class DictationTimes(val place: DictationPlace, val recordedMs: Long, val keptMs: Long, val model: ModelAtTick,
@@ -275,7 +275,10 @@ internal class MicCapture(
         val block = rate / 25
         val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0)
-        val pcm = ShortArray(rate * 60)
+        // The recording grows as it runs, a minute at a time, rather than taking its whole limit up front;
+        // Maximum recording length (Settings › Dictation) says where it stops.
+        val limit = rate * 60 * ticket.options.limitMinutes
+        var pcm = ShortArray(minOf(rate * 10, limit))
         val record = AudioRecord.Builder()
             .setAudioSource(MediaRecorder.AudioSource.MIC)
             .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
@@ -293,14 +296,15 @@ internal class MicCapture(
                 check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                 main.post { if (active === ticket && !ticket.finish) publish(SpeechPhase.Listening) }
             }
-            while (!ticket.finish && !ticket.cancelled && count < pcm.size) {
+            while (!ticket.finish && !ticket.cancelled && count < limit) {
+                if (count == pcm.size) pcm = pcm.copyOf(minOf(pcm.size + rate * 60, limit))
                 val n = record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING)
                 check(n > 0)
                 var energy = 0.0
                 for (i in count until count + n) energy += pcm[i].toDouble() * pcm[i]
                 val rms = sqrt(energy / n) / 32768.0
-                if (rms > .004) voiced += n
-                edges.block(count, n, rms > .004)
+                if (rms > VOICED_RMS) voiced += n
+                edges.block(count, n, rms > VOICED_RMS)
                 count += n
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastUpdate >= 75) {
@@ -329,6 +333,9 @@ internal class MicCapture(
         if (span.first > 0) pcm.copyInto(pcm, 0, span.first, span.last + 1)
         val padded = maxOf(kept, rate + rate / 10)
         pcm.fill(0, kept, padded)
-        transcribe(ticket, pcm, padded, if (count == pcm.size) "Stopped at 1 minute" else null)
+        // The limit's own note, as speechNote reads it back in the phone's language.
+        val minutes = ticket.options.limitMinutes
+        val stopped = if (count >= limit) "Stopped at $minutes ${if (minutes == 1) "minute" else "minutes"}" else null
+        transcribe(ticket, pcm, padded, stopped)
     }
 }
