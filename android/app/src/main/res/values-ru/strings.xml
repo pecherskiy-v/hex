@@ -5,6 +5,9 @@
     <string name="full_keyboard">Полная клавиатура</string>
     <string name="voice_only">Только голос</string>
     <string name="back">Назад</string>
+    <!-- Подпись строки настроек: три строки целиком, а где больше — две и эта ссылка на остальные. -->
+    <string name="note_more">Подробнее</string>
+    <string name="note_less">Свернуть</string>
 
     <!-- Настройка -->
     <string name="setup_on_device" formatted="false">100% на устройстве</string>

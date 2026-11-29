@@ -9,6 +9,9 @@
     <string name="full_keyboard">Full keyboard</string>
     <string name="voice_only">Voice only</string>
     <string name="back">Back</string>
+    <!-- A settings row's note: three lines whole, and where more waits, two and this link for the rest. -->
+    <string name="note_more">More</string>
+    <string name="note_less">Collapse</string>
 
     <!-- Setup -->
     <string name="setup_on_device" formatted="false">100% on device</string>

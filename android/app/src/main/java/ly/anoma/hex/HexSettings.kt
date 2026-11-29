@@ -488,7 +488,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // ever names a host on the phone's own network (NetworkAsr refuses the rest in code).
                         Card {
                             Toggle(stringResource(R.string.network_server), stringResource(R.string.network_server_detail),
-                                networkServer, noteLines = 3) { speech.networkServer = it }
+                                networkServer) { speech.networkServer = it }
                             if (networkServer) {
                                 Rule()
                                 val ink = hexColor(R.color.ink)
@@ -516,7 +516,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             // button below, or its files copied with adb — never bundled in the APK, so the row says
                             // where they go when they are missing.
                             Entry(stringResource(R.string.dictation_model_fluid), stringResource(R.string.dictation_model_fluid_detail),
-                                fluidStatus(fluid ?: FluidSpeechPro.Status(false, 0)), noteLines = Int.MAX_VALUE)
+                                fluidStatus(fluid ?: FluidSpeechPro.Status(false, 0)))
                             // The download itself, followed live: progress here and in its notification, either one
                             // a Cancel stops (the parts stay, so starting again resumes them).
                             if (modelState.active) {
@@ -712,7 +712,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 R.string.clipboard_history to R.string.settings_privacy_lab_clipboard,
                                 R.string.imported_words to R.string.settings_privacy_lab_words).forEachIndexed { i, (name, keeps) ->
                                 if (i != 0) Rule()
-                                Entry(stringResource(name), stringResource(keeps), titleLines = Int.MAX_VALUE, noteLines = Int.MAX_VALUE)
+                                Entry(stringResource(name), stringResource(keeps))
                             }
                         }
                         Label(stringResource(R.string.settings_privacy_feedback), muted = true, size = 14, lines = Int.MAX_VALUE)
@@ -737,7 +737,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 // Labs › Learn from my fixes: off, the keyboard tracks nothing, applies nothing and
                                 // offers no hints; on, the learned word pairs are listed with a switch each.
                                 Toggle(stringResource(R.string.learn_fixes), stringResource(R.string.learn_fixes_detail),
-                                    learnFixes, noteLines = Int.MAX_VALUE) {
+                                    learnFixes) {
                                     speech.learnFixes = it
                                     if (!it) forgetting = false
                                 }
@@ -774,7 +774,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 }
                                 Rule()
                                 Toggle(stringResource(R.string.quick_dictation), stringResource(R.string.quick_dictation_detail),
-                                    quickDictation, noteLines = Int.MAX_VALUE) {
+                                    quickDictation) {
                                     QuickDictation.setEnabled(context, it); quickDictation = it
                                 }
                             }
@@ -831,7 +831,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 // Labs › Keyboard › Adaptive touch: off, the keys read the drawn centres and learn nothing;
                                 // what was learned stays on the phone until Reset touch learning or Delete what Hex learned.
                                 Toggle(stringResource(R.string.adaptive_touch), stringResource(R.string.adaptive_touch_detail),
-                                    adaptiveTouch, noteLines = Int.MAX_VALUE) { typing.adaptiveTouch = it }
+                                    adaptiveTouch) { typing.adaptiveTouch = it }
                                 touchStatus?.let { (taps, active) ->
                                     Label(if (active) stringResource(R.string.adaptive_touch_active) else stringResource(
                                         R.string.adaptive_touch_learning, minOf(taps, AdaptiveTouchModel.ACTIVE_TAPS), AdaptiveTouchModel.ACTIVE_TAPS),
@@ -856,7 +856,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 // Labs › Keyboard › Clipboard history: off deletes every kept text at once, as its line says.
                                 Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
-                                    clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                    clipboardHistory) {
                                     typing.clipboardHistory = it
                                     if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
                                 }
@@ -1076,16 +1076,33 @@ private fun percent(state: FluidModelState.Downloading): Int =
 @Composable internal fun Rule() {
     Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(hexColor(R.color.rule)))
 }
-/** A row's name and its note. Titles wrap to a second line where one is too short — "Удержание пробела:
- * диктовка" ellipsized is a name half told. */
-@Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 2, titleLines: Int = 2) {
+/** A row's name and its note. Titles wrap — "Удержание пробела: диктовка" ellipsized is a name half
+ * told — and notes tell as much as fits: three lines whole, and where more waits, two lines and a
+ * Подробнее that stands the whole note up (a Свернуть that takes it back down). The link is a tap of
+ * its own: it never opens the row or moves its switch. */
+@Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 3, titleLines: Int = Int.MAX_VALUE) {
     Column(Modifier.weight(1f)) {
         Label(title, weight = FontWeight.Medium, lines = titleLines)
-        if (note != null) Label(note, size = 13, muted = true, lines = noteLines)
+        if (note == null) return@Column
+        var overflow by remember(note) { mutableStateOf(false) }
+        var open by rememberSaveable(note) { mutableStateOf(false) }
+        val quiet = hexColor(R.color.quiet)
+        val body = TextStyle(fontFamily = inter, fontSize = 13.sp, lineHeight = 18.sp, color = quiet)
+        val link = body.copy(fontWeight = FontWeight.Medium)
+        if (open) {
+            BasicText(note, style = body)
+            BasicText(stringResource(R.string.note_less), Modifier.padding(top = 2.dp)
+                .clickable(role = Role.Button) { open = false }, style = link)
+        } else {
+            BasicText(note, style = body, maxLines = if (overflow) noteLines - 1 else noteLines,
+                overflow = TextOverflow.Ellipsis, onTextLayout = { overflow = it.hasVisualOverflow })
+            if (overflow) BasicText(stringResource(R.string.note_more), Modifier.padding(top = 2.dp)
+                .clickable(role = Role.Button) { open = true }, style = link)
+        }
     }
 }
 @Composable internal fun Entry(title: String, note: String? = null, value: String = "›", action: (() -> Unit)? = null,
-                               titleLines: Int = 2, noteLines: Int = 2) {
+                               titleLines: Int = Int.MAX_VALUE, noteLines: Int = 3) {
     val click = if (action != null) Modifier.clickable(role = Role.Button, onClick = action) else Modifier
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1093,7 +1110,7 @@ private fun percent(state: FluidModelState.Downloading): Int =
         if (action != null && value.isNotEmpty()) Label(value, muted = true, size = if (value == "›") 22 else 15)
     }
 }
-@Composable internal fun Toggle(title: String, note: String?, on: Boolean, enabled: Boolean = true, noteLines: Int = 2,
+@Composable internal fun Toggle(title: String, note: String?, on: Boolean, enabled: Boolean = true, noteLines: Int = 3,
                                 change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = change)
         .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
