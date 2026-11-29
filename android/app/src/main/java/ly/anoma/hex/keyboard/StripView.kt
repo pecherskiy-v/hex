@@ -77,6 +77,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard settings, undo of the last autocorrection and the cursor arrows — which of them show,
     // and in what order, is Settings › Keyboard › Top row's.
     private val toolsRow = LinearLayout(context)
+    private var shownTools: List<StripTool> = emptyList() // Before init: placeHexKey reads it while building.
     // The buttons' line: a scroll the moment the buttons outgrow it, so none is ever cut off — and filled
     // to the line's whole width, so the empty place between its halves can stretch.
     private val toolsScroll = HorizontalScrollView(context).apply {
@@ -523,7 +524,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
     /** The buttons the strip last laid out, for fitting again when its width changes. */
-    private var shownTools: List<StripTool> = emptyList()
     private var menuShrunk = false
 
     /** The line the tools sit on beside the menu key, every button whole: the key keeps its words
