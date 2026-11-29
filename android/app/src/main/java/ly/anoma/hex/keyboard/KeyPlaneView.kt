@@ -225,7 +225,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         emojiKey.textEntry = false
         typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() })
         spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f,
-            group = KeyGroup.Space, id = "space") {
+            group = KeyGroup.Space, id = "space", sound = ClickSound.Space) {
             ime.engine.space(spacePoint, if (current?.symbols == false) geometry() else null); spacePoint = null
         }
         // The language name sits quieter than a label, unless the Key constructor gave this key its own ink.
@@ -326,7 +326,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
         bottomSlides[period] = { ime.engine.type(periodText(current)) }
         enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f,
-            group = KeyGroup.Enter, id = "enter", click = ime.engine::enter)
+            group = KeyGroup.Enter, id = "enter", click = ime.engine::enter, sound = ClickSound.Enter)
         enterKey.textEntry = false
         // A still hold opens the small menu (enterMenu); TalkBack's long press reaches it too.
         enterKey.setOnLongClickListener { host.openMoreMenu(); true }
@@ -360,7 +360,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         letters.textEntry = false
         typesOnLift(letters, preview = { null }, holds = { emptyList() }, type = { letters.performClick() })
         val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f,
-            group = KeyGroup.Space, id = "space") { ime.engine.space() }
+            group = KeyGroup.Space, id = "space", sound = ClickSound.Space) { ime.engine.space() }
         typesOnLift(emojiSpace, preview = { null }, holds = { emptyList() }, type = { emojiSpace.performClick() })
         emojiBottom.add(letters, 0f, KeyboardMetrics.MODE)
         emojiBottom.add(emojiSpace, KeyboardMetrics.MODE, 10f - 2 * KeyboardMetrics.MODE)
@@ -632,10 +632,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val k = when (key.action) {
             PadAction.Delete -> return newDeleteKey()
             PadAction.Space -> caps.icon(R.drawable.ic_space, context.getString(R.string.keyboard_space), fill, { ime.engine.space() },
-                group = KeyGroup.Space, id = "space")
-            PadAction.Enter -> (page.enter.label?.let { caps.cap(it, it, fill, 17f, group = KeyGroup.Enter, id = "enter", click = ime.engine::enter) }
+                group = KeyGroup.Space, id = "space", sound = ClickSound.Space)
+            PadAction.Enter -> (page.enter.label?.let { caps.cap(it, it, fill, 17f, group = KeyGroup.Enter, id = "enter",
+                click = ime.engine::enter, sound = ClickSound.Enter) }
                 ?: caps.icon(actionIcon(page.enter.action), actionLabel(page.enter.action) ?: context.getString(R.string.keyboard_return),
-                    fill, ime.engine::enter, group = KeyGroup.Enter, id = "enter")).also { actionColors(it, page, fill) }
+                    fill, ime.engine::enter, group = KeyGroup.Enter, id = "enter", sound = ClickSound.Enter)).also { actionColors(it, page, fill) }
             else -> caps.cap(label, padDescription(key, label), fill, when { key.word != 0 -> 17f; label.length > 1 -> 21f; else -> 26f },
                 group = if (label.singleOrNull()?.isDigit() == true) KeyGroup.Digits else KeyGroup.Service, id = label) { act(key.action) }
         }
@@ -713,7 +714,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
 
     /** Delete: a lifted press deletes once; held still it repeats, slid left it selects words to delete. */
     private fun newDeleteKey(): KeyCap = caps.icon(R.drawable.ic_delete, context.getString(R.string.keyboard_delete), modifier, ime.engine::delete,
-        group = KeyGroup.Service, id = "delete").also { k ->
+        group = KeyGroup.Service, id = "delete", sound = ClickSound.Delete).also { k ->
         fun lift(typing: Boolean) {
             removeCallbacks(repeatDelete); val pressed = k.isPressed; k.isPressed = false
             val slide = deleteSlide

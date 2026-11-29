@@ -1,6 +1,7 @@
 package ly.anoma.hex.typing
 
 import android.content.SharedPreferences
+import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardHeight
@@ -225,14 +226,19 @@ class TypingPreferencesTest {
         assertEquals(0, typing.hapticLevel)
     }
 
-    /** Оформление's Щелчок в режиме вибрации: on by default, and its turning off saves. */
-    @Test fun theVibrateSwitchSaves() {
+    /** Оформление's click: the set it plays in saves, Щелчок until another is chosen; the vibrate switch
+     * sounds in vibrate mode by default and its turning off saves too. */
+    @Test fun theClickSetAndItsVibrateSwitchSave() {
         val memory = Memory()
         val typing = TypingPreferences(memory)
+        assertEquals(ClickSet.Click, typing.clickSet)
         assertTrue(typing.soundInVibrate)
+        typing.clickSet = ClickSet.Typewriter
         typing.soundInVibrate = false
+        assertEquals(ClickSet.Typewriter, typing.clickSet)
         assertFalse(typing.soundInVibrate)
         // Read back as the keyboard reads it, from what the phone keeps.
+        assertEquals(ClickSet.Typewriter, TypingPreferences(memory).clickSet)
         assertFalse(TypingPreferences(memory).soundInVibrate)
     }
 }

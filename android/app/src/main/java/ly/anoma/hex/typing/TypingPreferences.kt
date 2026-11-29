@@ -3,6 +3,7 @@ package ly.anoma.hex.typing
 import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
+import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.KeyDesigns
 import ly.anoma.hex.keyboard.KeyboardBackground
@@ -242,6 +243,11 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var soundInVibrate: Boolean
         get() = prefs.getBoolean(SOUND_IN_VIBRATE, true)
         set(value) { prefs.edit().putBoolean(SOUND_IN_VIBRATE, value).apply() }
+    /** Settings › Оформление › Звук нажатия › Звук: which set the keys click in. Щелчок, the click Hex
+     * always had, by default. */
+    var clickSet: ClickSet
+        get() = ClickSet.of(prefs.getString(SOUND_SET, null))
+        set(value) { prefs.edit().putString(SOUND_SET, value.key).apply() }
     /** Settings › Оформление › Sound volume: whole percents of the key click's own volume. */
     var soundVolume: Int
         get() = prefs.getInt(SOUND_VOLUME, 100)
@@ -325,6 +331,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val KEY_HINTS = "keyHints"
         const val KEY_SOUND = "keySound"
         const val SOUND_IN_VIBRATE = "soundInVibrate"
+        const val SOUND_SET = "soundSet"
         const val SOUND_VOLUME = "soundVolume"
         const val HAPTIC_STRENGTH = "hapticStrength"
         const val ONE_HAND = "oneHand"

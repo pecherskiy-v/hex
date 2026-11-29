@@ -76,8 +76,10 @@ import ly.anoma.hex.feedback.FeedbackForm
 import ly.anoma.hex.keyboard.Contrast
 import ly.anoma.hex.keyboard.KeyChoice
 import ly.anoma.hex.keyboard.KeyColor
+import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyClicks
 import ly.anoma.hex.keyboard.KeyDesigns
 import ly.anoma.hex.keyboard.KeyGroup
 import ly.anoma.hex.keyboard.KeyLooks
@@ -126,13 +128,14 @@ private enum class Page(val title: Int) {
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
+    SoundSet(R.string.sound_set),
     DictationLength(R.string.dictation_limit), Dictionary(R.string.settings_personal_dictionary),
     NetworkServer(R.string.network_server);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile, DictationLength, NetworkServer -> Dictation
         Dictionary -> Keyboard
-        TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds -> Appearance
+        TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds, SoundSet -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -309,6 +312,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val letterSize = remember(revision) { typing.letterSize }
     val keyHints = remember(revision) { typing.keyHints }
     val keySound = remember(revision) { typing.keySound }
+    // Звук нажатия: the click's own set, and whether it sounds in vibrate mode.
+    val soundSet = remember(revision) { typing.clickSet }
     val soundVibrate = remember(revision) { typing.soundInVibrate }
     val soundVolume = remember(revision) { typing.soundVolume }
     val hapticStrength = remember(revision) { typing.hapticStrength }
@@ -731,6 +736,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 // A phone kept in vibrate mode may still click; one fully silent never does.
                                 Rule(); Toggle(stringResource(R.string.key_sound_vibrate), stringResource(R.string.key_sound_vibrate_detail),
                                     soundVibrate) { typing.soundInVibrate = it }
+                                Rule(); Entry(stringResource(R.string.sound_set), value = stringResource(soundSet.label),
+                                    action = { open(Page.SoundSet) })
                                 Rule(); SlideRow(stringResource(R.string.sound_volume), soundVolume, 0..100, "%") { typing.soundVolume = it }
                             }
                             Rule(); Toggle(stringResource(R.string.settings_haptics), stringResource(R.string.settings_haptics_detail),
@@ -1048,6 +1055,20 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 action = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             Rule(); SlideRow(stringResource(R.string.background_dim), photoDim, 0..100, "%") { typing.photoDim = it }
                             Rule(); SlideRow(stringResource(R.string.background_blur), photoBlur, 0..100, "%") { typing.photoBlur = it }
+                        }
+                    }
+                    // Settings › Оформление › Звук нажатия › Звук: the click sets. Each is four sounds of
+                    // its own — the letters', space's, delete's and enter's (Пишущая машинка's enter the
+                    // bell its carriage returns on) — and choosing one plays its letter click at once.
+                    Page.SoundSet -> Card {
+                        ClickSet.entries.forEachIndexed { i, it ->
+                            if (i != 0) Rule()
+                            Entry(stringResource(it.label), value = if (it == soundSet) "✓" else "",
+                                action = {
+                                    typing.clickSet = it
+                                    KeyClicks.sample(context, it, KeyLooks.volume(soundVolume))
+                                    open(Page.Appearance)
+                                })
                         }
                     }
                     Page.OwnHolds -> OwnHoldsPage(context, revision)

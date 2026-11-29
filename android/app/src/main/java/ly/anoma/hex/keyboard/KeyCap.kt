@@ -21,7 +21,8 @@ import kotlin.math.roundToInt
 
 /** One key. The whole view is its touch target; its padding places the drawn keycap (KeyRowLayout sets it). */
 internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints, description: String,
-                      private val hapticLevel: () -> Int, private val soundVolume: () -> Float?, click: () -> Unit) : FrameLayout(context) {
+                      private val hapticLevel: () -> Int, private val soundVolume: () -> Float?, click: () -> Unit,
+                      private val sound: ClickSound = ClickSound.Letter) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     var label: TextView? = null
     /** The label's size in dp at Gboard's letter keycap; the drawn size follows this key's keycap ([KeyLabels]). */
@@ -78,13 +79,14 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     }
     // A tap as each key goes down, as on Gboard. The click is Hex's own (KeyClicks): the system's
     // playSoundEffect stays silent while the phone's Touch sounds are off, so nothing of the setting
-    // gates it but Оформление's Sound switch and volume, at null while the switch is off.
+    // gates it but Оформление's Sound switch and volume, at null while the switch is off. Each key its
+    // own sound of the set: the letters', space's, delete's or enter's.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             downAt = event.eventTime
             tap(context, hapticLevel(), Tap.Press)
             val volume = soundVolume()
-            if (volume != null) KeyClicks.play(context, volume)
+            if (volume != null) KeyClicks.play(context, volume, sound)
         }
         if (event.actionMasked == MotionEvent.ACTION_UP) liftAt = event.eventTime
         return super.dispatchTouchEvent(event)
@@ -172,8 +174,8 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
      * the Key constructor holds a smaller label still ([KeyShape.letterScale]), one that sits whole inside it;
      * the Plain shape is the keycap as it always was and keeps its size. */
     fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, group: KeyGroup = KeyGroup.Letters,
-            id: String? = null, click: () -> Unit): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
+            id: String? = null, sound: ClickSound = ClickSound.Letter, click: () -> Unit): KeyCap {
+        val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click, sound)
         val own = paints.drawn(group, id ?: s)
         c.drawn = own
         c.labelSize = size * letters * (own?.takeIf { it.shape != KeyShape.Plain }?.shape?.letterScale ?: 1f)
@@ -187,8 +189,8 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
         return c
     }
     fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24,
-             group: KeyGroup = KeyGroup.Letters, id: String? = null): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
+             group: KeyGroup = KeyGroup.Letters, id: String? = null, sound: ClickSound = ClickSound.Letter): KeyCap {
+        val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click, sound)
         val own = paints.drawn(group, id)
         c.drawn = own
         val image = ImageView(context).apply {
