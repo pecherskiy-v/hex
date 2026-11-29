@@ -151,7 +151,8 @@
     <string name="settings_space_hold">Удержание пробела: диктовка</string>
     <string name="settings_space_hold_detail">Удерживайте пробел и говорите, отпустите, чтобы закончить</string>
     <string name="settings_space_swipe">Свайп по пробелу переключает язык</string>
-    <string name="settings_space_swipe_detail">Выключено — свайп двигает курсор по строке</string>
+    <string name="settings_space_swipe_on">Свайп влево/вправо меняет язык</string>
+    <string name="settings_space_swipe_off">Свайп двигает курсор по строке</string>
     <string name="settings_emoji_key">Клавиша эмодзи</string>
     <string name="settings_emoji_key_detail">Где показывать клавишу эмодзи</string>
     <string name="emoji_key_layout">В раскладке</string>
@@ -289,7 +290,7 @@
     <string name="theme_photo_dim">Затемнение</string>
     <string name="theme_photo_blur">Размытие</string>
     <string name="kid_style">Детский стиль</string>
-    <string name="kid_style_detail">Клавиши-фигурки ярких цветов с крупными буквами; нажатие ловится всей клавишей, а не только фигуркой</string>
+    <string name="kid_style_detail">Клавиши-фигурки ярких цветов с крупными буквами</string>
     <string name="kid_style_off">Выкл</string>
     <string name="kid_style_circle">Кружки</string>
     <string name="kid_style_cloud">Облачка</string>

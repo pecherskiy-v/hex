@@ -591,7 +591,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 selectedLayout?.label ?: stringResource(R.string.settings_automatic), { open(Page.Layout) })
                             Rule(); Toggle(stringResource(R.string.settings_space_hold), stringResource(R.string.settings_space_hold_detail),
                                 spaceHold) { typing.spaceHoldDictates = it }
-                            Rule(); Toggle(stringResource(R.string.settings_space_swipe), stringResource(R.string.settings_space_swipe_detail),
+                            // The note names what the swipe does as the switch stands now, not what it did before.
+                            Rule(); Toggle(stringResource(R.string.settings_space_swipe),
+                                stringResource(if (spaceSwipe) R.string.settings_space_swipe_on else R.string.settings_space_swipe_off),
                                 spaceSwipe) { typing.spaceSwipeLanguage = it }
                             Rule(); Entry(stringResource(R.string.settings_emoji_key), note = stringResource(R.string.settings_emoji_key_detail),
                                 value = stringResource(emojiPlace.label), action = { open(Page.EmojiPlace) })
@@ -621,7 +623,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.key_colors), value = stringResource(keyColor.label), action = { open(Page.KeyColors) })
                             Rule(); Toggle(stringResource(R.string.key_borders), stringResource(R.string.key_borders_detail),
                                 keyBorders) { typing.keyBorders = it }
-                            Rule(); SlideRow(stringResource(R.string.key_corner), keyCorner, KeyLooks.CORNER_MIN..KeyLooks.CORNER_MAX, "dp") {
+                            Rule(); SlideRow(stringResource(R.string.key_corner), keyCorner, KeyLooks.CORNER_MIN..KeyLooks.CORNER_MAX, null) {
                                 typing.keyCorner = it }
                             Rule(); SlideRow(stringResource(R.string.letter_size), letterSize, KeyLooks.LETTER_MIN..KeyLooks.LETTER_MAX, "%") {
                                 typing.letterSize = it }
@@ -1017,14 +1019,16 @@ private fun percent(state: FluidModelState.Downloading): Int =
 @Composable internal fun Rule() {
     Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(colorResource(R.color.rule)))
 }
-@Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 2, titleLines: Int = 1) {
+/** A row's name and its note. Titles wrap to a second line where one is too short — "Удержание пробела:
+ * диктовка" ellipsized is a name half told. */
+@Composable private fun RowScope.RowTitle(title: String, note: String?, noteLines: Int = 2, titleLines: Int = 2) {
     Column(Modifier.weight(1f)) {
         Label(title, weight = FontWeight.Medium, lines = titleLines)
         if (note != null) Label(note, size = 13, muted = true, lines = noteLines)
     }
 }
 @Composable internal fun Entry(title: String, note: String? = null, value: String = "›", action: (() -> Unit)? = null,
-                               titleLines: Int = 1, noteLines: Int = 2) {
+                               titleLines: Int = 2, noteLines: Int = 2) {
     val click = if (action != null) Modifier.clickable(role = Role.Button, onClick = action) else Modifier
     Row(Modifier.fillMaxWidth().then(click).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1045,15 +1049,16 @@ private fun percent(state: FluidModelState.Downloading): Int =
     }
 }
 
-/** One of Settings › Оформление's sliders: its name, the value it stands at with [unit] (dp or %), and the bar
- * itself. Whole dp move one by one; percents five at a time, the keyboard rebuilding at each step it lands on. */
-@Composable private fun SlideRow(title: String, at: Int, range: IntRange, unit: String, change: (Int) -> Unit) {
+/** One of Settings › Оформление's sliders: its name, the value it stands at with [unit] (dp or %) — or as the bare
+ * number where a unit would only be jargon, a rounding measured in dp but shown as one. Whole dp move one by one;
+ * percents five at a time, the keyboard rebuilding at each step it lands on. */
+@Composable private fun SlideRow(title: String, at: Int, range: IntRange, unit: String?, change: (Int) -> Unit) {
     val span = range.last - range.first
     val step = if (span <= 20) 1 else 5
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 4.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Label(title, weight = FontWeight.Medium, mod = Modifier.weight(1f))
-            Label("$at $unit", muted = true, size = 14)
+            Label(if (unit == null) "$at" else "$at $unit", muted = true, size = 14)
         }
         Slider(value = at.toFloat(), onValueChange = { change(it.toInt()) },
             valueRange = range.first.toFloat()..range.last.toFloat(),
@@ -1067,14 +1072,14 @@ private fun percent(state: FluidModelState.Downloading): Int =
     }
 }
 
-/** One of Settings › Keyboard › Top row's buttons: its switch, and the arrows that move it along the row. */
+/** One of Settings › Keyboard › Top row's buttons: its switch, and the arrows that move it along the row.
+ * A long name wraps to a second line beside its switch rather than pushing it off the row. */
 @Composable private fun ToolRow(title: String, on: Boolean, up: Boolean, down: Boolean, change: (Boolean) -> Unit, move: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).toggleable(on, role = Role.Switch, onValueChange = change),
             verticalAlignment = Alignment.CenterVertically) {
-            Label(title, weight = FontWeight.Medium)
-            Spacer(Modifier.weight(1f))
+            Label(title, weight = FontWeight.Medium, lines = 2, mod = Modifier.weight(1f))
             Box(Modifier.size(38.dp, 23.dp).background(colorResource(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
                 .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
                 Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))

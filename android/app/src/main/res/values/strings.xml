@@ -162,7 +162,8 @@
     <string name="settings_space_hold">Hold space to dictate</string>
     <string name="settings_space_hold_detail">Hold the space bar, speak, let go: the hold records and the lift finishes</string>
     <string name="settings_space_swipe">Swipe on space switches language</string>
-    <string name="settings_space_swipe_detail">Off, the swipe moves the cursor along the line</string>
+    <string name="settings_space_swipe_on">A slide left or right switches the language</string>
+    <string name="settings_space_swipe_off">A slide moves the cursor along the line</string>
     <string name="settings_emoji_key">Emoji key</string>
     <string name="settings_emoji_key_detail">Where the emoji key shows</string>
     <string name="emoji_key_layout">In the layout</string>
