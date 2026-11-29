@@ -73,16 +73,29 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     private var dim: View? = null
 
     init {
-        // On edge-to-edge IME windows the system draws its back and switcher buttons and the
-        // gesture handle over the bottom of our window: 48 dp, which Android 14 and later report
-        // as the caption bar inside systemBars (navigationBars alone is the 24 dp handle). Keys stay
-        // above it. Where the window already ends above the navigation bar (Android 12) it is 0.
+        // An edge-to-edge IME window (targetSdk 35) is drawn under the system's own navigation bar: a
+        // three-button phone's ◁ ○ □ land over the space bar and the whole bottom row unless the keys
+        // keep space for them, a gesture phone's handle over the keys' foot. The window tells what it
+        // draws in its insets — and a phone may leave the buttons out of systemBars yet report them in
+        // navigationBars, tappableElement or the gestures — so the keys keep the tallest report clear
+        // ([keyInset]): the buttons' 48 dp, the handle's own height where the window reports it whole,
+        // and 0 where the window already ends above the bars (Android 12). The board and its keys sit
+        // above it; the board's own colour and Keyboard background's photo still run under the bar.
         setOnApplyWindowInsetsListener { _, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            if (paddingLeft != bars.left || paddingRight != bars.right || paddingBottom != bars.bottom) {
-                setPadding(bars.left, 0, bars.right, bars.bottom)
+            fun reported(types: Int) = insets.getInsets(types)
+            val bars = reported(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val navigationBars = reported(WindowInsets.Type.navigationBars())
+            val tappable = reported(WindowInsets.Type.tappableElement())
+            val gestures = reported(WindowInsets.Type.systemGestures() or WindowInsets.Type.mandatorySystemGestures())
+            val cutout = reported(WindowInsets.Type.displayCutout())
+            val left = keyInset(bars.left, navigationBars.left, tappable.left, gestures.left, cutout.left)
+            val right = keyInset(bars.right, navigationBars.right, tappable.right, gestures.right, cutout.right)
+            val bottom = keyInset(bars.bottom, navigationBars.bottom, tappable.bottom, gestures.bottom, cutout.bottom)
+            if (paddingLeft != left || paddingRight != right || paddingBottom != bottom) {
+                setPadding(left, 0, right, bottom)
                 // Insets can arrive inside the layout pass that sized the window without them (a new view after
-                // a rotation): measure again after it, or the window keeps that height and clips the bottom row.
+                // a rotation or a rebuild at another height): measure again after it, or the window keeps that
+                // height and clips the bottom row.
                 post { requestLayout() }
             }
             insets
@@ -297,3 +310,13 @@ private data class Look(val letters: Int, val hints: Boolean, val corner: Int, v
  * own colour and the photo's dim, blur and picture — kept the same way, to tell a change needing a new view. */
 private data class Boarding(val color: KeyColor, val theme: KeyboardTheme, val background: KeyboardBackground,
                             val backdrop: Int?, val dim: Int, val blur: Int, val revision: Int)
+
+/** The space, in px, the keyboard's keys keep for the system's own drawing over its window, from the
+ * window's reports of each of its parts: [systemBars] (Android 14+ carries the caption bar there),
+ * [navigationBars] and [tappable] (the navigation bar's buttons, or its gesture handle — a phone may
+ * report either alone), [gestures] (the system's own and its mandatory ones), and [cutout] (the
+ * cutout's chin). The tallest of them: any one report may be the whole truth on a phone that leaves the
+ * buttons out of the rest, and none may be — where the window already ends above the bars — keeping
+ * the keys no space at all. */
+internal fun keyInset(systemBars: Int, navigationBars: Int, tappable: Int, gestures: Int, cutout: Int): Int =
+    maxOf(systemBars, navigationBars, tappable, gestures, cutout).coerceAtLeast(0)
