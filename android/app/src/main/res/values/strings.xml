@@ -289,19 +289,24 @@
     <string name="volume_in_menu_detail">Adds Volume to the Hex menu, which opens the phone’s volume controls</string>
     <!-- Settings › Оформление › Theme: ready themes for the whole board — the keys and the background — and Own photo. -->
     <string name="theme">Theme</string>
-    <string name="theme_note">Colours the keys and the background together</string>
+    <string name="theme_note">Colours the keys and the board together</string>
     <string name="theme_system">System</string>
     <string name="theme_night">Night</string>
     <string name="theme_day">Day</string>
     <string name="theme_ocean">Ocean</string>
     <string name="theme_forest">Forest</string>
     <string name="theme_sunset">Sunset</string>
-    <string name="theme_photo">Own photo</string>
-    <string name="theme_photo_pick">Choose photo</string>
-    <string name="theme_photo_pick_note">The system picker hands the picture over with no permission, and a copy stays on this phone</string>
-    <string name="theme_photo_kept">The picture stays on this phone; hold to replace it with another</string>
-    <string name="theme_photo_dim">Dimming</string>
-    <string name="theme_photo_blur">Blur</string>
+    <!-- Settings › Оформление › Keyboard background: what sits under the keys, apart from any theme. -->
+    <string name="background">Keyboard background</string>
+    <string name="background_none">None</string>
+    <string name="background_color">Colour</string>
+    <string name="background_own">Own colour, #RRGGBB</string>
+    <string name="background_photo">Own photo</string>
+    <string name="background_pick">Choose photo</string>
+    <string name="background_pick_note">The system picker hands the picture over with no permission, and a copy stays on this phone</string>
+    <string name="background_kept">The picture stays on this phone; choose another to replace it</string>
+    <string name="background_dim">Dimming</string>
+    <string name="background_blur">Blur</string>
     <!-- Settings › Оформление › Key colors and the keys' look, iPhone Hex's words where it has them. -->
     <string name="key_colors">Key colors</string>
     <string name="key_color">Color</string>

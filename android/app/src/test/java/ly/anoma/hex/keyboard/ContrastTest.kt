@@ -53,10 +53,10 @@ class ContrastTest {
         assertEquals((grey ushr 8) and 0xFF, grey and 0xFF)
     }
 
-    @Test fun translucentPhotoKeysReadTheirLabelsOverBothBoards() {
-        // Own photo's translucent white keys land on whatever the picture shows; their ink must
-        // stand off the palest and the darkest it can.
-        val fill = KeyboardTheme.Photo.keys!!.keyFill
+    @Test fun translucentKeysReadTheirLabelsOverBothBoards() {
+        // A Key constructor key made translucent white lands on whatever the background shows — a
+        // colour of one's own, or the picture; its ink must stand off the palest and the darkest.
+        val fill = 0x99FFFFFF.toInt()
         listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt()).forEach { under ->
             assertTrue(Contrast.ratio(Contrast.inkOn(Contrast.blended(fill, (fill ushr 24) and 0xFF, under)),
                 Contrast.blended(fill, (fill ushr 24) and 0xFF, under)) >= Contrast.ENOUGH)

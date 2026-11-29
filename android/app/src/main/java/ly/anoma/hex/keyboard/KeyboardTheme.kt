@@ -2,11 +2,11 @@ package ly.anoma.hex.keyboard
 
 import ly.anoma.hex.R
 
-/** Settings › Оформление › Theme: a ready theme for the whole board — the keys and the background they
- * sit on, where KeyColor paints the keys alone. System leaves the board to the phone's own light or
- * dark and the keys to the Key colors choice; every other theme carries a whole key set of its own and
- * the board colour under it, and while one is chosen it wins over Key colors. Own photo keeps a picture
- * of this phone under translucent keys ([KeyboardPhoto]). */
+/** Settings › Оформление › Theme: a ready theme for the keys — the keys and the background they sit on,
+ * where KeyColor paints the keys alone. System leaves the board to the phone's own light or dark and
+ * the keys to the Key colors choice; every other theme carries a whole key set of its own and the board
+ * colour under it, and while one is chosen it wins over Key colors. The board itself stands apart
+ * ([KeyboardBackground]): a colour or a picture of this phone takes the theme's place under any of them. */
 internal enum class KeyboardTheme(val key: String, val label: Int, val keys: KeyColorSet?, val board: Int?) {
     System("system", R.string.theme_system, null, null),
     /** iPhone's dark keyboard whole: a near-black board under its black keys. */
@@ -28,11 +28,7 @@ internal enum class KeyboardTheme(val key: String, val label: Int, val keys: Key
     Sunset("sunset", R.string.theme_sunset, KeyColorSet(keyFill = 0x6E3524, keyPressedFill = 0x894E3C,
         functionHeldFill = 0x995D4A, bubbleFill = 0x7A402E, accentSelectFill = 0x995D4A, actionFill = 0xC2410C,
         actionPressedFill = 0x9A3412), 0xFF241009.toInt()),
-    /** Own photo: the keys translucent white over the picture, its dim and blur set beside it in Settings. */
-    Photo("photo", R.string.theme_photo, KeyColorSet(darkLabels = true, keyFill = 0x99FFFFFF.toInt(),
-        keyPressedFill = 0xB3FFFFFF.toInt(), functionHeldFill = 0xCCFFFFFF.toInt(), bubbleFill = 0xF0FFFFFF.toInt(),
-        accentSelectFill = 0xE6FFFFFF.toInt(), actionFill = 0x990070DB.toInt(),
-        actionPressedFill = 0x990062CC.toInt()), null);
+    ;
 
     companion object {
         fun of(key: String?) = entries.firstOrNull { it.key == key } ?: System

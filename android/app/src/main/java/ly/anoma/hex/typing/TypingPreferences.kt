@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.security.MessageDigest
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyDesigns
+import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyboardMetrics
@@ -176,6 +178,22 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var theme: KeyboardTheme
         get() = KeyboardTheme.of(prefs.getString(THEME, null))
         set(value) { prefs.edit().putString(THEME, value.key).apply() }
+    /** Settings › Оформление › Keyboard background: what sits under the keys whatever the theme — the theme's
+     * own board, one colour, or this phone's picture. Own photo was a theme once: its choice moves here,
+     * the picture kept where it was. */
+    var background: KeyboardBackground
+        get() {
+            if (prefs.getString(THEME, null) == "photo") {
+                // The theme that was the picture becomes the System board it fell back to, once.
+                prefs.edit().putString(THEME, KeyboardTheme.System.key).putString(BACKGROUND, KeyboardBackground.Photo.key).apply()
+            }
+            return KeyboardBackground.of(prefs.getString(BACKGROUND, null))
+        }
+        set(value) { prefs.edit().putString(BACKGROUND, value.key).apply() }
+    /** Settings › Оформление › Keyboard background › Цвет: the board's own colour, written as #RRGGBB. */
+    var backgroundColor: Int
+        get() = prefs.getString(BACKGROUND_COLOR, null)?.let(KeyDesigns::color) ?: KeyboardBackground.FALLBACK_COLOR
+        set(value) { prefs.edit().putString(BACKGROUND_COLOR, "#%06X".format(value and 0xFFFFFF)).apply() }
     /** Settings › Оформление › Theme › Own photo: the veil's whole percents of black over the picture. */
     var photoDim: Int
         get() = prefs.getInt(PHOTO_DIM, 30)
@@ -280,6 +298,8 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val KEY_COLOR = "keyColor"
         const val THEME = "boardTheme"
+        const val BACKGROUND = "keyboardBackground"
+        const val BACKGROUND_COLOR = "keyboardBackgroundColor"
         const val PHOTO_DIM = "photoDim"
         const val PHOTO_BLUR = "photoBlur"
         const val PHOTO_REVISION = "photoRevision"

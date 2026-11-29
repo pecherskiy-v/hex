@@ -51,6 +51,32 @@ internal object KeyboardPhoto {
      * to settle a busy picture while the keys stay readable on it. */
     fun dimAlpha(percent: Int): Int = (percent.coerceIn(0, 100) * 178) / 100
 
+    /** The kept picture's own average colour with the veil of [dim] over it, sampled sparsely: the
+     * stand-in board the label inks and the Key constructor's translucent keys read against, until
+     * they are drawn over the picture itself. Null while there is no picture. */
+    fun average(context: Context, dim: Int): Int? {
+        val picture = read(context) ?: return null
+        val step = maxOf(1, minOf(picture.width, picture.height) / 32)
+        val samples = ArrayList<Int>()
+        var y = 0
+        while (y < picture.height) {
+            var x = 0
+            while (x < picture.width) { samples.add(picture.getPixel(x, y)); x += step }
+            y += step
+        }
+        return averaged(samples.toIntArray(), dim)
+    }
+
+    /** [samples]'s average with the veil of [dim] black over it: the picture as one colour, opaque. */
+    internal fun averaged(samples: IntArray, dim: Int): Int? {
+        if (samples.isEmpty()) return null
+        var red = 0L; var green = 0L; var blue = 0L
+        samples.forEach { c -> red += c ushr 16 and 0xFF; green += c ushr 8 and 0xFF; blue += c and 0xFF }
+        fun channel(total: Long) = (total / samples.size).toInt().coerceIn(0, 255)
+        val plain = 0xFF000000.toInt() or (channel(red) shl 16) or (channel(green) shl 8) or channel(blue)
+        return Contrast.blended(0xFF000000.toInt(), dimAlpha(dim), plain)
+    }
+
     /** Blur: the slider's whole percents as a radius in px at [density], 0 sharp to about 24 dp. */
     fun blurRadius(percent: Int, density: Float): Float = percent.coerceIn(0, 100) / 100f * 24f * density
 

@@ -6,22 +6,53 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Settings › Оформление › Theme's own logic: the ready themes and their boards, and Own photo's dim, blur and
- * decoding sample, each kept inside its bounds whatever the preferences hold. */
+/** Settings › Оформление › Theme's and Keyboard background's own logic: the ready themes and their boards,
+ * the background's choices, and the photo's dim, blur, average and decoding sample, each kept inside its
+ * bounds whatever the preferences hold. */
 class KeyboardThemeTest {
     @Test fun themesResolveFromTheirOwnKeys() {
         assertEquals(KeyboardTheme.System, KeyboardTheme.of(null))
         assertEquals(KeyboardTheme.System, KeyboardTheme.of("middle"))
+        // The theme that was Own photo is gone; its old key reads as the System board it fell back to.
+        assertEquals(KeyboardTheme.System, KeyboardTheme.of("photo"))
         KeyboardTheme.entries.forEach { assertEquals(it, KeyboardTheme.of(it.key)) }
     }
 
     @Test fun systemLeavesTheBoardToThePhoneAndReadyThemesCarryOne() {
         assertNull(KeyboardTheme.System.keys)
         assertNull(KeyboardTheme.System.board)
-        // Every whole-board theme but Own photo carries its own board colour; Own photo's is the picture itself.
-        KeyboardTheme.entries.filter { it != KeyboardTheme.System && it != KeyboardTheme.Photo }.forEach {
+        // Every whole-board theme carries its own board colour; the picture is the background's, apart.
+        KeyboardTheme.entries.filter { it != KeyboardTheme.System }.forEach {
             assertTrue(it.name, it.keys != null && it.board != null)
         }
+    }
+
+    @Test fun backgroundsResolveFromTheirOwnKeys() {
+        assertEquals(KeyboardBackground.None, KeyboardBackground.of(null))
+        assertEquals(KeyboardBackground.None, KeyboardBackground.of("wallpaper"))
+        KeyboardBackground.entries.forEach { assertEquals(it, KeyboardBackground.of(it.key)) }
+    }
+
+    @Test fun backgroundColoursParseAsThePreferenceWritesThem() {
+        // The colour the colour choice keeps, read as the page writes it back.
+        assertEquals(0xFFE5E8EC.toInt(), KeyDesigns.color("#E5E8EC"))
+        assertEquals(0x80FFFFFF.toInt(), KeyDesigns.color("#80FFFFFF"))
+        assertNull(KeyDesigns.color("#E5E8E"))
+        assertNull(KeyDesigns.color("#GGGGGG"))
+        assertNull(KeyDesigns.color(""))
+    }
+
+    @Test fun aPictureAveragedToItsOwnColourCarriesTheVeil() {
+        // A clear white picture averages white; the veil darkens it; an empty one has no colour at all.
+        assertEquals(0xFFFFFFFF.toInt(), KeyboardPhoto.averaged(intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()), 0))
+        val veiled = KeyboardPhoto.averaged(intArrayOf(0xFFFFFFFF.toInt()), 50)!!
+        assertTrue(((veiled ushr 16) and 0xFF) < 0xFF)
+        assertEquals(0xFF000000.toInt(), veiled and 0xFF000000.toInt())
+        assertNull(KeyboardPhoto.averaged(intArrayOf(), 30))
+        // A mix of two colours sits between them, red and blue alike (255 over 2 lands at 127).
+        val mixed = KeyboardPhoto.averaged(intArrayOf(0xFFFF0000.toInt(), 0xFF0000FF.toInt()), 0)!!
+        assertEquals(0x7F, (mixed ushr 16) and 0xFF)
+        assertEquals(0x7F, mixed and 0xFF)
     }
 
     @Test fun aThemeSBoardPaintsOpaqueSoTheBoardReallyShows() {
@@ -84,9 +115,8 @@ class KeyboardThemeTest {
         assertEquals(1, KeyboardPhoto.sample(500, 500, 1080))
     }
 
-    @Test fun ownPhotoKeepsItsKeysTranslucentAndTheOthersOpaque() {
+    @Test fun readyKeysStayOpaqueNowThePictureIsTheBackgroundS() {
         fun alpha(c: Int) = (c ushr 24) and 0xFF
-        assertEquals(0x99, alpha(KeyboardTheme.Photo.keys!!.keyFill))
         assertEquals(0xFF, alpha(KeyboardTheme.Night.keys!!.keyFill))
         assertEquals(0xFF, alpha(KeyColor.Navy.keys!!.keyFill))
     }

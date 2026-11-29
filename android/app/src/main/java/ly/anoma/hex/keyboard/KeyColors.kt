@@ -64,9 +64,12 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
 /** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the
  * phone), and Оформление's corner and borders the keycaps are shaped with. A whole-board theme ([KeyboardTheme])
  * carries its own key set, which wins over the Key colors choice while one is chosen, and the Key constructor's
- * own choices ([designs]) win over both, key by key. */
+ * own choices ([designs]) win over both, key by key. The background choice ([KeyboardBackground]) paints the
+ * board under any of them: [backdrop] is its colour — one of one's own, or the picture's average — null for
+ * the theme's own board. */
 internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean,
-                         val theme: KeyboardTheme = KeyboardTheme.System, designs: KeyDesigns? = null) {
+                         val theme: KeyboardTheme = KeyboardTheme.System, designs: KeyDesigns? = null,
+                         backdrop: Int? = null) {
     private val set = (theme.keys ?: color.keys)
     /** Settings › Оформление › Corner rounding: every keycap's corner radius, in px. */
     val corner = KeyLooks.corner(corner) * context.resources.displayMetrics.density
@@ -85,14 +88,13 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
      * colour under a white symbol. Null for Automatic, whose enter key stays a special key. */
     fun action(editorAction: Int): Int? = set?.actionFill?.takeIf { isAction(editorAction) }
     val actionPressed get() = set?.actionPressedFill ?: pressed
-    /** The board under the keys and the strip: null for the phone's own light or dark, which System and the key
-     * colours alone keep. */
-    val board = theme.board
-    /** Whether the board reads dark (a theme's own colour, a photo's translucent white counted light), for what
-     * follows it with its own light and dark; System follows the phone. */
+    /** The board under the keys and the strip: the background choice's own colour where one is set, else
+     * the theme's — null for the phone's own light or dark, which System and the key colours alone keep. */
+    val board = backdrop ?: theme.board
+    /** Whether the board reads dark (a theme's own colour, a background colour, a picture's average), for
+     * what follows it with its own light and dark; System follows the phone. */
     val dark = when {
         board != null -> KeyboardTheme.isDark(board)
-        theme == KeyboardTheme.Photo -> false
         else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
     /** The strip's rules and the menu's dividers: a theme's own hairline of its board, else the resource. */

@@ -145,6 +145,7 @@ class HexKeyboard : InputMethodService() {
         // The board's colours: the Key colors choice, a whole-board theme, or Own photo's dim, blur or newly
         // kept picture — each builds the keys again in their colours.
         if (key == TypingPreferences.KEY_COLOR || key == TypingPreferences.THEME ||
+            key == TypingPreferences.BACKGROUND || key == TypingPreferences.BACKGROUND_COLOR ||
             key == TypingPreferences.PHOTO_DIM || key == TypingPreferences.PHOTO_BLUR ||
             key == TypingPreferences.PHOTO_REVISION) recolor()
         // Settings › Оформление › the keys' look: borders, corner, letter size, corner hints or the Key
@@ -298,12 +299,13 @@ class HexKeyboard : InputMethodService() {
         currentSubtype = newSubtype
         modeChanged(newSubtype)
     }
-    /** Settings › Оформление's colours — Key colors, a whole-board theme, Own photo's dim, blur or picture —
-     * changed (tried in Hex's own settings, the keyboard may be showing): the keys are built again in the new
-     * colours, at once unless a dictation is running; then the next showing has them. */
+    /** Settings › Оформление's colours — Key colors, a whole-board theme, the keyboard background and its
+     * photo's dim, blur or picture — changed (tried in Hex's own settings, the keyboard may be showing): the
+     * keys are built again in the new colours, at once unless a dictation is running; then the next showing
+     * has them. */
     private fun recolor() {
         val old = view ?: return
-        if (old.colored(feedback.keyColor, feedback.photoDim, feedback.photoBlur, feedback.photoRevision) ||
+        if (old.colored(feedback.keyColor, feedback.background, feedback.photoDim, feedback.photoBlur, feedback.photoRevision) ||
             capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
@@ -362,8 +364,8 @@ class HexKeyboard : InputMethodService() {
         }
         // Settings › Оформление's height, colours, look or one-handed side changed while a dictation ran:
         // the new keys now, before they show.
-        if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.photoDim,
-            feedback.photoBlur, feedback.photoRevision) == false ||
+        if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.background,
+            feedback.photoDim, feedback.photoBlur, feedback.photoRevision) == false ||
             view?.styled(feedback.letterSize, feedback.keyHints, KeyDesigns(this).text()) == false ||
             view?.placed(feedback.oneHand) == false) setInputView(inputView())
         view?.cancelGestures()

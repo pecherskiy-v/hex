@@ -2,7 +2,9 @@ package ly.anoma.hex.typing
 
 import android.content.SharedPreferences
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardHeight
+import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.OneHand
 import ly.anoma.hex.keyboard.StripTool
@@ -115,6 +117,39 @@ class TypingPreferencesTest {
         typing.topRowMenuLabel = false
         assertTrue(typing.topRowMenuKey)
         assertFalse(typing.topRowMenuLabel)
+    }
+
+    @Test fun theKeyboardBackgroundStaysTheThemeSOwnUntilChanged() {
+        val typing = preferences()
+        assertEquals(KeyboardBackground.None, typing.background)
+        typing.background = KeyboardBackground.Color
+        assertEquals(KeyboardBackground.Color, typing.background)
+        typing.background = KeyboardBackground.Photo
+        assertEquals(KeyboardBackground.Photo, typing.background)
+        // The colour choice's own colour, kept as the page writes it and read back opaque.
+        assertEquals(KeyboardBackground.FALLBACK_COLOR, typing.backgroundColor)
+        typing.backgroundColor = 0xFF123456.toInt()
+        assertEquals(0xFF123456.toInt(), typing.backgroundColor)
+        // A colour no one can read leaves the fallback.
+        val memory = Memory()
+        memory.values[TypingPreferences.BACKGROUND_COLOR] = "12 34"
+        assertEquals(KeyboardBackground.FALLBACK_COLOR, TypingPreferences(memory).backgroundColor)
+    }
+
+    @Test fun theThemeThatWasThePictureMovesToTheBackgroundOnce() {
+        val memory = Memory()
+        memory.values[TypingPreferences.THEME] = "photo"
+        val typing = TypingPreferences(memory)
+        // Reading the background moves the choice: the picture stays, the theme becomes the System
+        // board it always fell back to, and it moves but once.
+        assertEquals(KeyboardBackground.Photo, typing.background)
+        assertEquals(KeyboardTheme.System, typing.theme)
+        assertEquals("system", memory.values[TypingPreferences.THEME])
+        assertEquals("photo", memory.values[TypingPreferences.BACKGROUND])
+        // A later theme choice of one's own keeps the background where it was.
+        typing.theme = KeyboardTheme.Night
+        assertEquals(KeyboardBackground.Photo, typing.background)
+        assertEquals(KeyboardTheme.Night, typing.theme)
     }
 
     @Test fun theKeysKeepTheLookTheyAlwaysHadUntilAppearanceChangesIt() {
