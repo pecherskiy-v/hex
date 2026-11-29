@@ -76,6 +76,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard settings, undo of the last autocorrection and the cursor arrows — which of them show,
     // and in what order, is Settings › Keyboard › Top row's.
     private val toolsRow = LinearLayout(context)
+    // The buttons' line: a scroll the moment the buttons outgrow it, so none is ever cut off.
+    private val toolsScroll = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(toolsRow, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
@@ -189,8 +194,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.addView(inlinePinned, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         inlineArea.visibility = GONE
         idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
-        toolsRow.visibility = GONE
-        idleRow.addView(toolsRow, LinearLayout.LayoutParams(0, -1, 1f))
+        toolsScroll.visibility = GONE
+        idleRow.addView(toolsScroll, LinearLayout.LayoutParams(0, -1, 1f))
         layTools()
         undoBox.apply {
             undoChip.apply {
@@ -428,7 +433,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
         inlineArea.visibility = if (chips) VISIBLE else GONE
         slotRow.visibility = if (show) VISIBLE else GONE
-        toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
+        toolsScroll.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
         for ((tool, button) in toolButtons) button.visibility = if (tool in tools) VISIBLE else GONE
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty()) VISIBLE else GONE
         menuKey.text = context.getString(when {
@@ -437,6 +442,55 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             else -> R.string.keyboard_menu_open
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
+        fitToolsLine(tools)
+    }
+
+    /** The strip's width arrived or changed: the buttons' fit is worked out again, their line's own
+     * layout the same as it was. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        fitToolsLine(shownTools)
+    }
+
+    /** The buttons the strip last laid out, for fitting again when its width changes. */
+    private var shownTools: List<StripTool> = emptyList()
+    private var menuShrunk = false
+
+    /** The line the tools sit on beside the menu key, every button whole: the key keeps its words
+     * while the buttons fit beside them, gives them up for its Hex mark alone once they don't, and
+     * the buttons take the whole line and scroll only while even that is not enough. */
+    private fun fitToolsLine(tools: List<StripTool>) {
+        shownTools = tools
+        if (tools.isEmpty()) { shrinkMenuKey(false); return }
+        if (width <= 0) return
+        val words = (menuKey.paint.measureText(context.getString(R.string.keyboard_menu_open)) +
+            menuKey.paddingLeft + menuKey.paddingRight) / density
+        val fit = topRowFit(tools.size, (width - paddingLeft - paddingRight - 2 * side - hexWidth) / density,
+            dp(40).toFloat(), words, dp(40).toFloat())
+        shrinkMenuKey(!fit.menuWords)
+        val end = Gravity.CENTER_VERTICAL or (if (ime.feedback.topRowRight) Gravity.END else Gravity.START)
+        val fill = fit.scrolls
+        val params = toolsScroll.layoutParams as LinearLayout.LayoutParams
+        if ((params.width == 0) != fill || params.gravity != end) {
+            params.width = if (fill) 0 else LinearLayout.LayoutParams.WRAP_CONTENT
+            params.weight = if (fill) 1f else 0f
+            params.gravity = end
+            toolsScroll.layoutParams = params
+        }
+    }
+
+    /** The menu key's own look: its words, or crowded out, its Hex mark alone. */
+    private fun shrinkMenuKey(shrink: Boolean) {
+        if (shrink == menuShrunk) return
+        menuShrunk = shrink
+        if (!shrink) {
+            menuKey.setCompoundDrawables(null, null, null, null)
+            return
+        }
+        val mark = context.getDrawable(R.drawable.hex_mark)?.mutate() ?: return
+        mark.setTint(boardInk); mark.setBounds(0, 0, dp(18), dp(18))
+        menuKey.text = ""
+        menuKey.setCompoundDrawables(mark, null, null, null)
     }
     /** The menu opened: the hint line shows its page's title and goes back a page when tapped. */
     fun menuOpened() { statusText.isClickable = true }
@@ -564,7 +618,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
      * laid again only when the order changes, so a tap's focus never moves with an update. */
     private var toolsLaid: List<StripTool>? = null
     private fun layTools() {
-        toolsRow.gravity = Gravity.CENTER_VERTICAL or (if (ime.feedback.topRowRight) Gravity.END else Gravity.START)
         val order = ime.feedback.topRowOrder
         if (order == toolsLaid) return
         toolsLaid = order

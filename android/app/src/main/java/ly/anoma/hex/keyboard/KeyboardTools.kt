@@ -49,6 +49,20 @@ internal object TopRowTools {
     }
 }
 
+/** How the strip's free line lays its tool buttons beside the menu key, so every button always fits
+ * whole: the key keeps its words while the buttons fit beside them, gives the words up for its Hex
+ * mark alone once they don't, and only while even that is not enough do the buttons take the line
+ * and scroll. All widths in dp: [button] one button, [menuWords] the key with its words,
+ * [menuMark] the key as its mark alone, [free] the line's own width. */
+internal fun topRowFit(buttons: Int, free: Float, button: Float, menuWords: Float, menuMark: Float): TopRowFit {
+    if (buttons <= 0) return TopRowFit(menuWords = true, scrolls = false)
+    val line = buttons * button
+    return TopRowFit(menuWords = line + menuWords <= free, scrolls = line + menuMark > free)
+}
+
+/** The menu key's look and the buttons' scrolling [topRowFit] chose for a line. */
+internal class TopRowFit(internal val menuWords: Boolean, internal val scrolls: Boolean)
+
 /** Which tools the strip shows: none in a password field, while it has suggestions, Undo dictation, a
  * notice, the menu or a dictation to show instead. Emoji needs the letters page, where the keys' own
  * emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
