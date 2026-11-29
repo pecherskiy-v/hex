@@ -245,6 +245,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             name.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             middle.addView(spaceLeft, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = side; marginEnd = side / 2 })
+            (name.parent as? android.view.ViewGroup)?.removeView(name) // The cap built it inside its face.
             middle.addView(name)
             middle.addView(spaceRight, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = side / 2; marginEnd = side })
