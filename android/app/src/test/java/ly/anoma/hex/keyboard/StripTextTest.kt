@@ -78,12 +78,14 @@ class StripTextTest {
             "So Hex asks the phone to vibrate on a key press: yes",
             "Your phone says it can play: click unknown, tick unknown, strength control no",
         ), hapticsLines(HapticsFacts(true, false, "0", "1", "not set", "vibrate", true, "unknown", "unknown", false)))
-        // A phone with the keyboard switch off (a Pixel, or a Galaxy S23 on One UI 9 storing 0): Hex still asks, as
-        // only its own switch stops it; Android then applies touch feedback.
+        // A phone with the keyboard switch off (a Pixel, or a Galaxy S23 on One UI 9 storing 0): Hex still asks,
+        // as only its own switch and a silent phone stop it; the touch feedback setting no longer does.
         val pixel = hapticsLines(HapticsFacts(true, true, "0", "0", "2", "silent", true, "yes", "yes", true))
         assertEquals("Keyboard vibration switch: off (Hex doesn't follow it)", pixel[1])
         assertEquals("Touch feedback: off, strength 2; ringer: silent", pixel[2])
-        assertEquals("So Hex asks the phone to vibrate on a key press: yes", pixel[3])
+        assertEquals("So Hex asks the phone to vibrate on a key press: no, because the phone is silent", pixel[3])
+        assertEquals("So Hex asks the phone to vibrate on a key press: yes",
+            hapticsLines(HapticsFacts(true, true, "0", "0", "2", "sound", true, "yes", "yes", true))[3])
         val off = hapticsLines(HapticsFacts(false, true, "not set", "1", "not set", "sound", false, "no", "no", false))
         assertEquals("Hex's Haptics switch: off", off[0])
         assertEquals("Keyboard vibration switch: not set (Hex doesn't follow it)", off[1])

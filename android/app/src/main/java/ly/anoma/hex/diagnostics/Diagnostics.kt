@@ -18,6 +18,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
+import ly.anoma.hex.keyboard.tapUsage
 import ly.anoma.hex.BuildConfig
 import ly.anoma.hex.R
 import ly.anoma.hex.keyboard.StripNotice
@@ -52,15 +53,16 @@ internal object Diagnostics {
     /** What a key press plays, through KeyHaptics with its gate (Hex's Haptics switch at Оформление's strength). */
     fun testTick(context: Context) = tap(context, TypingPreferences(context).hapticLevel, Tap.Press)
 
-    /** A plainly stronger pulse on the same touch channel, without Hex's gates: felt here but not with Test tick means the
-     * tick arrives too weak, or Hex's switch stops it; felt with neither means the phone stops touch vibration itself. */
+    /** A plainly stronger pulse on the same usage Hex's taps play ([KeyHaptics.tapUsage]), without Hex's gates:
+     * felt here but not with Test tick means the tick arrives too weak, or Hex's switch stops it; felt with
+     * neither means the phone stops that usage's vibration itself. */
     fun strongPulse(context: Context) {
         val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
         val effect = VibrationEffect.createOneShot(80, if (vibrator.hasAmplitudeControl()) 255 else VibrationEffect.DEFAULT_AMPLITUDE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(tapUsage(Build.VERSION.SDK_INT)))
         else @Suppress("DEPRECATION") vibrator.vibrate(effect, AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            .setUsage(tapUsage(Build.VERSION.SDK_INT)).build())
     }
 
     fun report() = report(facts.value, tapCounts(), lastDictation.value)
@@ -153,8 +155,12 @@ internal fun hapticsLines(h: HapticsFacts): List<String> {
     val keyboard = if (h.keyboardSettingHere) "${onOff(h.keyboardValue)} (Hex doesn't follow it)"
         else "this phone has none (stored value ${h.keyboardValue})"
     val ringer = when (h.soundMode) { "sound" -> "sound on"; "vibrate" -> "vibrate only"; else -> h.soundMode }
-    // The same rule as KeyHaptics' vibrates(): Hex's own switch alone.
-    val stopper = if (h.hex) null else "Hex's Haptics switch is off"
+    // The same rules as KeyHaptics' vibrates(): Hex's own switch, and a phone ringing silent.
+    val stopper = when {
+        !h.hex -> "Hex's Haptics switch is off"
+        h.soundMode == "silent" -> "the phone is silent"
+        else -> null
+    }
     return listOf(
         "Hex's Haptics switch: ${if (h.hex) "on" else "off"}",
         "Keyboard vibration switch: $keyboard",
