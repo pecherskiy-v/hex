@@ -157,6 +157,16 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var topRowRight: Boolean
         get() = prefs.getBoolean(TOP_ROW_RIGHT, false)
         set(value) { prefs.edit().putBoolean(TOP_ROW_RIGHT, value).apply() }
+    /** Settings › Keyboard › Top row: the strip's "Hex menu ›" button. Off by default — the menu is a hold
+     * of Enter away, whose gear says so — and back on here for the button in the row. */
+    var topRowMenuKey: Boolean
+        get() = prefs.getBoolean(TOP_ROW_MENU_KEY, false)
+        set(value) { prefs.edit().putBoolean(TOP_ROW_MENU_KEY, value).apply() }
+    /** Settings › Keyboard › Top row: the Hex menu button as its Hex mark alone (the words take too much
+     * of the row) or with its words. The mark alone by default. */
+    var topRowMenuLabel: Boolean
+        get() = prefs.getBoolean(TOP_ROW_MENU_LABEL, false)
+        set(value) { prefs.edit().putBoolean(TOP_ROW_MENU_LABEL, value).apply() }
     /** Settings › Оформление › Key colors: Automatic until a theme is chosen. Once a Labs flag, the choice it
      * kept while the flag was off is the one that plays now. */
     var keyColor: KeyColor
@@ -269,6 +279,8 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val TOP_ROW_ORDER = "topRowOrder"
         const val TOP_ROW_HIDDEN = "topRowHidden"
         const val TOP_ROW_RIGHT = "topRowRight"
+        const val TOP_ROW_MENU_KEY = "topRowMenuKey"
+        const val TOP_ROW_MENU_LABEL = "topRowMenuLabel"
         const val HEX_KEY_LEFT = "hexKeyLeft"
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val KEY_COLOR = "keyColor"

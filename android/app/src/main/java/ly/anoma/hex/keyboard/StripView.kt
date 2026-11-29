@@ -436,6 +436,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolsScroll.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
         for ((tool, button) in toolButtons) button.visibility = if (tool in tools) VISIBLE else GONE
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty()) VISIBLE else GONE
+        // Settings › Keyboard › Top row's Hex menu button: hidden (the hold of Enter opens the menu), or
+        // the mark alone, or with its words. While the menu itself is open the key is its Done and stays.
+        menuKey.visibility = if (menuShown()) VISIBLE else GONE
+        // Whether the key's state is the one with the long words, which the mark alone can stand in for.
+        menuLong = !choosing && !show && !shared && !chips
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
             show || shared || chips -> R.string.keyboard_menu_more
@@ -444,6 +449,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
         fitToolsLine(tools)
     }
+
+    /** Whether the menu key takes a place in the row: the menu's own Done while choosing, else Settings ›
+     * Keyboard › Top row's choice of the button. */
+    private fun menuShown() = choosing || ime.feedback.topRowMenuKey
+    /** Whether the menu key's words are the long ones ("Hex menu ›"), which its mark may stand in for. */
+    private var menuLong = false
 
     /** The strip's width arrived or changed: the buttons' fit is worked out again, their line's own
      * layout the same as it was. */
@@ -458,16 +469,19 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     /** The line the tools sit on beside the menu key, every button whole: the key keeps its words
      * while the buttons fit beside them, gives them up for its Hex mark alone once they don't, and
-     * the buttons take the whole line and scroll only while even that is not enough. */
+     * the buttons take the whole line and scroll only while even that is not enough. A key hidden
+     * by Settings takes no width at all, and a key asked to be its mark alone (Top row) never has
+     * its words to give up. */
     private fun fitToolsLine(tools: List<StripTool>) {
         shownTools = tools
+        val shown = menuShown()
         if (tools.isEmpty()) { shrinkMenuKey(false); return }
         if (width <= 0) return
         val words = (menuKey.paint.measureText(context.getString(R.string.keyboard_menu_open)) +
             menuKey.paddingLeft + menuKey.paddingRight) / density
         val fit = topRowFit(tools.size, (width - paddingLeft - paddingRight - 2 * side - hexWidth) / density,
-            dp(40).toFloat(), words, dp(40).toFloat())
-        shrinkMenuKey(!fit.menuWords)
+            dp(40).toFloat(), if (shown) words else 0f, if (shown) dp(40).toFloat() else 0f)
+        shrinkMenuKey(!fit.menuWords || shown && menuLong && !ime.feedback.topRowMenuLabel)
         val end = Gravity.CENTER_VERTICAL or (if (ime.feedback.topRowRight) Gravity.END else Gravity.START)
         val fill = fit.scrolls
         val params = toolsScroll.layoutParams as LinearLayout.LayoutParams
@@ -479,19 +493,23 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
     }
 
-    /** The menu key's own look: its words, or crowded out, its Hex mark alone. */
+    /** The menu key's own look: its words, or crowded out — or kept off by choice (Top row) — its Hex
+     * mark alone. The words are set again on every update, so a key that stays shrunk has them taken
+     * back off here too. */
     private fun shrinkMenuKey(shrink: Boolean) {
-        if (shrink == menuShrunk) return
+        if (shrink == menuShrunk && !(shrink && menuKey.text.isNotEmpty())) return
         menuShrunk = shrink
         if (!shrink) {
             menuKey.setCompoundDrawables(null, null, null, null)
             return
         }
-        val mark = context.getDrawable(R.drawable.hex_mark)?.mutate() ?: return
-        mark.setTint(boardInk); mark.setBounds(0, 0, dp(18), dp(18))
+        val mark = menuMark ?: context.getDrawable(R.drawable.hex_mark)?.mutate()?.apply {
+            setTint(boardInk); setBounds(0, 0, dp(18), dp(18))
+        }?.also { menuMark = it } ?: return
         menuKey.text = ""
         menuKey.setCompoundDrawables(mark, null, null, null)
     }
+    private var menuMark: android.graphics.drawable.Drawable? = null
     /** The menu opened: the hint line shows its page's title and goes back a page when tapped. */
     fun menuOpened() { statusText.isClickable = true }
     fun menuClosed() { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_open); statusText.text = hint }

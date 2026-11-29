@@ -165,6 +165,10 @@
     <string name="top_row_alignment">Выравнивание</string>
     <string name="top_row_align_left">Слева</string>
     <string name="top_row_align_right">Справа</string>
+    <string name="top_row_menu_key">Кнопка «Меню Hex»</string>
+    <string name="top_row_menu_key_note">Кнопка «Меню Hex ›» в верхней строке. Если она скрыта, меню открывается удержанием Enter</string>
+    <string name="top_row_menu_icon">Только значок</string>
+    <string name="top_row_menu_with_label">Значок с подписью</string>
     <string name="top_row_move_up">Выше</string>
     <string name="top_row_move_down">Ниже</string>
     <string name="settings_autocorrect">Автоисправление</string>

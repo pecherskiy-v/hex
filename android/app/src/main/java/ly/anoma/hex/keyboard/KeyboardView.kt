@@ -173,6 +173,10 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     override fun suggestions(slots: List<Suggestion>) = strip.suggestions(slots)
     override fun undoDictation(shown: Boolean) = strip.undo(shown)
     override fun toolsChanged() = strip.update()
+    /** Settings › Keyboard › Top row's Hex menu button changed — shown, hidden, or its mark alone: the strip
+     * lays its line again, and Enter's little gear comes or goes with whether the hold of Enter is what
+     * opens the menu. */
+    fun menuKeyChanged() { strip.update(); keys.menuKeyChanged() }
     fun notice(notice: StripNotice?) = strip.notice(notice)
     fun noticeShowing(): StripNotice? = strip.noticeShowing()
     /** Android's inline autofill suggestions (the service's own views) in the strip's word slots. */

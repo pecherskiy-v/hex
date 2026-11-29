@@ -174,6 +174,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val topRowOrder = remember(revision) { typing.topRowOrder }
     val topRowHidden = remember(revision) { typing.topRowHidden }
     val topRowRight = remember(revision) { typing.topRowRight }
+    val topRowMenuKey = remember(revision) { typing.topRowMenuKey }
+    val topRowMenuLabel = remember(revision) { typing.topRowMenuLabel }
     val style = remember(revision) { speech.style }
     val clean = remember(revision) { speech.clean }
     val lowercase = remember(revision) { speech.lowercase }
@@ -889,6 +891,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     // and down, and the row's end. The strip shows the buttons only while it is free.
                     Page.TopRow -> {
                         Label(stringResource(R.string.top_row_note), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Toggle(stringResource(R.string.top_row_menu_key), stringResource(R.string.top_row_menu_key_note), topRowMenuKey) {
+                                typing.topRowMenuKey = it
+                            }
+                            // How the button looks, asked only while it is there to look at.
+                            if (topRowMenuKey) {
+                                Rule(); Entry(stringResource(R.string.top_row_menu_icon), value = if (!topRowMenuLabel) "✓" else "",
+                                    action = { typing.topRowMenuLabel = false })
+                                Rule(); Entry(stringResource(R.string.top_row_menu_with_label), value = if (topRowMenuLabel) "✓" else "",
+                                    action = { typing.topRowMenuLabel = true })
+                            }
+                        }
                         Card {
                             Entry(stringResource(R.string.top_row_align_left), value = if (!topRowRight) "✓" else "",
                                 action = { typing.topRowRight = false })

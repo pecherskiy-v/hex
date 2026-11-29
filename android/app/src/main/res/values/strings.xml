@@ -177,6 +177,10 @@
     <string name="top_row_alignment">Alignment</string>
     <string name="top_row_align_left">Left</string>
     <string name="top_row_align_right">Right</string>
+    <string name="top_row_menu_key">Hex menu button</string>
+    <string name="top_row_menu_key_note">The “Hex menu ›” button in the top row. Hidden, the menu opens by holding Enter</string>
+    <string name="top_row_menu_icon">Icon only</string>
+    <string name="top_row_menu_with_label">Icon with label</string>
     <string name="top_row_move_up">Move up</string>
     <string name="top_row_move_down">Move down</string>
     <string name="settings_autocorrect">Autocorrect</string>

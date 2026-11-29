@@ -110,4 +110,13 @@ class TopRowToolsTest {
         assertFalse(line.menuWords)
         assertTrue(line.scrolls)
     }
+
+    @Test fun aMenuKeyHiddenLeavesItsWholeWidthToTheButtons() {
+        // The key hidden takes no width at all: nine buttons fit where the mark alone did not.
+        val hidden = topRowFit(9, free = 380f, button = 40f, menuWords = 0f, menuMark = 0f)
+        assertTrue(hidden.menuWords)
+        assertFalse(hidden.scrolls)
+        // And ten would scroll, the line's own width the only limit left.
+        assertTrue(topRowFit(10, free = 380f, button = 40f, menuWords = 0f, menuMark = 0f).scrolls)
+    }
 }

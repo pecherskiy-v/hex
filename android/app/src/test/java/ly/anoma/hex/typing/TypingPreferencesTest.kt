@@ -103,6 +103,20 @@ class TypingPreferencesTest {
         assertTrue(typing.topRowRight)
     }
 
+    @Test fun theHexMenuButtonStaysOffTheRowWithItsMarkAloneUntilAskedFor() {
+        val typing = preferences()
+        // Hidden by default (a hold of Enter opens the menu), and the mark alone when it is shown.
+        assertFalse(typing.topRowMenuKey)
+        assertFalse(typing.topRowMenuLabel)
+        typing.topRowMenuKey = true
+        typing.topRowMenuLabel = true
+        assertTrue(typing.topRowMenuKey)
+        assertTrue(typing.topRowMenuLabel)
+        typing.topRowMenuLabel = false
+        assertTrue(typing.topRowMenuKey)
+        assertFalse(typing.topRowMenuLabel)
+    }
+
     @Test fun theKeysKeepTheLookTheyAlwaysHadUntilAppearanceChangesIt() {
         val typing = preferences()
         assertEquals(KeyColor.Automatic, typing.keyColor)

@@ -114,6 +114,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val modeKey: KeyCap
     private val enterKey: KeyCap
     private val enterIcon = ImageView(context)
+    private val enterGear = ImageView(context)
     private val spaceKey: KeyCap
     private var deleteKey: KeyCap? = null
     private val comma: KeyCap
@@ -304,6 +305,14 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enterIcon.setImageResource(R.drawable.ic_enter)
         enterIcon.imageTintList = ColorStateList.valueOf(ink)
         enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        // While the strip's Hex menu button is hidden (its Top row setting), the hold of Enter is what
+        // opens the menu; a small gear in the corner, quiet as a key's corner hint, says so.
+        enterGear.setImageResource(R.drawable.ic_settings)
+        enterGear.imageTintList = ColorStateList.valueOf(quiet)
+        enterGear.visibility = if (ime.feedback.topRowMenuKey) GONE else VISIBLE
+        enterKey.face.addView(enterGear, FrameLayout.LayoutParams(dp(13), dp(13), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(3); marginEnd = dp(3)
+        })
         // The language key between emoji and space, and space gives up a cell to it (showPage labels it).
         languageKey = if (ime.feedback.russianLayout)
             caps.cap("", context.getString(R.string.keyboard_language_key, Spoken.Russian.label), modifier, 15f, plain = true) { ime.switchLayout() }
@@ -1062,10 +1071,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enter.fill(action ?: fill, if (action != null) caps.paints.actionPressed else caps.paints.pressed)
         val tint = if (action != null) Color.WHITE else ink
         for (v in enter.face.children) when (v) {
-            is ImageView -> v.imageTintList = ColorStateList.valueOf(tint)
+            // The corner's gear keeps its own quiet colour: it names the hold, not the key's action.
+            is ImageView -> if (v !== enterGear) v.imageTintList = ColorStateList.valueOf(tint)
             is TextView -> v.setTextColor(tint)
         }
     }
+
+    /** The strip's Hex menu button shown or hidden (Settings › Keyboard › Top row): the gear on Enter
+     * comes while it is hidden, for the hold that opens the menu in its place. */
+    fun menuKeyChanged() { enterGear.visibility = if (ime.feedback.topRowMenuKey) GONE else VISIBLE }
 
     private fun actionLabel(action: Int) = when (action) {
         EditorInfo.IME_ACTION_DONE -> R.string.keyboard_action_done
