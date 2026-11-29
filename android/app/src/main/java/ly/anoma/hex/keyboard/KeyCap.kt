@@ -5,7 +5,6 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.media.AudioManager
 import android.graphics.Rect
 import android.text.TextPaint
 import android.util.TypedValue
@@ -31,8 +30,6 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     /** The keycap height, in dp, this screen's keys are drawn for ([KeyRows.labelBase]). */
     var labelBase = KeyLabels.REF_HEIGHT
     val face = FrameLayout(context)
-    /** The system's key click this key plays as it goes down, when the system's Touch sounds are on. */
-    var sound = AudioManager.FX_KEYPRESS_STANDARD
     private var hint: TextView? = null
     /** TalkBack types a text entry key as the finger lifts from it (its Typing preference, as for Gboard's
      * keys); switches and enter take a double tap. */
@@ -79,15 +76,15 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
             else -> shapeFace(own)
         }
     }
-    // A tap as each key goes down, as on Gboard. The click is the system's own, so it follows Touch
-    // sounds as iPhone Hex's follows Keyboard clicks (AudioManager.playSoundEffect checks the setting);
-    // Оформление's Sound switch and volume stand under it, at null while it is off.
+    // A tap as each key goes down, as on Gboard. The click is Hex's own (KeyClicks): the system's
+    // playSoundEffect stays silent while the phone's Touch sounds are off, so nothing of the setting
+    // gates it but Оформление's Sound switch and volume, at null while the switch is off.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             downAt = event.eventTime
             tap(context, hapticLevel(), Tap.Press)
             val volume = soundVolume()
-            if (volume != null) context.getSystemService(AudioManager::class.java)?.playSoundEffect(sound, volume)
+            if (volume != null) KeyClicks.play(context, volume)
         }
         if (event.actionMasked == MotionEvent.ACTION_UP) liftAt = event.eventTime
         return super.dispatchTouchEvent(event)

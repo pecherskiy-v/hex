@@ -325,7 +325,7 @@
     <string name="key_hints_detail">The small digits and symbols in the keys’ corners</string>
     <!-- The keys' sound and taps. -->
     <string name="key_sound">Sound on key press</string>
-    <string name="key_sound_detail">The phone’s key click, while its touch sounds are on, at the volume below</string>
+    <string name="key_sound_detail">Hex’s own key click, at the volume below</string>
     <string name="sound_volume">Sound volume</string>
     <string name="haptic_strength">Vibration strength</string>
     <!-- Settings › Оформление › One-handed keyboard: its choices, and the arrow that gives the keys their width back. -->
