@@ -69,6 +69,15 @@ class TypingPreferencesTest {
         assertEquals(EmojiKeyPlace.Layout, typing.emojiKeyPlace)
     }
 
+    /** A store no one has written: the emoji key in the layout and the strip's Emoji button, both —
+     * the setting never falls to the strip alone on its own. */
+    @Test fun aStoreNobodyWroteKeepsTheEmojiKeyInBothPlaces() {
+        val place = preferences().emojiKeyPlace
+        assertEquals(EmojiKeyPlace.Both, place)
+        assertTrue(place.inLayout)
+        assertTrue(place.inStrip)
+    }
+
     @Test fun aNameTheStoreDoesNotKnowFallsBackToBoth() {
         val memory = Memory()
         memory.values[TypingPreferences.EMOJI_KEY_PLACE] = "edge"
