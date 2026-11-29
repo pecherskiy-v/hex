@@ -167,8 +167,7 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.EMOJI_KEY_PLACE) relayout()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
-        if (key == TypingPreferences.TOP_ROW_ORDER || key == TypingPreferences.TOP_ROW_HIDDEN ||
-            key == TypingPreferences.TOP_ROW_RIGHT) view?.toolsChanged()
+        if (key == TypingPreferences.TOP_ROW_ORDER || key == TypingPreferences.TOP_ROW_HIDDEN) view?.toolsChanged()
         // The Hex menu button in the row: shown or hidden, or its mark alone — and Enter's gear comes
         // or goes with whether the button leaves the menu to its hold.
         if (key == TypingPreferences.TOP_ROW_MENU_KEY || key == TypingPreferences.TOP_ROW_MENU_LABEL) view?.menuKeyChanged()

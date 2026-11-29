@@ -98,11 +98,20 @@ class TypingPreferencesTest {
         assertEquals(setOf(StripTool.Emoji), typing.topRowHidden)
     }
 
-    @Test fun theTopRowsButtonsSitAtTheirLeftEndUntilMovedToTheRight() {
-        val typing = preferences()
-        assertFalse(typing.topRowRight)
-        typing.topRowRight = true
-        assertTrue(typing.topRowRight)
+    @Test fun anOlderTopRowIsCarriedIntoThePairsAndTheEmptyPlace() {
+        val memory = Memory()
+        memory.values[TypingPreferences.TOP_ROW_ORDER] = "emoji,undo,left,paste,up"
+        memory.values[TypingPreferences.TOP_ROW_HIDDEN] = "left,up,down"
+        memory.values[TypingPreferences.TOP_ROW_RIGHT] = true
+        val typing = TypingPreferences(memory)
+        // Right is the empty place at the row's head; the arrows are pairs now, shown when either of their
+        // buttons was — and what was carried is kept, so a second read changes nothing again.
+        assertEquals(StripTool.Gap, typing.topRowOrder.first())
+        assertEquals(setOf(StripTool.ArrowsUpDown), typing.topRowHidden)
+        memory.values[TypingPreferences.TOP_ROW_ORDER] = typing.topRowOrder.joinToString(",") { it.key }
+        memory.values[TypingPreferences.TOP_ROW_HIDDEN] = typing.topRowHidden.joinToString(",") { it.key }
+        assertEquals(TypingPreferences(memory).topRowOrder, typing.topRowOrder)
+        assertEquals(TypingPreferences(memory).topRowHidden, typing.topRowHidden)
     }
 
     @Test fun theHexMenuButtonStaysOffTheRowWithItsMarkAloneUntilAskedFor() {

@@ -1,10 +1,16 @@
 package ly.anoma.hex.keyboard
 
 /** A button the strip shows in its empty line (Labs › Keyboard › Keyboard tools), left to right.
- * [key] is its name as Settings › Keyboard › Top row keeps it. */
+ * [key] is its name as Settings › Keyboard › Top row keeps it. The four cursor arrows are kept as the two
+ * pairs that screen shows them in — [ArrowsSide] lays ← and →, [ArrowsUpDown] ↑ and ↓ — and [Gap] is the
+ * empty place: no button of its own, the stretch of the row between the buttons above it (its left end) and
+ * those below (its right). */
 internal enum class StripTool(val key: String) {
     Emoji("emoji"), Paste("paste"), Clipboard("clipboard"), Settings("settings"), Undo("undo"),
-    Left("left"), Right("right"), Up("up"), Down("down");
+    ArrowsSide("arrowsSide"), ArrowsUpDown("arrowsUpDown"), Gap("gap");
+
+    /** How many buttons the tool lays in the strip's line. */
+    val buttons get() = when (this) { ArrowsSide, ArrowsUpDown -> 2; Gap -> 0; else -> 1 }
 
     companion object { fun of(key: String) = entries.firstOrNull { it.key == key } }
 }
@@ -22,12 +28,15 @@ internal enum class EmojiKeyPlace(val key: String) {
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Both }
 }
 
+/** What [TopRowTools.carried] read out of an older save: the row's order and its hidden buttons now. */
+internal data class Carried(val order: List<StripTool>, val hidden: Set<StripTool>)
+
 /** Settings › Keyboard › Top row: the strip's tool buttons, which of them show and in what order, kept
- * as their comma-separated names. The arrows are hidden until shown; a saved list never loses a button:
- * names it doesn't know are dropped and ones missing from it are appended at the end. */
+ * as their comma-separated names. The arrows and the empty place are hidden until shown; a saved list never
+ * loses a button: names it doesn't know are dropped and ones missing from it are appended at the end. */
 internal object TopRowTools {
-    /** The buttons hidden until the person shows them: the cursor arrows. */
-    val hiddenByDefault: Set<StripTool> = setOf(StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down)
+    /** The buttons hidden until the person shows them: the cursor arrows and the empty place. */
+    val hiddenByDefault: Set<StripTool> = setOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap)
 
     fun order(saved: String?): List<StripTool> {
         val known = saved?.split(',')?.mapNotNull(StripTool::of)?.distinct() ?: emptyList()
@@ -40,13 +49,46 @@ internal object TopRowTools {
     /** The saved form of [tools], in the order they are given. */
     fun kept(tools: Iterable<StripTool>) = tools.joinToString(",") { it.key }
 
-    /** [tool] one place up (or down): the order as it was when it already sits at that end. */
-    fun moved(order: List<StripTool>, tool: StripTool, up: Boolean): List<StripTool> {
-        val at = order.indexOf(tool)
-        val to = if (up) at - 1 else at + 1
-        if (at < 0 || to < 0 || to >= order.size) return order
-        return order.toMutableList().also { it[at] = it[to]; it[to] = tool }
+    /** [order] with [from] and [to] traded places: what a drag passing one row does. Either missing, or
+     * one and the same, changes nothing. */
+    fun moved(order: List<StripTool>, from: StripTool, to: StripTool): List<StripTool> {
+        if (from == to || from !in order || to !in order) return order
+        return order.toMutableList().also { list ->
+            val fromAt = list.indexOf(from)
+            val toAt = list.indexOf(to)
+            list[fromAt] = to; list[toAt] = from
+        }
     }
+
+    /** An older install's save, carried into what the row is now: its four arrow buttons became the two
+     * pairs — a pair taking the place of its first button, shown when either of its buttons was — and its
+     * Alignment became the empty place, Right the place at the row's head (everything after it at its right
+     * end), Left the place at its end. Null where the save names nothing of the row's old kind. */
+    fun carried(order: String?, hidden: String?, right: Boolean?): Carried? {
+        val names = order.orEmpty().split(',').map(String::trim)
+        val kept = hidden?.split(',')?.map(String::trim)?.toSet()
+        if (names.none { it in ARROWS } && kept.orEmpty().none { it in ARROWS } && right == null) return null
+        val row = ArrayList<StripTool>()
+        names.forEach { name -> when (name) {
+            "left", "right" -> if (StripTool.ArrowsSide !in row) row.add(StripTool.ArrowsSide)
+            "up", "down" -> if (StripTool.ArrowsUpDown !in row) row.add(StripTool.ArrowsUpDown)
+            else -> StripTool.of(name)?.takeIf { it != StripTool.Gap && it !in row }?.let(row::add)
+        } }
+        StripTool.entries.forEach { if (it != StripTool.Gap && it !in row) row.add(it) }
+        if (right == true) row.add(0, StripTool.Gap) else row.add(StripTool.Gap)
+        // The old default hid all four arrows; a pair hides now only where both of its buttons did, or its
+        // own name already says so. The empty place hides until Alignment's Right asked for it.
+        val wasHidden = kept ?: ARROWS.toSet()
+        return Carried(row, buildSet {
+            kept?.let { saved -> StripTool.entries.forEach { if (it.key in saved) add(it) } }
+            if ("left" in wasHidden && "right" in wasHidden) add(StripTool.ArrowsSide)
+            if ("up" in wasHidden && "down" in wasHidden) add(StripTool.ArrowsUpDown)
+            if (right == null) add(StripTool.Gap)
+        })
+    }
+
+    /** The names the four arrow buttons were kept as, before they became the two pairs. */
+    private val ARROWS = setOf("left", "right", "up", "down")
 }
 
 /** How the strip's free line lays its tool buttons beside the menu key, so every button always fits

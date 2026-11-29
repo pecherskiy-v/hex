@@ -86,19 +86,20 @@ class KeyboardToolsTest {
         assertEquals(emptyList<StripTool>(), tools(history = true, secure = true))
     }
 
-    @Test fun theCursorArrowsAskForNothingButAPlaceInTheOrder() {
+    @Test fun theCursorArrowsAndTheEmptyPlaceAskForNothingButAPlaceInTheOrder() {
+        // Clipboard waits for its history lab, as before; the rest ask for nothing.
         assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo,
-            StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down), tools(order = StripTool.entries.toList()))
-        assertEquals(listOf(StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down),
-            tools(order = listOf(StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down)))
-        assertEquals(listOf(StripTool.Left, StripTool.Right), tools(order = listOf(StripTool.Left, StripTool.Right, StripTool.Clipboard),
+            StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap), tools(order = StripTool.entries.toList()))
+        assertEquals(listOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap),
+            tools(order = listOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap)))
+        assertEquals(listOf(StripTool.ArrowsSide), tools(order = listOf(StripTool.ArrowsSide, StripTool.Clipboard),
             history = false))
     }
 
     @Test fun theButtonsComeInTheirScreensOrder() {
-        val order = listOf(StripTool.Undo, StripTool.Paste, StripTool.Left, StripTool.Emoji, StripTool.Settings)
+        val order = listOf(StripTool.Undo, StripTool.Paste, StripTool.ArrowsSide, StripTool.Emoji, StripTool.Settings)
         assertEquals(order, tools(order = order))
-        assertEquals(listOf(StripTool.Paste, StripTool.Left, StripTool.Settings),
+        assertEquals(listOf(StripTool.Paste, StripTool.ArrowsSide, StripTool.Settings),
             tools(order = order, canUndo = false, emoji = false))
     }
 }

@@ -5,17 +5,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Settings › Keyboard › Top row: the order its buttons are kept in, which of them are hidden, and how a
- * button moves in the list. */
+/** Settings › Keyboard › Top row: the order its buttons are kept in, which of them are hidden, how a drag
+ * rearranges the list, and how an older install's arrows and alignment are carried into the pairs and the
+ * empty place they became. */
 class TopRowToolsTest {
+    private val rest = listOf(StripTool.Paste, StripTool.Clipboard, StripTool.Settings, StripTool.Undo,
+        StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap)
+
     @Test fun nothingSavedIsTheKeysOwnOrderWithTheArrowsLast() {
         assertEquals(StripTool.entries.toList(), TopRowTools.order(null))
     }
 
     @Test fun aSavedOrderReadsBackThroughItsKeptForm() {
-        val moved = listOf(StripTool.Settings, StripTool.Emoji, StripTool.Left, StripTool.Paste, StripTool.Clipboard,
-            StripTool.Undo, StripTool.Right, StripTool.Up, StripTool.Down)
-        assertEquals(moved, TopRowTools.order(TopRowTools.kept(moved)))
+        val moved = listOf(StripTool.Settings, StripTool.Emoji, StripTool.ArrowsSide, StripTool.Paste,
+            StripTool.Clipboard, StripTool.Undo, StripTool.ArrowsUpDown)
+        assertEquals(moved + StripTool.Gap, TopRowTools.order(TopRowTools.kept(moved)))
     }
 
     @Test fun namesTheListDoesNotKnowAreDropped() {
@@ -23,7 +27,7 @@ class TopRowToolsTest {
     }
 
     @Test fun aNameTwiceInTheListShowsOnce() {
-        assertEquals(StripTool.entries.toList(), TopRowTools.order("emoji,emoji,paste,clipboard,settings,undo,left,right,up,down"))
+        assertEquals(StripTool.entries.toList(), TopRowTools.order("emoji,emoji,paste,clipboard,settings,undo,arrowsSide,arrowsUpDown,gap"))
     }
 
     @Test fun aButtonAModelListLacksIsAppendedAtTheEnd() {
@@ -31,12 +35,12 @@ class TopRowToolsTest {
             TopRowTools.order("emoji,paste"))
     }
 
-    @Test fun theArrowsAreHiddenUntilShown() {
-        assertEquals(setOf(StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down), TopRowTools.hidden(null))
+    @Test fun theArrowsAndTheEmptyPlaceAreHiddenUntilShown() {
+        assertEquals(setOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap), TopRowTools.hidden(null))
     }
 
     @Test fun hiddenButtonsReadBackThroughTheirKeptForm() {
-        val shown = setOf(StripTool.Left, StripTool.Undo)
+        val shown = setOf(StripTool.ArrowsSide, StripTool.Undo)
         assertEquals(shown, TopRowTools.hidden(TopRowTools.kept(shown)))
     }
 
@@ -44,30 +48,59 @@ class TopRowToolsTest {
         assertEquals(emptySet<StripTool>(), TopRowTools.hidden(TopRowTools.kept(emptySet())))
     }
 
-    @Test fun movingAButtonSwapsItWithItsNeighbour() {
+    @Test fun aDragPassesARowByTradingPlacesWithIt() {
         val order = listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo)
+        // Passing the row below, each takes the other's place.
         assertEquals(listOf(StripTool.Paste, StripTool.Emoji, StripTool.Settings, StripTool.Undo),
-            TopRowTools.moved(order, StripTool.Emoji, up = false))
+            TopRowTools.moved(order, StripTool.Emoji, StripTool.Paste))
+        // Dragged up, the same the other way round.
         assertEquals(listOf(StripTool.Emoji, StripTool.Settings, StripTool.Paste, StripTool.Undo),
-            TopRowTools.moved(order, StripTool.Settings, up = true))
+            TopRowTools.moved(order, StripTool.Settings, StripTool.Paste))
+        // Two rows down is two passes.
+        assertEquals(listOf(StripTool.Paste, StripTool.Settings, StripTool.Emoji, StripTool.Undo),
+            TopRowTools.moved(TopRowTools.moved(order, StripTool.Emoji, StripTool.Paste), StripTool.Emoji, StripTool.Settings))
     }
 
-    @Test fun aButtonAtAnEndStaysThere() {
+    @Test fun aRowDroppedOnItselfOrNothingMovesNothing() {
         val order = listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings)
-        assertEquals(order, TopRowTools.moved(order, StripTool.Emoji, up = true))
-        assertEquals(order, TopRowTools.moved(order, StripTool.Settings, up = false))
-    }
-
-    @Test fun aButtonNoListHoldsMovesNothing() {
-        val order = listOf(StripTool.Emoji, StripTool.Paste)
-        assertEquals(order, TopRowTools.moved(order, StripTool.Down, up = true))
-        assertEquals(order, TopRowTools.moved(order, StripTool.Down, up = false))
+        assertEquals(order, TopRowTools.moved(order, StripTool.Emoji, StripTool.Emoji))
+        assertEquals(order, TopRowTools.moved(order, StripTool.Gap, StripTool.Emoji))
     }
 
     @Test fun theStripShowsTheOrderItsScreenKeepsLessItsHiddenButtons() {
-        val order = listOf(StripTool.Clipboard, StripTool.Emoji, StripTool.Undo)
+        val order = listOf(StripTool.Clipboard, StripTool.Emoji, StripTool.Gap, StripTool.Undo)
         val hidden = setOf(StripTool.Emoji)
-        assertEquals(listOf(StripTool.Clipboard, StripTool.Undo), order.filter { it !in hidden })
+        assertEquals(listOf(StripTool.Clipboard, StripTool.Gap, StripTool.Undo), order.filter { it !in hidden })
+    }
+
+    @Test fun anOlderSaveCarriesItsArrowsIntoThePairsAtTheirFirstButtonSPlace() {
+        val carried = TopRowTools.carried("emoji,undo,left,paste,up", "left,up,down", right = false)!!
+        assertEquals(listOf(StripTool.Emoji, StripTool.Undo, StripTool.ArrowsSide, StripTool.Paste,
+            StripTool.ArrowsUpDown, StripTool.Clipboard, StripTool.Settings, StripTool.Gap), carried.order)
+        // Left was hidden but right shown, so the pair shows; up and down both hidden, so theirs doesn't.
+        assertEquals(setOf(StripTool.ArrowsUpDown), carried.hidden)
+    }
+
+    @Test fun theOlderAlignmentBecomesTheEmptyPlace() {
+        // Right: the place at the row's head, everything after it pushed to its end — and shown.
+        val right = TopRowTools.carried("emoji,paste", null, right = true)!!
+        assertEquals(listOf(StripTool.Gap, StripTool.Emoji, StripTool.Paste, StripTool.Clipboard,
+            StripTool.Settings, StripTool.Undo, StripTool.ArrowsSide, StripTool.ArrowsUpDown), right.order)
+        assertEquals(setOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown), right.hidden)
+        // Left: the place at the row's end, shown the same.
+        val left = TopRowTools.carried("emoji,paste", "left,right,up,down", right = false)!!
+        assertEquals(left.order.last(), StripTool.Gap)
+        assertEquals(setOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown), left.hidden)
+        // Never touched: the place waits at the end, hidden with the arrows.
+        val untouched = TopRowTools.carried(null, null, right = null)
+        assertEquals(null, untouched)
+    }
+
+    @Test fun aSaveAlreadyInItsOwnNamesCarriesThroughUnchanged() {
+        val again = TopRowTools.carried("gap,emoji,paste", "arrowsSide,gap", right = true)!!
+        assertEquals(listOf(StripTool.Gap, StripTool.Emoji, StripTool.Paste) +
+            listOf(StripTool.Clipboard, StripTool.Settings, StripTool.Undo, StripTool.ArrowsSide, StripTool.ArrowsUpDown), again.order)
+        assertEquals(setOf(StripTool.ArrowsSide, StripTool.Gap), again.hidden)
     }
 
     // The fit of a line the strip measured: a button 40 dp, the menu key 100 dp with its words and

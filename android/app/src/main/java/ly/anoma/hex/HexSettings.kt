@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +38,8 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -154,10 +158,9 @@ internal val StripTool.label get() = when (this) {
     StripTool.Clipboard -> R.string.keyboard_menu_clipboard
     StripTool.Settings -> R.string.keyboard_tool_settings
     StripTool.Undo -> R.string.keyboard_tool_undo
-    StripTool.Left -> R.string.keyboard_arrow_left
-    StripTool.Right -> R.string.keyboard_arrow_right
-    StripTool.Up -> R.string.keyboard_arrow_up
-    StripTool.Down -> R.string.keyboard_arrow_down
+    StripTool.ArrowsSide -> R.string.top_row_arrows_side
+    StripTool.ArrowsUpDown -> R.string.top_row_arrows_up_down
+    StripTool.Gap -> R.string.top_row_gap
 }
 
 /** Licence files the credits name, in the order they appear in assets/licenses. */
@@ -198,7 +201,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val emojiPlace = remember(revision) { typing.emojiKeyPlace }
     val topRowOrder = remember(revision) { typing.topRowOrder }
     val topRowHidden = remember(revision) { typing.topRowHidden }
-    val topRowRight = remember(revision) { typing.topRowRight }
     val topRowMenuKey = remember(revision) { typing.topRowMenuKey }
     val topRowMenuLabel = remember(revision) { typing.topRowMenuLabel }
     val style = remember(revision) { speech.style }
@@ -972,18 +974,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         Card {
-                            Entry(stringResource(R.string.top_row_align_left), value = if (!topRowRight) "✓" else "",
-                                action = { typing.topRowRight = false })
-                            Rule(); Entry(stringResource(R.string.top_row_align_right), value = if (topRowRight) "✓" else "",
-                                action = { typing.topRowRight = true })
-                        }
-                        Card {
-                            topRowOrder.forEachIndexed { i, tool ->
-                                if (i != 0) Rule()
-                                ToolRow(stringResource(tool.label), on = tool !in topRowHidden, up = i > 0, down = i < topRowOrder.lastIndex,
-                                    change = { show -> typing.topRowHidden = if (show) topRowHidden - tool else topRowHidden + tool },
-                                    move = { up -> typing.topRowOrder = TopRowTools.moved(topRowOrder, tool, up) })
-                            }
+                            TopRowRows(topRowOrder, topRowHidden,
+                                show = { tool, on -> typing.topRowHidden = if (on) topRowHidden - tool else topRowHidden + tool },
+                                move = { order -> typing.topRowOrder = order })
                         }
                     }
                     // Settings › Оформление › Theme: the whole board's ready themes, iPhone Hex's key sets on their
@@ -1227,29 +1220,73 @@ private fun percent(state: FluidModelState.Downloading): Int =
     }
 }
 
-/** One of Settings › Keyboard › Top row's buttons: its switch, and the arrows that move it along the row.
- * A long name wraps to a second line beside its switch rather than pushing it off the row. */
-@Composable private fun ToolRow(title: String, on: Boolean, up: Boolean, down: Boolean, change: (Boolean) -> Unit, move: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).toggleable(on, role = Role.Switch, onValueChange = change),
-            verticalAlignment = Alignment.CenterVertically) {
-            Label(title, weight = FontWeight.Medium, lines = 2, mod = Modifier.weight(1f))
-            Box(Modifier.size(38.dp, 23.dp).background(hexColor(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
-                .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                Spacer(Modifier.size(17.dp).background(hexColor(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
+/** Settings › Keyboard › Top row's buttons: each its own switch, and the rows themselves dragged by a long
+ * press of the ≡ handle — the row follows the finger and the rows it passes give way, the order kept when
+ * the finger lifts. The empty place is one of them ([StripTool.Gap]): the buttons above it sit at the row's
+ * left end, those below at its right. */
+@Composable private fun TopRowRows(order: List<StripTool>, hidden: Set<StripTool>,
+                                   show: (StripTool, Boolean) -> Unit, move: (List<StripTool>) -> Unit) {
+    // The rows as the drag holds them, committed to the preference only when the finger lifts.
+    var rows by remember(order) { mutableStateOf(order) }
+    var dragging by remember { mutableStateOf<StripTool?>(null) }
+    val heights = remember { mutableStateMapOf<StripTool, Int>() }
+    val offsets = remember { mutableStateMapOf<StripTool, Float>() }
+    fun height(tool: StripTool) = (heights[tool] ?: 0).toFloat()
+
+    rows.forEachIndexed { i, tool ->
+        if (i != 0) Rule()
+        key(tool) {
+            Row(Modifier.fillMaxWidth().zIndex(if (dragging == tool) 1f else 0f)
+                    .graphicsLayer { translationY = offsets[tool] ?: 0f }
+                    .onGloballyPositioned { heights[tool] = it.size.height }
+                    .heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).toggleable(tool !in hidden, role = Role.Switch, onValueChange = { show(tool, it) }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label(stringResource(tool.label), weight = FontWeight.Medium, lines = 2)
+                        if (tool == StripTool.Gap) Label(stringResource(R.string.top_row_gap_note),
+                            muted = true, size = 13, lines = Int.MAX_VALUE, mod = Modifier.padding(top = 2.dp))
+                    }
+                    Box(Modifier.size(38.dp, 23.dp).background(hexColor(if (tool !in hidden) R.color.ink else R.color.modifier), RoundedCornerShape(50))
+                        .padding(3.dp), contentAlignment = if (tool !in hidden) Alignment.CenterEnd else Alignment.CenterStart) {
+                        Spacer(Modifier.size(17.dp).background(hexColor(if (tool !in hidden) R.color.page else R.color.key), RoundedCornerShape(50)))
+                    }
+                }
+                // The handle: a long press picks the row up, the drag carries it past the others.
+                val name = stringResource(R.string.top_row_drag)
+                Box(Modifier.size(44.dp).pointerInput(tool) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { dragging = tool },
+                        onDrag = { change, drag ->
+                            change.consume()
+                            // The row's own centre passing a neighbour's swaps places with it, as far as
+                            // the drag carries it in one go.
+                            var offset = (offsets[tool] ?: 0f) + drag.y
+                            while (true) {
+                                val at = rows.indexOf(tool)
+                                val mine = height(tool)
+                                val above = if (at > 0) rows[at - 1] else null
+                                val below = if (at < rows.lastIndex) rows[at + 1] else null
+                                if (above != null && offset < (offsets[above] ?: 0f) - (height(above) + mine) / 2) {
+                                    offset += height(above)
+                                    offsets[above] = (offsets[above] ?: 0f) - mine
+                                    rows = rows.toMutableList().also { it[at] = above; it[at - 1] = tool }
+                                } else if (below != null && offset > (offsets[below] ?: 0f) + (mine + height(below)) / 2) {
+                                    offset -= height(below)
+                                    offsets[below] = (offsets[below] ?: 0f) + mine
+                                    rows = rows.toMutableList().also { it[at] = below; it[at + 1] = tool }
+                                } else break
+                            }
+                            offsets[tool] = offset
+                        },
+                        onDragEnd = { dragging = null; offsets.clear(); move(rows) },
+                        onDragCancel = { dragging = null; offsets.clear(); move(rows) })
+                }.semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+                    Label("≡", muted = true, size = 20)
+                }
             }
         }
-        MoveButton("↑", stringResource(R.string.top_row_move_up), up) { move(true) }
-        MoveButton("↓", stringResource(R.string.top_row_move_down), down) { move(false) }
-    }
-}
-
-/** Top row's ↑ and ↓: the button one place up or down, off at the row's ends. */
-@Composable private fun MoveButton(symbol: String, name: String, enabled: Boolean, move: () -> Unit) {
-    Box(Modifier.size(44.dp).clickable(enabled, role = Role.Button, onClick = move)
-        .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
-        Label(symbol, muted = !enabled)
     }
 }
 

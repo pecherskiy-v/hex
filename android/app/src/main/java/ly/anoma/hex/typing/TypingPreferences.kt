@@ -146,18 +146,25 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         get() = EmojiKeyPlace.of(prefs.getString(EMOJI_KEY_PLACE, null))
         set(value) { prefs.edit().putString(EMOJI_KEY_PLACE, value.key).apply() }
     /** Settings › Keyboard › Top row: the strip's tool buttons in their order ([TopRowTools]); the cursor
-     * arrows come last until moved. */
+     * arrows and the empty place come last until moved. An older install's arrows-and-alignment save is
+     * carried into the pairs and the empty place on the first read. */
     var topRowOrder: List<StripTool>
-        get() = TopRowTools.order(prefs.getString(TOP_ROW_ORDER, null))
+        get() { carried(); return TopRowTools.order(prefs.getString(TOP_ROW_ORDER, null)) }
         set(value) { prefs.edit().putString(TOP_ROW_ORDER, TopRowTools.kept(value)).apply() }
-    /** Settings › Keyboard › Top row: the buttons hidden there; the cursor arrows until shown. */
+    /** Settings › Keyboard › Top row: the buttons hidden there; the cursor arrows and the empty place until
+     * shown. */
     var topRowHidden: Set<StripTool>
-        get() = TopRowTools.hidden(prefs.getString(TOP_ROW_HIDDEN, null))
+        get() { carried(); return TopRowTools.hidden(prefs.getString(TOP_ROW_HIDDEN, null)) }
         set(value) { prefs.edit().putString(TOP_ROW_HIDDEN, TopRowTools.kept(value)).apply() }
-    /** Settings › Keyboard › Top row › Alignment: the buttons at the row's right end instead of its left. */
-    var topRowRight: Boolean
-        get() = prefs.getBoolean(TOP_ROW_RIGHT, false)
-        set(value) { prefs.edit().putBoolean(TOP_ROW_RIGHT, value).apply() }
+
+    /** An older install's Top row — four arrow buttons and an alignment of its own — carried once into the
+     * pairs and the empty place it is now. */
+    private fun carried() {
+        val carried = TopRowTools.carried(prefs.getString(TOP_ROW_ORDER, null), prefs.getString(TOP_ROW_HIDDEN, null),
+            if (prefs.contains(TOP_ROW_RIGHT)) prefs.getBoolean(TOP_ROW_RIGHT, false) else null) ?: return
+        prefs.edit().putString(TOP_ROW_ORDER, TopRowTools.kept(carried.order))
+            .putString(TOP_ROW_HIDDEN, TopRowTools.kept(carried.hidden)).apply()
+    }
     /** Settings › Keyboard › Top row: the strip's "Hex menu ›" button. Off by default — the menu is a hold
      * of Enter away, whose gear says so — and back on here for the button in the row. */
     var topRowMenuKey: Boolean
@@ -291,6 +298,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val EMOJI_KEY_PLACE = "emojiKeyPlace"
         const val TOP_ROW_ORDER = "topRowOrder"
         const val TOP_ROW_HIDDEN = "topRowHidden"
+        /** An older install's Top row › Alignment, kept only to be carried into the empty place. */
         const val TOP_ROW_RIGHT = "topRowRight"
         const val TOP_ROW_MENU_KEY = "topRowMenuKey"
         const val TOP_ROW_MENU_LABEL = "topRowMenuLabel"

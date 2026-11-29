@@ -77,9 +77,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     // Keyboard settings, undo of the last autocorrection and the cursor arrows — which of them show,
     // and in what order, is Settings › Keyboard › Top row's.
     private val toolsRow = LinearLayout(context)
-    // The buttons' line: a scroll the moment the buttons outgrow it, so none is ever cut off.
+    // The buttons' line: a scroll the moment the buttons outgrow it, so none is ever cut off — and filled
+    // to the line's whole width, so the empty place between its halves can stretch.
     private val toolsScroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
+        isFillViewport = true
         addView(toolsRow, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
@@ -91,11 +93,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolRight = arrowTool(KeyEvent.KEYCODE_DPAD_RIGHT, R.drawable.ic_arrow_right, R.string.keyboard_arrow_right)
     private val toolUp = arrowTool(KeyEvent.KEYCODE_DPAD_UP, R.drawable.ic_arrow_up, R.string.keyboard_arrow_up)
     private val toolDown = arrowTool(KeyEvent.KEYCODE_DPAD_DOWN, R.drawable.ic_arrow_down, R.string.keyboard_arrow_down)
-    /** Every tool's button by its name, in the order the keys' own list keeps ([layTools] lays them out). */
+    /** Every tool's buttons by their name, in the order the keys' own list keeps ([layTools] lays them out);
+     * the arrow pairs lay two each, and the empty place is [toolGap], laid by itself. */
     private val toolButtons = linkedMapOf(
-        StripTool.Emoji to toolEmoji, StripTool.Paste to toolPaste, StripTool.Clipboard to toolClipboard,
-        StripTool.Settings to toolSettings, StripTool.Undo to toolUndo, StripTool.Left to toolLeft,
-        StripTool.Right to toolRight, StripTool.Up to toolUp, StripTool.Down to toolDown)
+        StripTool.Emoji to listOf(toolEmoji), StripTool.Paste to listOf(toolPaste),
+        StripTool.Clipboard to listOf(toolClipboard), StripTool.Settings to listOf(toolSettings),
+        StripTool.Undo to listOf(toolUndo), StripTool.ArrowsSide to listOf(toolLeft, toolRight),
+        StripTool.ArrowsUpDown to listOf(toolUp, toolDown))
+    /** Top row's empty place: the stretch between the buttons above it and those below. */
+    private val toolGap = View(context)
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     // Undo dictation, in the slots' place after a dictation (iPhone Hex's chip).
     private val undoChip = TextView(context)
@@ -443,7 +449,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.visibility = if (chips) VISIBLE else GONE
         slotRow.visibility = if (show) VISIBLE else GONE
         toolsScroll.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
-        for ((tool, button) in toolButtons) button.visibility = if (tool in tools) VISIBLE else GONE
+        for ((tool, buttons) in toolButtons) buttons.forEach { it.visibility = if (tool in tools) VISIBLE else GONE }
+        toolGap.visibility = if (StripTool.Gap in tools) VISIBLE else GONE
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty()) VISIBLE else GONE
         // Settings › Keyboard › Top row's Hex menu button: hidden (the hold of Enter opens the menu), or
         // the mark alone, or with its words. While the menu itself is open the key is its Done and stays.
@@ -484,22 +491,14 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private fun fitToolsLine(tools: List<StripTool>) {
         shownTools = tools
         val shown = menuShown()
-        if (tools.isEmpty()) { shrinkMenuKey(false); return }
+        val buttons = tools.sumOf(StripTool::buttons)
+        if (buttons == 0) { shrinkMenuKey(false); return }
         if (width <= 0) return
         val words = (menuKey.paint.measureText(context.getString(R.string.keyboard_menu_open)) +
             menuKey.paddingLeft + menuKey.paddingRight) / density
-        val fit = topRowFit(tools.size, (width - paddingLeft - paddingRight - 2 * side - hexWidth) / density,
+        val fit = topRowFit(buttons, (width - paddingLeft - paddingRight - 2 * side - hexWidth) / density,
             dp(40).toFloat(), if (shown) words else 0f, if (shown) dp(40).toFloat() else 0f)
         shrinkMenuKey(!fit.menuWords || shown && menuLong && !ime.feedback.topRowMenuLabel)
-        val end = Gravity.CENTER_VERTICAL or (if (ime.feedback.topRowRight) Gravity.END else Gravity.START)
-        val fill = fit.scrolls
-        val params = toolsScroll.layoutParams as LinearLayout.LayoutParams
-        if ((params.width == 0) != fill || params.gravity != end) {
-            params.width = if (fill) 0 else LinearLayout.LayoutParams.WRAP_CONTENT
-            params.weight = if (fill) 1f else 0f
-            params.gravity = end
-            toolsScroll.layoutParams = params
-        }
     }
 
     /** The menu key's own look: its words, or crowded out — or kept off by choice (Top row) — its Hex
@@ -664,15 +663,19 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
     }
 
-    /** The tool buttons in Settings › Keyboard › Top row's order, at that screen's chosen end of the row;
-     * laid again only when the order changes, so a tap's focus never moves with an update. */
+    /** The tool buttons in Settings › Keyboard › Top row's order — the empty place among them, so the
+     * buttons above it sit at the line's left end and those below at its right; laid again only when the
+     * order changes, so a tap's focus never moves with an update. */
     private var toolsLaid: List<StripTool>? = null
     private fun layTools() {
         val order = ime.feedback.topRowOrder
         if (order == toolsLaid) return
         toolsLaid = order
         toolsRow.removeAllViews()
-        order.forEach { toolsRow.addView(toolButtons[it], LinearLayout.LayoutParams(dp(40), -1)) }
+        order.forEach { tool ->
+            if (tool == StripTool.Gap) toolsRow.addView(toolGap, LinearLayout.LayoutParams(0, -1, 1f))
+            else toolButtons[tool]?.forEach { toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1)) }
+        }
     }
     private fun icon(res: Int, tint: Int = boardInk) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(tint) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(fill); cornerRadius = radius }
