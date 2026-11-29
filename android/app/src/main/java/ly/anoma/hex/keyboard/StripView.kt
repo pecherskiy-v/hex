@@ -72,9 +72,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val dividers = List(2) { View(context) }
     private var offered = arrayOfNulls<String>(3)
     private val menuKey = TextView(context)
-    // The tools in the hint's place while the strip has nothing else to show (Labs › Keyboard ›
-    // Keyboard tools): emoji, paste, Hex's Keyboard settings, undo of the last autocorrection and the
-    // cursor arrows — which of them show, and in what order, is Settings › Keyboard › Top row's.
+    // The tools in the hint's place while the strip has nothing else to show: emoji, paste, Hex's
+    // Keyboard settings, undo of the last autocorrection and the cursor arrows — which of them show,
+    // and in what order, is Settings › Keyboard › Top row's.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
@@ -392,7 +392,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val chips = idle && !choosing && !spoken && !noted && !undo &&
             (inlineChips.childCount > 0 || inlinePinned.childCount > 0)
         val show = idle && !choosing && !chips && !undo && !noted && offered.any { it != null }
-        val tools = KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
+        val tools = KeyboardTools.tools(
             busy = !idle || choosing || show || chips || undo || noted || hint != holdHint, secure = { ime.engine.secure },
             emoji = { ime.engine.emojiAvailable && ime.feedback.emojiKeyPlace.inStrip }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { clipboard.hasPrimaryClip() }, history = { ime.feedback.clipboardHistory },

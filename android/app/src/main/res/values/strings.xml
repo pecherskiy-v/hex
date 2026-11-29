@@ -172,7 +172,7 @@
     <string name="emoji_favorites">Favorites</string>
     <string name="settings_top_row">Top row</string>
     <string name="settings_top_row_detail">The buttons above the keys: show, hide and order them</string>
-    <string name="top_row_note">The buttons show in the suggestion strip while it has nothing else to show (Labs › Keyboard › Keyboard tools)</string>
+    <string name="top_row_note">The buttons show in the suggestion strip while it has nothing else to show</string>
     <string name="top_row_alignment">Alignment</string>
     <string name="top_row_align_left">Left</string>
     <string name="top_row_align_right">Right</string>
@@ -233,8 +233,6 @@
     <string name="number_row_detail">Shows 1–0 above the letters</string>
     <string name="local_currency">Local currency</string>
     <string name="local_currency_detail">Uses your region’s currency on the ?123 page and d’s held symbol instead of $</string>
-    <string name="keyboard_tools">Keyboard tools</string>
-    <string name="keyboard_tools_detail">Emoji, paste, settings and undo in the suggestion strip</string>
     <string name="smart_quotes">Smart quotes</string>
     <string name="smart_quotes_detail">Types ’ ‘ “ ” for \' and \"</string>
     <string name="swipe_delete_letters">Delete swiped words letter by letter</string>

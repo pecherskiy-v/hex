@@ -160,7 +160,7 @@
     <string name="emoji_favorites">Избранное</string>
     <string name="settings_top_row">Верхняя строка</string>
     <string name="settings_top_row_detail">Кнопки над клавишами: показать, скрыть и поменять порядок</string>
-    <string name="top_row_note">Кнопки появляются в полосе подсказок, когда ей больше нечего показать (Эксперименты › Клавиатура › Инструменты клавиатуры)</string>
+    <string name="top_row_note">Кнопки появляются в полосе подсказок, когда ей больше нечего показать</string>
     <string name="top_row_alignment">Выравнивание</string>
     <string name="top_row_align_left">Слева</string>
     <string name="top_row_align_right">Справа</string>
@@ -217,8 +217,6 @@
     <string name="number_row_detail">Показывает 1–0 над буквами</string>
     <string name="local_currency">Местная валюта</string>
     <string name="local_currency_detail">Валюта вашего региона на странице ?123 и при удержании d — вместо $</string>
-    <string name="keyboard_tools">Инструменты клавиатуры</string>
-    <string name="keyboard_tools_detail">Эмодзи, вставка, настройки и отмена в полосе подсказок</string>
     <string name="smart_quotes">Типографские кавычки</string>
     <string name="smart_quotes_detail">Вместо \' и \" вводит ’ ‘ “ ”</string>
     <string name="swipe_delete_letters">Удалять слова, набранные жестом, по буквам</string>

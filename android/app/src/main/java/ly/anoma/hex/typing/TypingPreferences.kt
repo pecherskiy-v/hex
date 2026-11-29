@@ -70,10 +70,6 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var emojiSuggestions: Boolean
         get() = prefs.getBoolean(EMOJI_SUGGESTIONS, false)
         set(value) { prefs.edit().putBoolean(EMOJI_SUGGESTIONS, value).apply() }
-    /** Labs › Keyboard › Keyboard tools: emoji, paste, settings and undo in the strip, off by default. */
-    var keyboardTools: Boolean
-        get() = prefs.getBoolean(KEYBOARD_TOOLS, false)
-        set(value) { prefs.edit().putBoolean(KEYBOARD_TOOLS, value).apply() }
     /** Labs › Keyboard › Smart quotes: typographic ’ ‘ “ ” for the quote keys, suggestions and
      * dictation, off by default. */
     var smartQuotes: Boolean
@@ -251,7 +247,6 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val NUMBER_ROW = "numberRow"
         const val LOCAL_CURRENCY = "localCurrency"
         const val EMOJI_SUGGESTIONS = "emojiSuggestions"
-        const val KEYBOARD_TOOLS = "keyboardTools"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"
         const val MARKS_TAKE_FIX_SPACE = "marksTakeFixSpace"

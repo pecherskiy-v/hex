@@ -50,16 +50,16 @@ internal object TopRowTools {
 }
 
 /** Which tools the strip shows: none in a password field, while it has suggestions, Undo dictation, a
- * notice, the menu or a dictation to show instead, or with the lab off. Emoji needs the letters page,
- * where the keys' own emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
+ * notice, the menu or a dictation to show instead. Emoji needs the letters page, where the keys' own
+ * emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
  * autocorrection still to revert. The arrows ask for nothing. The buttons come in [order], which Settings ›
- * Keyboard › Top row keeps; the field, the page, the clipboard and the editor are asked only once the lab is on
- * and the strip is free, so off, nothing but the setting is read. */
+ * Keyboard › Top row keeps; the field, the page, the clipboard and the editor are asked only once the
+ * strip is free. */
 internal object KeyboardTools {
-    fun tools(enabled: Boolean, busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
+    fun tools(busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
               canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean,
               order: List<StripTool> = StripTool.entries.toList()): List<StripTool> {
-        if (!enabled || busy || secure()) return emptyList()
+        if (busy || secure()) return emptyList()
         val letters = emoji()
         val clip = clipboard()
         val kept = history()
@@ -71,8 +71,8 @@ internal object KeyboardTools {
     }
 
     /** Whether an empty field's line goes to the tools instead of the sentence starters it would
-     * otherwise offer: the lab is on and the field has no text before the cursor or after it. The
-     * text after the cursor is read only once the lab is on and nothing comes before. */
-    fun showsInEmptyField(enabled: Boolean, before: String, after: () -> String?): Boolean =
-        enabled && before.isEmpty() && after().isNullOrEmpty()
+     * otherwise offer: the field has no text before the cursor or after it. The text after the
+     * cursor is read only once nothing comes before. */
+    fun showsInEmptyField(before: String, after: () -> String?): Boolean =
+        before.isEmpty() && after().isNullOrEmpty()
 }

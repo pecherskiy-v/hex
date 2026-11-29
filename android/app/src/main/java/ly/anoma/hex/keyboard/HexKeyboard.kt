@@ -158,7 +158,6 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.EMOJI_KEY_PLACE) relayout()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
-        if (key == TypingPreferences.KEYBOARD_TOOLS) { engine.keyboardToolsChanged(); watchClipboard() }
         if (key == TypingPreferences.TOP_ROW_ORDER || key == TypingPreferences.TOP_ROW_HIDDEN ||
             key == TypingPreferences.TOP_ROW_RIGHT) view?.toolsChanged()
         if (key == TypingPreferences.VOICE_ONLY) modeChanged()
@@ -170,14 +169,14 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.USE_IMPORTED_WORDS || key == TypingPreferences.IMPORTED_WORDS) engine.personalWordsChanged()
         if (key == TypingPreferences.CLIPBOARD_HISTORY) clipKeeper.sync()
     }
-    // The strip's Paste tool comes and goes with the clipboard (Labs › Keyboard › Keyboard tools): the
-    // listener exists only while the lab is on and the input view is shown.
+    // The strip's Paste tool comes and goes with the clipboard: the listener exists only while the
+    // input view is shown.
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private val clipboardChanged = ClipboardManager.OnPrimaryClipChangedListener { engine.clipboardChanged() }
     private var viewing = false
     private var watchingClipboard = false
     private fun watchClipboard() {
-        val watch = viewing && feedback.keyboardTools && bar == null
+        val watch = viewing && bar == null
         if (watch == watchingClipboard) return
         watchingClipboard = watch
         if (watch) clipboard.addPrimaryClipChangedListener(clipboardChanged)
