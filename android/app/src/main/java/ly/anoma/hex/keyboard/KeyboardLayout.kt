@@ -42,7 +42,7 @@ internal data class KeyboardPage(
     val enter: EnterKey,
     val kind: FieldKind = FieldKind.Text,
     val pad: Pad? = null,
-    /** Labs › Keyboard › Number row: the letter pages draw 1 to 0 above their letters too. */
+    /** Settings › Оформление › Number row: the letter pages draw 1 to 0 above their letters too. */
     val numberRow: Boolean = false,
     /** Labs › Keyboard › Local currency: the phone's symbol, read once for the page, that the ?123 page shows
      * in place of $ and that d holds on the letters, or null for $. The =< page then shows $ in that symbol's

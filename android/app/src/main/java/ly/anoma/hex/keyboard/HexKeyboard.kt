@@ -142,7 +142,12 @@ class HexKeyboard : InputMethodService() {
     }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
-        if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR) recolor()
+        if (key == TypingPreferences.KEY_COLOR) recolor()
+        // Settings › Оформление › the keys' look: borders, corner, letter size or corner hints, each drawn
+        // again as a new view.
+        if (key == TypingPreferences.KEY_BORDERS || key == TypingPreferences.KEY_CORNER ||
+            key == TypingPreferences.LETTER_SIZE || key == TypingPreferences.KEY_HINTS) restyle()
+        if (key == TypingPreferences.ONE_HAND) relayout()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.RUSSIAN_LAYOUT) relayout()
         if (key == TypingPreferences.EMOJI_KEY_PLACE) relayout()
@@ -286,11 +291,23 @@ class HexKeyboard : InputMethodService() {
         currentSubtype = newSubtype
         modeChanged(newSubtype)
     }
-    /** Labs › Keyboard › Key colors changed (tried in Hex's own settings, the keyboard may be showing): the keys are
-     * built again in the new colours, at once unless a dictation is running; then the next showing has them. */
+    /** Settings › Оформление › Key colors changed (tried in Hex's own settings, the keyboard may be showing): the keys
+     * are built again in the new colours, at once unless a dictation is running; then the next showing has them. */
     private fun recolor() {
         val old = view ?: return
-        if (old.colored(feedback.drawnKeyColor) || capture.phase != SpeechPhase.Idle) return
+        if (old.colored(feedback.keyColor) || capture.phase != SpeechPhase.Idle) return
+        old.cancelGestures(); old.reset()
+        setInputView(inputView())
+        if (!isInputViewShown) return
+        engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint())
+        viewing = true; watchClipboard()
+    }
+
+    /** Settings › Оформление's other look — borders, corner, letter size, corner hints — changed: the keys are
+     * built again as they are above, at once unless a dictation is running; then the next showing has them. */
+    private fun restyle() {
+        val old = view ?: return
+        if (old.styled(feedback.letterSize, feedback.keyHints) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (!isInputViewShown) return
@@ -333,9 +350,11 @@ class HexKeyboard : InputMethodService() {
             viewing = true
             return
         }
-        // Settings › Keyboard › Height or Labs › Keyboard › Key colors changed while a dictation ran: the new keys
-        // now, before they show.
-        if (view?.sized(feedback.height) == false || view?.colored(feedback.drawnKeyColor) == false) setInputView(inputView())
+        // Settings › Оформление's height, colours, look or one-handed side changed while a dictation ran:
+        // the new keys now, before they show.
+        if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor) == false ||
+            view?.styled(feedback.letterSize, feedback.keyHints) == false ||
+            view?.placed(feedback.oneHand) == false) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
         if (typeChanged) view?.closeMenu(configure = false)
@@ -454,7 +473,7 @@ class HexKeyboard : InputMethodService() {
         showModelOffer()
     }
 
-    /** Settings › Keyboard › Height changed: the keys are built again at the new size, at once unless a
+    /** Settings › Оформление › Height changed: the keys are built again at the new size, at once unless a
      * dictation is running (its bar stays until it ends; the next time the keyboard opens has them). */
     private fun resize() {
         val old = view ?: return

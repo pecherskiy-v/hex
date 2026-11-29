@@ -5,10 +5,11 @@ import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.R
 
-/** Labs › Keyboard › Key colors: iPhone Hex's key themes (KeyboardTheme.swift), in the same colours so the two apps
- * match. A theme colours the keys only: every keycap, the special keys included, a pressed key, the pop-up and the
- * held key's options, an action field's enter key and the labels. The keyboard's background, the strip, the emoji
- * panel's grid and the Hex menu keep the system's light or dark. Automatic is the keys as they always were. */
+/** Settings › Оформление › Key colors: iPhone Hex's key themes (KeyboardTheme.swift), in the same colours so the
+ * two apps match. A theme colours the keys only: every keycap, the special keys included, a pressed key, the
+ * pop-up and the held key's options, an action field's enter key and the labels. The keyboard's background, the
+ * strip, the emoji panel's grid and the Hex menu keep the system's light or dark. Automatic is the keys as they
+ * always were. */
 internal enum class KeyColor(val key: String, val label: Int, val keys: KeyColorSet?) {
     Automatic("automatic", R.string.settings_automatic, null),
     /** Black keys with white labels, on whichever background the phone shows. */
@@ -59,9 +60,12 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     private companion object { fun opaque(rgb: Int) = rgb or 0xFF000000.toInt() }
 }
 
-/** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the phone). */
-internal class KeyPaints(context: Context, val color: KeyColor) {
+/** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the
+ * phone), and Оформление's corner and borders the keycaps are shaped with. */
+internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean) {
     private val set = color.keys
+    /** Settings › Оформление › Corner rounding: every keycap's corner radius, in px. */
+    val corner = KeyLooks.corner(corner) * context.resources.displayMetrics.density
     val key = set?.keyFill ?: context.getColor(R.color.key)
     /** Shift, delete, ?123, enter and the other special keys: one colour with the letters under a theme, as on iPhone. */
     val modifier = set?.keyFill ?: context.getColor(R.color.modifier)

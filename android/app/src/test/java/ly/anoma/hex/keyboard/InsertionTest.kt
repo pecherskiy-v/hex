@@ -635,18 +635,22 @@ class InsertionTest {
         down("h"); roll.down("shift"); up("h")              // h held, shift down: h types first
         assertEquals("asd fgh", typed.toString())
     }
-    @Test fun keyboardHeightIsGboardsStepsAndNormalUntilChosen() {
+    @Test fun keyboardHeightIsASliderOfWholePercentsAroundNormal() {
         assertEquals(KeyboardHeight.Normal, KeyboardHeight.of(null))
         assertEquals(KeyboardHeight.Normal, KeyboardHeight.of("huge"))
-        for (step in KeyboardHeight.entries) assertEquals(step, KeyboardHeight.of(step.key))
-        val shares = KeyboardHeight.entries.map { it.share }
-        assertEquals(shares.sorted(), shares)
         assertEquals(1f, KeyboardHeight.Normal.share)
-        assertEquals(7, KeyboardHeight.entries.size)
+        assertEquals(0.7f, KeyboardHeight.of(KeyboardHeight.MIN).share)
+        assertEquals(1.3f, KeyboardHeight.of(KeyboardHeight.MAX).share)
+        // A percent outside the slider's ends stands at its own nearest end.
+        assertEquals(KeyboardHeight.of(KeyboardHeight.MIN), KeyboardHeight.of(10))
+        assertEquals(KeyboardHeight.of(KeyboardHeight.MAX), KeyboardHeight.of(900))
+        // An older Hex's steps read as the percents the slider stands at for them, so a choice survives it.
+        for ((step, percent) in listOf("extra_short" to 75, "short" to 83, "mid_short" to 92, "mid_tall" to 108,
+            "tall" to 117, "extra_tall" to 125)) assertEquals(KeyboardHeight.of(percent), KeyboardHeight.of(step))
         // Inside Gboard's Resize (0.69 to 1.62 of the step); only the keys change, the gap between rows stays.
-        assertTrue(shares.first() >= 0.69f && shares.last() <= 1.62f)
+        assertTrue(KeyboardHeight.of(KeyboardHeight.MIN).share >= 0.69f && KeyboardHeight.of(KeyboardHeight.MAX).share <= 1.62f)
         val rows = KeyRows.of(375f, landscape = false)
-        for (step in KeyboardHeight.entries) assertEquals(rows.gap, step.of(rows).gap, 0.001f)
+        for (percent in listOf(KeyboardHeight.MIN, 100, KeyboardHeight.MAX)) assertEquals(rows.gap, KeyboardHeight.of(percent).of(rows).gap, 0.001f)
         assertEquals(rows, KeyboardHeight.Normal.of(rows))
     }
     @Test fun heldKeysOfferGboardsOptions() {

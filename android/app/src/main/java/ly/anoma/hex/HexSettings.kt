@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -50,11 +52,13 @@ import ly.anoma.hex.feedback.FeedbackForm
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyLooks
+import ly.anoma.hex.keyboard.KeyboardHeight
+import ly.anoma.hex.keyboard.OneHand
 import ly.anoma.hex.keyboard.StripTool
 import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.keyboard.hexClip
 import ly.anoma.hex.keyboard.VoiceOnly
-import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
@@ -69,18 +73,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class Page(val title: Int) {
-    Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
-    Labs(R.string.settings_labs),
-    Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
-    TopRow(R.string.settings_top_row), EmojiPlace(R.string.settings_emoji_key),
+    Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard),
+    Appearance(R.string.settings_appearance), Privacy(R.string.settings_privacy), Labs(R.string.settings_labs),
+    Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout),
+    TopRow(R.string.settings_top_row), EmojiPlace(R.string.settings_emoji_key), OneHand(R.string.one_handed),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color);
     val parent get() = when (this) {
-        Diagnostics, KeyColors -> Labs
+        Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
-        Layout, Height, TopRow, EmojiPlace -> Keyboard
+        TopRow, OneHand, KeyColors -> Appearance
+        Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
         else -> Home
@@ -95,15 +100,11 @@ internal val Style.label get() = when (this) {
     Style.Verbatim -> R.string.style_verbatim
 }
 
-/** A Settings › Keyboard › Height step's name, as Gboard names its keyboard heights. */
-internal val KeyboardHeight.label get() = when (this) {
-    KeyboardHeight.ExtraShort -> R.string.keyboard_height_extra_short
-    KeyboardHeight.Short -> R.string.keyboard_height_short
-    KeyboardHeight.MidShort -> R.string.keyboard_height_mid_short
-    KeyboardHeight.Normal -> R.string.keyboard_height_normal
-    KeyboardHeight.MidTall -> R.string.keyboard_height_mid_tall
-    KeyboardHeight.Tall -> R.string.keyboard_height_tall
-    KeyboardHeight.ExtraTall -> R.string.keyboard_height_extra_tall
+/** A Settings › Оформление › One-handed choice's name. */
+internal val OneHand.label get() = when (this) {
+    OneHand.Off -> R.string.one_hand_off
+    OneHand.Left -> R.string.one_hand_left
+    OneHand.Right -> R.string.one_hand_right
 }
 
 /** A Settings › Keyboard › Emoji key place's name. */
@@ -245,8 +246,16 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
-    val keyColors = remember(revision) { typing.keyColors }
+    // Settings › Оформление: the keys' colours and look, their sound and taps, the number row, one hand and height.
     val keyColor = remember(revision) { typing.keyColor }
+    val keyBorders = remember(revision) { typing.keyBorders }
+    val keyCorner = remember(revision) { typing.keyCorner }
+    val letterSize = remember(revision) { typing.letterSize }
+    val keyHints = remember(revision) { typing.keyHints }
+    val keySound = remember(revision) { typing.keySound }
+    val soundVolume = remember(revision) { typing.soundVolume }
+    val hapticStrength = remember(revision) { typing.hapticStrength }
+    val oneHand = remember(revision) { typing.oneHand }
     val testOnHome = remember(revision) { typing.testKeyboardOnHome }
     // A hidden field or leaving Labs shows the saved line again, never an unsaved draft.
     LaunchedEffect(page, signature) { if (page != Page.Labs || !signature) signatureDraft = speech.signatureText }
@@ -389,7 +398,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }) { practice = it }
                         Updates.HomeCard()
                         Card {
-                            listOf(Page.Dictation, Page.Keyboard, Page.Privacy, Page.Labs).forEachIndexed { i, dest ->
+                            listOf(Page.Dictation, Page.Keyboard, Page.Appearance, Page.Privacy, Page.Labs).forEachIndexed { i, dest ->
                                 if (i != 0) Rule()
                                 Entry(stringResource(dest.title), action = { open(dest) })
                             }
@@ -559,15 +568,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.settings_keyboard_layout),
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,
                                 selectedLayout?.label ?: stringResource(R.string.settings_automatic), { open(Page.Layout) })
-                            Rule(); Entry(stringResource(R.string.settings_keyboard_height), value = stringResource(height.label), action = { open(Page.Height) })
                             Rule(); Toggle(stringResource(R.string.settings_space_hold), stringResource(R.string.settings_space_hold_detail),
                                 spaceHold) { typing.spaceHoldDictates = it }
                             Rule(); Toggle(stringResource(R.string.settings_space_swipe), stringResource(R.string.settings_space_swipe_detail),
                                 spaceSwipe) { typing.spaceSwipeLanguage = it }
                             Rule(); Entry(stringResource(R.string.settings_emoji_key), note = stringResource(R.string.settings_emoji_key_detail),
                                 value = stringResource(emojiPlace.label), action = { open(Page.EmojiPlace) })
-                            Rule(); Entry(stringResource(R.string.settings_top_row), note = stringResource(R.string.settings_top_row_detail),
-                                action = { open(Page.TopRow) })
                             Rule(); Toggle(stringResource(R.string.settings_russian_layout), stringResource(R.string.settings_russian_layout_detail),
                                 russianLayout) { typing.russianLayout = it }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
@@ -581,7 +587,47 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.settings_personal_dictionary), stringResource(R.string.settings_personal_dictionary_detail), "↗",
                                 { context.startActivity(Intent(Settings.ACTION_USER_DICTIONARY_SETTINGS)) })
                             Rule(); Toggle(stringResource(R.string.settings_popups), stringResource(R.string.settings_popups_detail), popups) { typing.popups = it }
-                            Rule(); Toggle(stringResource(R.string.settings_haptics), stringResource(R.string.settings_haptics_detail), haptics) { typing.haptics = it }
+                        }
+                        // With Labs › Keyboard › Test keyboard on Home, the field is on Home instead.
+                        if (!testOnHome) PracticeCard(practice) { practice = it }
+                    }
+                    // Settings › Оформление: how the keys look, sound and feel, and the shape they take — every
+                    // change tries itself in the practice field below.
+                    Page.Appearance -> {
+                        Card {
+                            Entry(stringResource(R.string.key_colors), value = stringResource(keyColor.label), action = { open(Page.KeyColors) })
+                            Rule(); Toggle(stringResource(R.string.key_borders), stringResource(R.string.key_borders_detail),
+                                keyBorders) { typing.keyBorders = it }
+                            Rule(); SlideRow(stringResource(R.string.key_corner), keyCorner, KeyLooks.CORNER_MIN..KeyLooks.CORNER_MAX, "dp") {
+                                typing.keyCorner = it }
+                            Rule(); SlideRow(stringResource(R.string.letter_size), letterSize, KeyLooks.LETTER_MIN..KeyLooks.LETTER_MAX, "%") {
+                                typing.letterSize = it }
+                            Rule(); Toggle(stringResource(R.string.key_hints), stringResource(R.string.key_hints_detail),
+                                keyHints) { typing.keyHints = it }
+                        }
+                        Card {
+                            Toggle(stringResource(R.string.key_sound), stringResource(R.string.key_sound_detail),
+                                keySound) { typing.keySound = it }
+                            if (keySound) {
+                                Rule(); SlideRow(stringResource(R.string.sound_volume), soundVolume, 0..100, "%") { typing.soundVolume = it }
+                            }
+                            Rule(); Toggle(stringResource(R.string.settings_haptics), stringResource(R.string.settings_haptics_detail),
+                                haptics) { typing.haptics = it }
+                            if (haptics) {
+                                Rule(); SlideRow(stringResource(R.string.haptic_strength), hapticStrength, 0..100, "%") { typing.hapticStrength = it }
+                            }
+                        }
+                        Card {
+                            Toggle(stringResource(R.string.number_row), stringResource(R.string.number_row_detail),
+                                numberRow) { typing.numberRow = it }
+                            Rule(); Entry(stringResource(R.string.one_handed), stringResource(R.string.one_handed_detail),
+                                value = stringResource(oneHand.label), action = { open(Page.OneHand) })
+                            Rule(); SlideRow(stringResource(R.string.settings_keyboard_height), height.percent,
+                                KeyboardHeight.MIN..KeyboardHeight.MAX, "%") { typing.height = KeyboardHeight.of(it) }
+                        }
+                        Card {
+                            Entry(stringResource(R.string.settings_top_row), note = stringResource(R.string.settings_top_row_detail),
+                                action = { open(Page.TopRow) })
                         }
                         // With Labs › Keyboard › Test keyboard on Home, the field is on Home instead.
                         if (!testOnHome) PracticeCard(practice) { practice = it }
@@ -705,9 +751,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.letter_symbols), stringResource(R.string.letter_symbols_detail),
                                     letterSymbols) { typing.letterSymbols = it }
                                 Rule()
-                                Toggle(stringResource(R.string.number_row), stringResource(R.string.number_row_detail),
-                                    numberRow) { typing.numberRow = it }
-                                Rule()
                                 Toggle(stringResource(R.string.local_currency), stringResource(R.string.local_currency_detail),
                                     localCurrency) { typing.localCurrency = it }
                                 Rule()
@@ -780,15 +823,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),
                                     volumeInMenu) { typing.volumeInMenu = it }
                                 Rule()
-                                // Labs › Keyboard › Key colors: iPhone Hex's key themes, the keys only. Off, the keys are
-                                // Automatic's whatever Color says; the choice is kept for the next time it is on.
-                                Toggle(stringResource(R.string.key_colors), null, keyColors) { typing.keyColors = it }
-                                if (keyColors) {
-                                    Rule()
-                                    Entry(stringResource(R.string.key_color), value = stringResource(keyColor.label),
-                                        action = { open(Page.KeyColors) })
-                                }
-                                Rule()
                                 Toggle(stringResource(R.string.test_keyboard_on_home), stringResource(R.string.test_keyboard_on_home_detail),
                                     testOnHome) { typing.testKeyboardOnHome = it }
                             }
@@ -803,11 +837,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                     }
-                    // Gboard's list of heights, Normal in the middle; the keyboard changes the next time it opens.
-                    Page.Height -> Card {
-                        KeyboardHeight.entries.forEachIndexed { i, it ->
+                    // Settings › Оформление › One-handed: off, or the keys hugging one side of the screen.
+                    Page.OneHand -> Card {
+                        OneHand.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == height) "✓" else "", action = { typing.height = it; open(Page.Keyboard) })
+                            Entry(stringResource(it.label), value = if (it == oneHand) "✓" else "",
+                                action = { typing.oneHand = it; open(Page.Appearance) })
                         }
                     }
                     // Settings › Keyboard › Emoji key: where the emoji key shows; Both is what it always was.
@@ -818,7 +853,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 action = { typing.emojiKeyPlace = it; open(Page.Keyboard) })
                         }
                     }
-                    // Settings › Keyboard › Top row: the strip's buttons, each shown or hidden and moved up
+                    // Settings › Оформление › Top row: the strip's buttons, each shown or hidden and moved up
                     // and down, and the row's end. The strip shows the buttons only while it is free.
                     Page.TopRow -> {
                         Label(stringResource(R.string.top_row_note), muted = true, size = 14, lines = Int.MAX_VALUE)
@@ -837,10 +872,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                     }
+                    // Settings › Оформление › Key colors: iPhone Hex's themes, the keys only.
                     Page.KeyColors -> Card {
                         KeyColor.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "", action = { typing.keyColor = it; open(Page.Labs) })
+                            Entry(stringResource(it.label), value = if (it == keyColor) "✓" else "", action = { typing.keyColor = it; open(Page.Appearance) })
                         }
                     }
                     Page.Styles -> Card {
@@ -948,6 +984,28 @@ private fun percent(state: FluidModelState.Downloading): Int =
             .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
             Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
         }
+    }
+}
+
+/** One of Settings › Оформление's sliders: its name, the value it stands at with [unit] (dp or %), and the bar
+ * itself. Whole dp move one by one; percents five at a time, the keyboard rebuilding at each step it lands on. */
+@Composable private fun SlideRow(title: String, at: Int, range: IntRange, unit: String, change: (Int) -> Unit) {
+    val span = range.last - range.first
+    val step = if (span <= 20) 1 else 5
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label(title, weight = FontWeight.Medium, mod = Modifier.weight(1f))
+            Label("$at $unit", muted = true, size = 14)
+        }
+        Slider(value = at.toFloat(), onValueChange = { change(it.toInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (span / step - 1).coerceAtLeast(0),
+            colors = SliderDefaults.colors(
+                thumbColor = colorResource(R.color.ink),
+                activeTrackColor = colorResource(R.color.ink),
+                inactiveTrackColor = colorResource(R.color.modifier),
+                activeTickColor = colorResource(R.color.sheet),
+                inactiveTickColor = colorResource(R.color.sheet)))
     }
 }
 

@@ -2,6 +2,9 @@ package ly.anoma.hex.typing
 
 import android.content.SharedPreferences
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyboardHeight
+import ly.anoma.hex.keyboard.KeyColor
+import ly.anoma.hex.keyboard.OneHand
 import ly.anoma.hex.keyboard.StripTool
 import ly.anoma.hex.keyboard.TopRowTools
 import org.junit.Assert.assertEquals
@@ -89,5 +92,69 @@ class TypingPreferencesTest {
         assertFalse(typing.topRowRight)
         typing.topRowRight = true
         assertTrue(typing.topRowRight)
+    }
+
+    @Test fun theKeysKeepTheLookTheyAlwaysHadUntilAppearanceChangesIt() {
+        val typing = preferences()
+        assertEquals(KeyColor.Automatic, typing.keyColor)
+        assertFalse(typing.keyBorders)
+        assertEquals(7, typing.keyCorner)
+        assertEquals(100, typing.letterSize)
+        assertTrue(typing.keyHints)
+        assertTrue(typing.keySound)
+        assertEquals(100, typing.soundVolume)
+        assertEquals(100, typing.hapticStrength)
+        assertEquals(OneHand.Off, typing.oneHand)
+        assertEquals(KeyboardHeight.Normal, typing.height)
+    }
+
+    @Test fun theKeysLookSavesAndReadsBack() {
+        val typing = preferences()
+        typing.keyColor = KeyColor.Burgundy
+        typing.keyBorders = true
+        typing.keyCorner = 12
+        typing.letterSize = 80
+        typing.keyHints = false
+        typing.keySound = false
+        typing.soundVolume = 30
+        typing.hapticStrength = 60
+        typing.oneHand = OneHand.Left
+        assertEquals(KeyColor.Burgundy, typing.keyColor)
+        assertTrue(typing.keyBorders)
+        assertEquals(12, typing.keyCorner)
+        assertEquals(80, typing.letterSize)
+        assertFalse(typing.keyHints)
+        assertFalse(typing.keySound)
+        assertEquals(30, typing.soundVolume)
+        assertEquals(60, typing.hapticStrength)
+        assertEquals(OneHand.Left, typing.oneHand)
+    }
+
+    @Test fun aThemeChosenUnderTheOldLabFlagPlaysWithoutIt() {
+        // The flag Labs gated the colours with is gone; the choice it kept is the one that reads now.
+        val memory = Memory()
+        memory.values["keyColors"] = false
+        memory.values[TypingPreferences.KEY_COLOR] = "burgundy"
+        assertEquals(KeyColor.Burgundy, TypingPreferences(memory).keyColor)
+    }
+
+    @Test fun theHeightSliderKeepsAnOlderStepsChoice() {
+        val memory = Memory()
+        memory.values[TypingPreferences.HEIGHT] = "tall"
+        assertEquals(117, TypingPreferences(memory).height.percent)
+        val moved = TypingPreferences(memory)
+        moved.height = KeyboardHeight.of(85)
+        assertEquals(85, moved.height.percent)
+        assertEquals(85, TypingPreferences(memory).height.percent)
+    }
+
+    @Test fun theTapsLevelIsZeroWhileTheHapticsSwitchIsOff() {
+        val typing = preferences()
+        assertTrue(typing.haptics)
+        assertEquals(100, typing.hapticLevel)
+        typing.hapticStrength = 40
+        assertEquals(40, typing.hapticLevel)
+        typing.haptics = false
+        assertEquals(0, typing.hapticLevel)
     }
 }

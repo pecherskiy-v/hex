@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import java.security.MessageDigest
 import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.KeyboardHeight
+import ly.anoma.hex.keyboard.KeyboardMetrics
 import ly.anoma.hex.keyboard.KeyColor
+import ly.anoma.hex.keyboard.OneHand
 import ly.anoma.hex.keyboard.StripTool
 import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.speech.Spoken
@@ -53,7 +55,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var letterSymbols: Boolean
         get() = prefs.getBoolean("letterSymbols", false)
         set(value) { prefs.edit().putBoolean("letterSymbols", value).apply() }
-    /** Labs › Keyboard › Number row: the digits above the letters. Off by default. */
+    /** Settings › Оформление › Number row: the digits above the letters. Off by default. */
     var numberRow: Boolean
         get() = prefs.getBoolean(NUMBER_ROW, false)
         set(value) { prefs.edit().putBoolean(NUMBER_ROW, value).apply() }
@@ -125,10 +127,11 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var voiceBarFromMenu: Boolean
         get() = prefs.getBoolean(VOICE_BAR_FROM_MENU, false)
         set(value) { prefs.edit().putBoolean(VOICE_BAR_FROM_MENU, value).apply() }
-    /** Settings › Keyboard › Height: Normal until another step is chosen. */
+    /** Settings › Оформление › Height: whole percents of Normal. The seven steps an older Hex kept read as
+     * their own percents until the slider is moved. */
     var height: KeyboardHeight
-        get() = KeyboardHeight.of(prefs.getString(HEIGHT, null))
-        set(value) { prefs.edit().putString(HEIGHT, value.key).apply() }
+        get() = KeyboardHeight.of(prefs.getInt(HEIGHT_PERCENT, KeyboardHeight.of(prefs.getString(HEIGHT, null)).percent))
+        set(value) { prefs.edit().putInt(HEIGHT_PERCENT, value.percent).apply() }
     /** Settings › Keyboard › Space hold: a still hold of the space bar dictates (push to talk), as the Hex
      * key's does. On by default; off, the hold does nothing and the press goes on to type its space. */
     var spaceHoldDictates: Boolean
@@ -156,16 +159,49 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var topRowRight: Boolean
         get() = prefs.getBoolean(TOP_ROW_RIGHT, false)
         set(value) { prefs.edit().putBoolean(TOP_ROW_RIGHT, value).apply() }
-    /** Labs › Keyboard › Key colors: the keys in [keyColor]'s colours, off by default. */
-    var keyColors: Boolean
-        get() = prefs.getBoolean(KEY_COLORS, false)
-        set(value) { prefs.edit().putBoolean(KEY_COLORS, value).apply() }
-    /** Labs › Keyboard › Key colors › Color: Automatic until a theme is chosen; kept while the lab is off. */
+    /** Settings › Оформление › Key colors: Automatic until a theme is chosen. Once a Labs flag, the choice it
+     * kept while the flag was off is the one that plays now. */
     var keyColor: KeyColor
         get() = KeyColor.of(prefs.getString(KEY_COLOR, null))
         set(value) { prefs.edit().putString(KEY_COLOR, value.key).apply() }
-    /** The colours the keys are drawn in: [keyColor] while the lab is on, else Automatic. */
-    val drawnKeyColor get() = if (keyColors) keyColor else KeyColor.Automatic
+    /** Settings › Оформление › Key borders: a rim drawn around each keycap, off (the keys as they always were)
+     * by default. */
+    var keyBorders: Boolean
+        get() = prefs.getBoolean(KEY_BORDERS, false)
+        set(value) { prefs.edit().putBoolean(KEY_BORDERS, value).apply() }
+    /** Settings › Оформление › Corner rounding: the keycaps' corner radius in dp; kept as stored and drawn
+     * within [KeyLooks]' bounds. */
+    var keyCorner: Int
+        get() = prefs.getInt(KEY_CORNER, KeyboardMetrics.CORNER.toInt())
+        set(value) { prefs.edit().putInt(KEY_CORNER, value).apply() }
+    /** Settings › Оформление › Letter size: whole percents of the letters' drawn size, 100 theirs. */
+    var letterSize: Int
+        get() = prefs.getInt(LETTER_SIZE, 100)
+        set(value) { prefs.edit().putInt(LETTER_SIZE, value).apply() }
+    /** Settings › Оформление › Corner hints: the small digits and symbols in the keys' corners, on by default. */
+    var keyHints: Boolean
+        get() = prefs.getBoolean(KEY_HINTS, true)
+        set(value) { prefs.edit().putBoolean(KEY_HINTS, value).apply() }
+    /** Settings › Оформление › Sound: the phone's key click as a key goes down, on (as it always was, while
+     * the system's Touch sounds are on) by default. */
+    var keySound: Boolean
+        get() = prefs.getBoolean(KEY_SOUND, true)
+        set(value) { prefs.edit().putBoolean(KEY_SOUND, value).apply() }
+    /** Settings › Оформление › Sound volume: whole percents of the key click's own volume. */
+    var soundVolume: Int
+        get() = prefs.getInt(SOUND_VOLUME, 100)
+        set(value) { prefs.edit().putInt(SOUND_VOLUME, value).apply() }
+    /** Settings › Оформление › Vibration strength: whole percents, 100 the phone's own effects as they always
+     * were. */
+    var hapticStrength: Int
+        get() = prefs.getInt(HAPTIC_STRENGTH, 100)
+        set(value) { prefs.edit().putInt(HAPTIC_STRENGTH, value).apply() }
+    /** The strength the keys' taps play at, 0 while the Haptics switch is off. */
+    val hapticLevel get() = if (haptics) hapticStrength else 0
+    /** Settings › Оформление › One-handed keyboard: the keys narrow and hug the screen's left or right. */
+    var oneHand: OneHand
+        get() = OneHand.of(prefs.getString(ONE_HAND, null))
+        set(value) { prefs.edit().putString(ONE_HAND, value.key).apply() }
     /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). Off by default. */
     var testKeyboardOnHome: Boolean
         get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, false)
@@ -207,6 +243,8 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val VOICE_ONLY = "voiceOnly"
         const val VOICE_BAR_FROM_MENU = "voiceBarFromMenu"
         const val HEIGHT = "keyboardHeight"
+        /** The height slider's own whole percents, beside the steps an older Hex kept in [HEIGHT]. */
+        const val HEIGHT_PERCENT = "keyboardHeightPercent"
         const val SPACE_HOLD_DICTATES = "spaceHoldDictates"
         const val SPACE_SWIPE_LANGUAGE = "spaceSwipeLanguage"
         const val EMOJI_KEY_PLACE = "emojiKeyPlace"
@@ -215,8 +253,15 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val TOP_ROW_RIGHT = "topRowRight"
         const val HEX_KEY_LEFT = "hexKeyLeft"
         const val VOLUME_IN_MENU = "volumeInMenu"
-        const val KEY_COLORS = "keyColors"
         const val KEY_COLOR = "keyColor"
+        const val KEY_BORDERS = "keyBorders"
+        const val KEY_CORNER = "keyCorner"
+        const val LETTER_SIZE = "letterSize"
+        const val KEY_HINTS = "keyHints"
+        const val KEY_SOUND = "keySound"
+        const val SOUND_VOLUME = "soundVolume"
+        const val HAPTIC_STRENGTH = "hapticStrength"
+        const val ONE_HAND = "oneHand"
         const val TEST_KEYBOARD_ON_HOME = "testKeyboardOnHome"
     }
 }

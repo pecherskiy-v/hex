@@ -121,6 +121,7 @@
     <!-- Settings -->
     <string name="settings_dictation">Dictation</string>
     <string name="settings_keyboard">Keyboard</string>
+    <string name="settings_appearance">Appearance</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_style">Style</string>
     <string name="style_polished">Polished</string>
@@ -175,13 +176,6 @@
     <string name="top_row_align_right">Right</string>
     <string name="top_row_move_up">Move up</string>
     <string name="top_row_move_down">Move down</string>
-    <string name="keyboard_height_extra_short">Extra short</string>
-    <string name="keyboard_height_short">Short</string>
-    <string name="keyboard_height_mid_short">Mid-short</string>
-    <string name="keyboard_height_normal">Normal</string>
-    <string name="keyboard_height_mid_tall">Mid-tall</string>
-    <string name="keyboard_height_tall">Tall</string>
-    <string name="keyboard_height_extra_tall">Extra tall</string>
     <string name="settings_autocorrect">Autocorrect</string>
     <string name="settings_autocorrect_detail">Fixes typos when you press space</string>
     <string name="settings_spatial">Spatial autocorrect</string>
@@ -288,9 +282,27 @@
     <string name="hex_key_left_detail">Moves the Hex key you hold to talk to the left end of the suggestion strip</string>
     <string name="volume_in_menu">Volume in the Hex menu</string>
     <string name="volume_in_menu_detail">Adds Volume to the Hex menu, which opens the phone’s volume controls</string>
-    <!-- Labs › Keyboard › Key colors, iPhone Hex's words. -->
+    <!-- Settings › Оформление › Key colors and the keys' look, iPhone Hex's words where it has them. -->
     <string name="key_colors">Key colors</string>
     <string name="key_color">Color</string>
+    <string name="key_borders">Key borders</string>
+    <string name="key_borders_detail">Draws a rim around each key</string>
+    <string name="key_corner">Corner rounding</string>
+    <string name="letter_size">Letter size</string>
+    <string name="key_hints">Corner hints</string>
+    <string name="key_hints_detail">The small digits and symbols in the keys’ corners</string>
+    <!-- The keys' sound and taps. -->
+    <string name="key_sound">Sound on key press</string>
+    <string name="key_sound_detail">The phone’s key click, while its touch sounds are on, at the volume below</string>
+    <string name="sound_volume">Sound volume</string>
+    <string name="haptic_strength">Vibration strength</string>
+    <!-- Settings › Оформление › One-handed keyboard: its choices, and the arrow that gives the keys their width back. -->
+    <string name="one_handed">One-handed keyboard</string>
+    <string name="one_handed_detail">Narrows the keys to one side of the screen; the arrow beside them brings them back</string>
+    <string name="one_hand_off">Off</string>
+    <string name="one_hand_left">Left</string>
+    <string name="one_hand_right">Right</string>
+    <string name="one_hand_restore">Full-width keyboard</string>
     <string name="key_color_black">Black</string>
     <string name="key_color_white">White</string>
     <string name="key_color_navy">Navy</string>

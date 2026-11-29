@@ -53,7 +53,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
     private fun px(value: Float) = (value * density).roundToInt()
-    private val caps = KeyCaps(context, host.paints, KeyRows.labelBase(resources)) { ime.feedback.haptics }
+    private val caps = KeyCaps(context, host.paints, KeyRows.labelBase(resources), { ime.feedback.hapticLevel },
+        // Settings › Оформление › Sound: the key click at its volume, null while the switch is off.
+        { if (ime.feedback.keySound) KeyLooks.volume(ime.feedback.soundVolume) else null }, ime.feedback.letterSize)
     private val ink = caps.ink
     private val modifier = caps.modifier
     private val quiet = caps.paints.quiet
@@ -72,7 +74,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val under = pitch - key - top
     }
     private val plain = Band(rowHeight, keyHeight)
-    // Labs › Keyboard › Number row: Gboard's sizes for it and for the letter rows under it ([KeyRows.withNumberRow]).
+    // Settings › Оформление › Number row: Gboard's sizes for it and for the letter rows under it ([KeyRows.withNumberRow]).
     private val numberRows = KeyRows.withNumberRow(rowSize, landscape)
     private val digitBand = Band(px(numberRows.digits.pitch), px(numberRows.digits.key))
     private val letterBand = Band(px(numberRows.letters.pitch), px(numberRows.letters.key))
@@ -398,7 +400,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val lines = page.lines
         val columns = KeyboardMetrics.columns(lines).toFloat()
         val side = KeyboardMetrics.sideWidth(page, lines)
-        // Labs › Keyboard › Number row: the digits above the letters, in a row of their own.
+        // Settings › Оформление › Number row: the digits above the letters, in a row of their own.
         page.digits?.let { addDigitRow(it, columns) }
         val bands = bands(page)
         for ((index, line) in lines.withIndex()) {
@@ -451,7 +453,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 // wherever a layout draws their letters. A local currency takes $'s place on d.
                 val symbol = if (letterHolds) LetterFeedback.letterSymbol(c, topRow = index == 0,
                     currency = currency) else null
-                k.hint(digit?.toString() ?: symbol?.toString())
+                // Settings › Оформление › Corner hints: off, no small digit or symbol sits in a key's corner.
+                k.hint(if (ime.feedback.keyHints) digit?.toString() ?: symbol?.toString() else null)
                 fun holds() = if (symbols) LetterFeedback.symbolHolds(c, currency)
                     else LetterFeedback.holds(cased(c).single(), language.layoutCode, digit, letterHolds,
                         topRow = index == 0, currency = currency)
@@ -623,7 +626,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private inner class PadBlock(private val cells: Float, private val top: Int, private val under: Int) : FrameLayout(context) {
         val lines = LinearLayout(context).apply { orientation = VERTICAL }
         private val column = ScrollView(context).apply {
-            background = GradientDrawable().apply { cornerRadius = KeyboardMetrics.CORNER * density; setColor(modifier) }
+            background = GradientDrawable().apply { cornerRadius = caps.paints.corner; setColor(modifier) }
             clipToOutline = true; isVerticalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER
         }
         private val items = LinearLayout(context).apply { orientation = VERTICAL }
@@ -707,7 +710,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             p.setRecentEmojiProvider(recents)
             p.setOnEmojiPickedListener { item ->
                 // Gboard's tap as an emoji is chosen; the picker's own view plays the click.
-                tap(context, ime.feedback.haptics, Tap.Press)
+                tap(context, ime.feedback.hapticLevel, Tap.Press)
                 ime.engine.type(item.emoji)
             }
             picker = p; addView(p, 0, LayoutParams(LayoutParams.MATCH_PARENT, height))
@@ -934,7 +937,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         (shiftIcon?.parent?.parent as? View)?.contentDescription = shiftDescription(page)
     }
 
-    /** Labs › Key colors: in a Send, Go, Search or Done field a theme's enter key takes its action colour under a
+    /** Settings › Оформление › Key colors: in a Send, Go, Search or Done field a theme's enter key takes its action colour under a
      * white symbol or label, as iPhone Hex's; elsewhere, and always with Automatic, it is a special key. */
     private fun actionColors(enter: KeyCap, page: KeyboardPage, fill: Int = modifier) {
         if (caps.paints.color == KeyColor.Automatic) return

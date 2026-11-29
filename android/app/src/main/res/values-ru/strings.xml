@@ -113,6 +113,7 @@
     <!-- Настройки -->
     <string name="settings_dictation">Диктовка</string>
     <string name="settings_keyboard">Клавиатура</string>
+    <string name="settings_appearance">Оформление</string>
     <string name="settings_privacy">Приватность</string>
     <string name="settings_style">Стиль</string>
     <string name="style_polished">Обработанный</string>
@@ -164,13 +165,6 @@
     <string name="top_row_align_right">Справа</string>
     <string name="top_row_move_up">Выше</string>
     <string name="top_row_move_down">Ниже</string>
-    <string name="keyboard_height_extra_short">Очень низкая</string>
-    <string name="keyboard_height_short">Низкая</string>
-    <string name="keyboard_height_mid_short">Ниже средней</string>
-    <string name="keyboard_height_normal">Обычная</string>
-    <string name="keyboard_height_mid_tall">Выше средней</string>
-    <string name="keyboard_height_tall">Высокая</string>
-    <string name="keyboard_height_extra_tall">Очень высокая</string>
     <string name="settings_autocorrect">Автоисправление</string>
     <string name="settings_autocorrect_detail">Исправляет опечатки при нажатии пробела</string>
     <string name="settings_spatial">Пространственное автоисправление</string>
@@ -283,6 +277,22 @@
     <string name="volume_in_menu_detail">Добавляет «Громкость» в меню Hex: открываются настройки громкости телефона</string>
     <string name="key_colors">Цвета клавиш</string>
     <string name="key_color">Цвет</string>
+    <string name="key_borders">Рамки клавиш</string>
+    <string name="key_borders_detail">Рисует рамку вокруг каждой клавиши</string>
+    <string name="key_corner">Скругление углов</string>
+    <string name="letter_size">Размер букв</string>
+    <string name="key_hints">Подсказки в углах</string>
+    <string name="key_hints_detail">Мелкие цифры и символы в углах клавиш</string>
+    <string name="key_sound">Звук нажатия</string>
+    <string name="key_sound_detail">Щелчок клавиш телефона, пока включены системные звуки касания, на громкости ниже</string>
+    <string name="sound_volume">Громкость звука</string>
+    <string name="haptic_strength">Сила вибрации</string>
+    <string name="one_handed">Клавиатура одной рукой</string>
+    <string name="one_handed_detail">Сужает клавиатуру и прижимает её к краю экрана; стрелка рядом возвращает обычную ширину</string>
+    <string name="one_hand_off">Выкл</string>
+    <string name="one_hand_left">Влево</string>
+    <string name="one_hand_right">Вправо</string>
+    <string name="one_hand_restore">Вернуть полную клавиатуру</string>
     <string name="key_color_black">Чёрный</string>
     <string name="key_color_white">Белый</string>
     <string name="key_color_navy">Тёмно-синий</string>

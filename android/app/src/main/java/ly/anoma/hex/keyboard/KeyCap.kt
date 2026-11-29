@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 
 /** One key. The whole view is its touch target; its padding places the drawn keycap (KeyRowLayout sets it). */
 internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints, description: String,
-                      private val haptics: () -> Boolean, click: () -> Unit) : FrameLayout(context) {
+                      private val hapticLevel: () -> Int, private val soundVolume: () -> Float?, click: () -> Unit) : FrameLayout(context) {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     var label: TextView? = null
     /** The label's size in dp at Gboard's letter keycap; the drawn size follows this key's keycap ([KeyLabels]). */
@@ -49,21 +49,27 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
         fill(fill)
         addView(face, LayoutParams(-1, -1))
     }
-    /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. */
+    /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. With
+     * Settings › Оформление › Key borders on, each shape carries a hair of the rim the pop-up's edge takes. */
     fun fill(fill: Int, pressed: Int = paints.pressed) {
-        fun shape(c: Int) = GradientDrawable().apply { cornerRadius = KeyboardMetrics.CORNER * resources.displayMetrics.density; setColor(c) }
+        fun shape(c: Int) = GradientDrawable().apply {
+            cornerRadius = paints.corner; setColor(c)
+            if (paints.borders) setStroke((resources.displayMetrics.density).roundToInt(), paints.popupRim)
+        }
         face.background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
             addState(intArrayOf(), shape(fill))
         }
     }
     // A tap as each key goes down, as on Gboard. The click is the system's own, so it follows Touch
-    // sounds as iPhone Hex's follows Keyboard clicks (AudioManager.playSoundEffect checks the setting).
+    // sounds as iPhone Hex's follows Keyboard clicks (AudioManager.playSoundEffect checks the setting);
+    // Оформление's Sound switch and volume stand under it, at null while it is off.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             downAt = event.eventTime
-            tap(context, haptics(), Tap.Press)
-            context.getSystemService(AudioManager::class.java)?.playSoundEffect(sound)
+            tap(context, hapticLevel(), Tap.Press)
+            val volume = soundVolume()
+            if (volume != null) context.getSystemService(AudioManager::class.java)?.playSoundEffect(sound, volume)
         }
         if (event.actionMasked == MotionEvent.ACTION_UP) liftAt = event.eventTime
         return super.dispatchTouchEvent(event)
@@ -71,7 +77,7 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     /** A key that acts as it lifts lifted: Gboard's second, lighter tick, only after a press of
      * [KeyboardMetrics.RELEASE_TICK_MS] or more (Gboard: none at 190 ms, one at 200 ms). */
     fun typedOnLift() {
-        if (liftAt - downAt >= KeyboardMetrics.RELEASE_TICK_MS) tap(context, haptics(), Tap.Release)
+        if (liftAt - downAt >= KeyboardMetrics.RELEASE_TICK_MS) tap(context, hapticLevel(), Tap.Release)
     }
     /** Row 1's digit, small in the corner, quiet enough that the key still reads as its letter. */
     fun hint(text: String?) {
@@ -135,19 +141,22 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     }
 }
 
-/** Builds keys with the keyboard's colours and haptics setting. */
+/** Builds keys with the keyboard's colours, haptics and sound, and Оформление's letter size. */
 internal class KeyCaps(private val context: Context, val paints: KeyPaints, private val labelBase: Float,
-                       private val haptics: () -> Boolean) {
+                       private val hapticLevel: () -> Int, private val soundVolume: () -> Float?, letters: Int) {
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+    /** Settings › Оформление › Letter size, as a share of the letters' own size. */
+    private val letters = KeyLooks.letterScale(letters)
     val ink = paints.ink
     val key = paints.key
     val modifier = paints.modifier
 
     /** Letters are Gboard's size (19.4 dp capitals) on its Pixel 8 keycap; labels such as ?123 are smaller. [size]
-     * is in dp at that keycap: the drawn size follows each key's own ([KeyLabels]). */
+     * is in dp at that keycap: the drawn size follows each key's own ([KeyLabels]). The letter size scales the
+     * keys' own characters — letters and digits at 26 dp — and never the ?123, ABC and enter labels. */
     fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, click: () -> Unit): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, haptics, click)
-        c.labelSize = size; c.labelBase = labelBase
+        val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
+        c.labelSize = if (size >= 25f) size * letters else size; c.labelBase = labelBase
         c.label = TextView(context).apply {
             text = s; useInter(if (size >= 20f) 400 else 500)
             gravity = Gravity.CENTER; includeFontPadding = false
@@ -157,7 +166,7 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
         return c
     }
     fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24): KeyCap {
-        val c = KeyCap(context, fill, paints, desc, haptics, click)
+        val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
         val image = ImageView(context).apply {
             setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
         }

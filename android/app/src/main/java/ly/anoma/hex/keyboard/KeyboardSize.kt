@@ -2,18 +2,13 @@ package ly.anoma.hex.keyboard
 
 import android.content.res.Resources
 
-/** Settings › Keyboard › Height, named as Gboard named its heights before it replaced them with Resize. Each step
- * is the rows' step as a share of Normal's, the screen's own ([KeyRows]); the gaps between rows stay, so only the
- * keys grow or shrink, as Gboard's Resize does (Gboard 15.1, emulator: from 0.69 to 1.62 of the step, its gaps
- * always 12 dp). The strip, the keys' widths and the space under the bottom row never change. Saved by [key]. */
-internal enum class KeyboardHeight(val key: String, val share: Float) {
-    ExtraShort("extra_short", 0.75f),
-    Short("short", 0.83f),
-    MidShort("mid_short", 0.92f),
-    Normal("normal", 1f),
-    MidTall("mid_tall", 1.08f),
-    Tall("tall", 1.17f),
-    ExtraTall("extra_tall", 1.25f);
+/** Settings › Оформление › Height, a slider of whole percents of Normal, as Gboard's Resize is one (its heights
+ * were steps before it). Each percent is the rows' step as a share of Normal's, the screen's own ([KeyRows]); the
+ * gaps between rows stay, so only the keys grow or shrink, as Gboard's Resize does (Gboard 15.1, emulator: from
+ * 0.69 to 1.62 of the step, its gaps always 12 dp). The strip, the keys' widths and the space under the bottom row
+ * never change. The seven steps an older Hex kept read as their own percents, so a choice survives the slider. */
+internal data class KeyboardHeight(val percent: Int) {
+    val share get() = percent / 100f
 
     /** [rows] at this height: the step scaled, the gap under the keys kept. */
     fun of(rows: RowSize): RowSize {
@@ -22,7 +17,16 @@ internal enum class KeyboardHeight(val key: String, val share: Float) {
     }
 
     companion object {
-        fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Normal
+        val Normal = KeyboardHeight(100)
+        /** The slider's ends: Gboard's Resize reaches about this far either way of its default. */
+        const val MIN = 70
+        const val MAX = 130
+        fun of(percent: Int) = KeyboardHeight(percent.coerceIn(MIN, MAX))
+        /** An older Hex's step keys, as the percents its slider stands at for them. */
+        fun of(key: String?) = of(when (key) {
+            "extra_short" -> 75; "short" -> 83; "mid_short" -> 92; "mid_tall" -> 108; "tall" -> 117; "extra_tall" -> 125
+            else -> 100
+        })
     }
 }
 

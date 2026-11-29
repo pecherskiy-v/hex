@@ -49,8 +49,8 @@ internal object Diagnostics {
         worker.execute { facts.value = collect(c) }
     }
 
-    /** What a key press plays, through KeyHaptics with its gate (Hex's Haptics switch). */
-    fun testTick(context: Context) = tap(context, TypingPreferences(context).haptics, Tap.Press)
+    /** What a key press plays, through KeyHaptics with its gate (Hex's Haptics switch at Оформление's strength). */
+    fun testTick(context: Context) = tap(context, TypingPreferences(context).hapticLevel, Tap.Press)
 
     /** A plainly stronger pulse on the same touch channel, without Hex's gates: felt here but not with Test tick means the
      * tick arrives too weak, or Hex's switch stops it; felt with neither means the phone stops touch vibration itself. */

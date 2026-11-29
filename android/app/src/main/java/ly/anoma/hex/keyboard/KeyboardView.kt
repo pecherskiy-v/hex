@@ -1,35 +1,58 @@
 package ly.anoma.hex.keyboard
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.view.children
 import androidx.core.view.doOnPreDraw
 import ly.anoma.hex.R
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.typing.Suggestion
+import kotlin.math.roundToInt
 
-/** The keyboard's root view: the strip, then the keys or the Hex menu in their place. */
-internal class KeyboardView(context: Context, private val ime: HexKeyboard) : LinearLayout(context), KeyboardSurface {
-    /** Labs › Keyboard › Key colors as these keys were built: another choice builds a new view. */
-    val paints = KeyPaints(context, ime.feedback.drawnKeyColor)
+/** The keyboard's root view: the strip, then the keys or the Hex menu in their place, all on one board —
+ * full width until Settings › Оформление › One-handed narrows it to a side, the arrow that gives it its
+ * width back beside it. */
+internal class KeyboardView(context: Context, private val ime: HexKeyboard) : FrameLayout(context), KeyboardSurface {
+    /** Settings › Оформление › Key colors, corner and borders as these keys were built: another choice builds a new view. */
+    val paints = KeyPaints(context, ime.feedback.keyColor, ime.feedback.keyCorner, ime.feedback.keyBorders)
     private val feedback = LetterFeedback(this, paints)
-    /** The rows' height these keys were built at (Settings › Keyboard › Height on this screen). */
+    /** The rows' height these keys were built at (Settings › Оформление › Height on this screen). */
     private val size = KeySize.of(resources, ime.feedback.height)
+    /** The rest of Оформление these keys were built with: letter size and corner hints included, each needing a new view. */
+    private val look = Look(ime.feedback.letterSize, ime.feedback.keyHints)
     private val strip = StripView(context, ime, this)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
     private val menu: SpeechMenu
     private var phase = SpeechPhase.Idle
     /** Where the key held for More characters was, so TalkBack's focus can go back to it. */
     private var heldAt: IntArray? = null
+    private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    /** The strip, the keys and the menu, narrower and hugging one side while One-handed is on. */
+    private val board = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    }
+    /** One-handed's arrow, on the side the keys leave empty: a tap gives the keyboard its width back. */
+    private val arrow = ImageView(context).apply {
+        imageTintList = ColorStateList.valueOf(context.getColor(R.color.ink))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.key)) }
+        contentDescription = context.getString(R.string.one_hand_restore)
+        setOnClickListener { ime.feedback.oneHand = OneHand.Off }
+        visibility = GONE
+    }
 
     init {
-        orientation = VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
         // On edge-to-edge IME windows the system draws its back and switcher buttons and the
         // gesture handle over the bottom of our window: 48 dp, which Android 14 and later report
         // as the caption bar inside systemBars (navigationBars alone is the 24 dp handle). Keys stay
@@ -45,16 +68,53 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
             insets
         }
         setBackgroundColor(context.getColor(R.color.keyboard))
-        addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, strip.stripHeight))
-        addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        board.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, strip.stripHeight))
+        board.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         menu = SpeechMenu(context, ime, strip::title, ::closeMenu).apply { visibility = GONE }
-        addView(menu, LayoutParams(-1, keys.menuHeight))
+        board.addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keys.menuHeight))
+        addView(arrow, LayoutParams(44 * resources.displayMetrics.density.roundToInt(), 44 * resources.displayMetrics.density.roundToInt()))
         status(SpeechPhase.Idle, context.getString(R.string.keyboard_hint_hold))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        placeBoard()
+    }
+
+    /** Settings › Оформление › One-handed: the board keeps a share of the keyboard's width and hugs the left
+     * or right of it, the arrow beside it on the empty side. Landscape keeps the full keyboard, its screen
+     * short enough already. */
+    private fun placeBoard() {
+        if (width == 0) return
+        val one = if (landscape) OneHand.Off else ime.feedback.oneHand
+        val p = board.layoutParams as FrameLayout.LayoutParams
+        p.width = if (one == OneHand.Off) LayoutParams.MATCH_PARENT
+        else ((width - paddingLeft - paddingRight) * one.share).roundToInt()
+        p.gravity = Gravity.TOP or (if (one == OneHand.Left) Gravity.LEFT else Gravity.RIGHT)
+        board.layoutParams = p
+        arrow.visibility = if (one == OneHand.Off) GONE else VISIBLE
+        if (one == OneHand.Off) return
+        // The arrow points the way the keyboard grows back, set just beside the board.
+        arrow.setImageResource(if (one == OneHand.Left) R.drawable.ic_arrow_right else R.drawable.ic_arrow_left)
+        val a = arrow.layoutParams as FrameLayout.LayoutParams
+        a.gravity = Gravity.CENTER_VERTICAL or (if (one == OneHand.Left) Gravity.LEFT else Gravity.RIGHT)
+        val beside = p.width + (6 * resources.displayMetrics.density).roundToInt()
+        a.leftMargin = if (one == OneHand.Left) beside else 0
+        a.rightMargin = if (one == OneHand.Left) 0 else beside
+        arrow.layoutParams = a
     }
 
     /** Whether these keys are still the size Settings asks for: a new height needs a new view. */
     fun sized(height: KeyboardHeight) = size.height == height
     fun colored(color: KeyColor) = paints.color == color
+    fun styled(letters: Int, hints: Boolean) = look == Look(letters, hints)
+    /** Whether the board still hugs the side Settings asks for: another one-handed choice needs a new view.
+     * A landscape keeps the full keyboard whatever the choice, so there it is always placed. */
+    fun placed(oneHand: OneHand) = landscape || oneHand == side
+
+    /** The one-handed side these keys were built at, Off in a landscape that keeps the full keyboard. */
+    private val side = if (landscape) OneHand.Off else ime.feedback.oneHand
 
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)
@@ -146,7 +206,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
             recording(from) && !recording(to) -> Tap.End
             else -> return
         }
-        tap(context, ime.feedback.haptics, cue)
+        tap(context, ime.feedback.hapticLevel, cue)
     }
     /** Labs › Keyboard › Hex key on the left changed: the strip moves its Hex key to that end. */
     fun hexKeySideChanged() = strip.placeHexKey()
@@ -155,3 +215,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
     /** The editor went away: the next one starts on the letters. */
     fun reset() { heldAt = null; closeMenu(); closeEmoji() }
 }
+
+/** The parts of Settings › Оформление's look that draw no colour of their own: the letters' size and the
+ * keys' corner hints, kept as the keys were built to tell a change needing a new view. */
+private data class Look(val letters: Int, val hints: Boolean)
