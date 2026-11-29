@@ -335,6 +335,17 @@
     <string name="kid_style_star">Stars</string>
     <string name="kid_style_heart">Hearts</string>
     <string name="kid_style_alternate">Taking turns</string>
+    <!-- Settings › Оформление › Own hold symbols: a held key's own options. -->
+    <string name="own_holds">Own hold symbols</string>
+    <string name="own_holds_detail">Your own symbols and strings a held key offers, before the standard ones</string>
+    <string name="own_holds_intro">For any letter key of the Russian and Latin rows: hold options of your own, one a line. A held key offers them first, before its standard ones.</string>
+    <string name="own_holds_key_hint">Key, one letter</string>
+    <string name="own_holds_options_hint">Options, one a line</string>
+    <string name="own_holds_problem_letter">Type one letter</string>
+    <string name="own_holds_problem_key">No key of the Russian or Latin rows shows that letter</string>
+    <string name="own_holds_problem_options">Type at least one option</string>
+    <string name="own_holds_problem_many">At most %1$d options</string>
+    <string name="own_holds_problem_long">Each option up to %1$d characters</string>
     <string name="test_keyboard_on_home">Test keyboard on Home</string>
     <string name="test_keyboard_on_home_detail">Puts the Test keyboard field on Home instead of the Keyboard page</string>
     <!-- Hex words files and Custom vocabulary's Word replacements (docs/specs/hex-words.md). -->

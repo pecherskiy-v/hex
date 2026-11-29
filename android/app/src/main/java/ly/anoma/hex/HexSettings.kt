@@ -66,6 +66,8 @@ import ly.anoma.hex.keyboard.VoiceOnly
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
+import ly.anoma.hex.typing.OwnHoldProblem
+import ly.anoma.hex.typing.OwnHolds
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.updates.Updates
 import ly.anoma.hex.words.ImportedWordsRows
@@ -86,11 +88,11 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
-    Themes(R.string.theme), KidStyle(R.string.kid_style);
+    Themes(R.string.theme), KidStyle(R.string.kid_style), OwnHolds(R.string.own_holds);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
-        TopRow, OneHand, KeyColors, Themes, KidStyle -> Appearance
+        TopRow, OneHand, KeyColors, Themes, KidStyle, OwnHolds -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -632,6 +634,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(R.string.kid_style), stringResource(R.string.kid_style_detail),
                                 value = stringResource(kidStyle.label), action = { open(Page.KidStyle) })
                         }
+                        // Own hold symbols stands apart too: what a held key offers, not how it looks.
+                        Card {
+                            Entry(stringResource(R.string.own_holds), stringResource(R.string.own_holds_detail),
+                                action = { open(Page.OwnHolds) })
+                        }
                         Card {
                             Toggle(stringResource(R.string.key_sound), stringResource(R.string.key_sound_detail),
                                 keySound) { typing.keySound = it }
@@ -926,6 +933,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 action = { typing.kidStyle = it; open(Page.Appearance) })
                         }
                     }
+                    Page.OwnHolds -> OwnHoldsPage(context, revision)
                     // Settings › Оформление › Key colors: iPhone Hex's themes, the keys only.
                     Page.KeyColors -> Card {
                         KeyColor.entries.forEachIndexed { i, it ->
@@ -1087,6 +1095,66 @@ private fun percent(state: FluidModelState.Downloading): Int =
         .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         Label(symbol, muted = !enabled)
     }
+}
+
+/** Settings › Оформление › Own hold symbols: the editor where any letter key of the Russian and Latin rows
+ * takes its own hold options, one a line, and the kept entries under it, each with its Remove. */
+@Composable private fun OwnHoldsPage(context: Context, revision: Int) {
+    val own = remember { OwnHolds(context) }
+    val kept = remember(revision) { own.entries() }
+    var letter by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<OwnHoldProblem?>(null) }
+    Label(stringResource(R.string.own_holds_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
+    Card {
+        OwnHoldField(letter, stringResource(R.string.own_holds_key_hint)) { typed ->
+            // One letter of the keys, the last one typed or pasted.
+            letter = typed.filter { it.lowercaseChar() in OwnHolds.letters }.takeLast(1); problem = null
+        }
+        Rule()
+        OwnHoldField(options, stringResource(R.string.own_holds_options_hint), singleLine = false) { options = it; problem = null }
+        Rule()
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Label(problem?.let { when (it) {
+                OwnHoldProblem.TooMany -> stringResource(R.string.own_holds_problem_many, OwnHolds.MOST)
+                OwnHoldProblem.TooLong -> stringResource(R.string.own_holds_problem_long, OwnHolds.LONGEST)
+                else -> stringResource(problemText(it))
+            } } ?: "", muted = true, size = 13, lines = 3, mod = Modifier.weight(1f))
+            Action(stringResource(R.string.words_add)) {
+                val typed = options.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+                problem = OwnHolds.problem(letter, typed)
+                if (problem == null) { own.put(letter[0], typed); letter = ""; options = "" }
+            }
+        }
+    }
+    if (kept.isNotEmpty()) Card {
+        kept.forEachIndexed { i, (key, holds) ->
+            if (i != 0) Rule()
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Label(key.uppercaseChar() + " → " + holds.joinToString(" · "), lines = 3, mod = Modifier.weight(1f))
+                Action(stringResource(R.string.words_remove)) { own.drop(key) }
+            }
+        }
+    }
+}
+
+/** One of Own hold symbols' fields: a letter, or the options a line each. */
+@Composable private fun OwnHoldField(value: String, hint: String, singleLine: Boolean = true, change: (String) -> Unit) {
+    val ink = colorResource(R.color.ink)
+    BasicTextField(value = value, onValueChange = change, singleLine = singleLine,
+        maxLines = if (singleLine) 1 else OwnHolds.MOST,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp), cursorBrush = SolidColor(ink),
+        decorationBox = { field -> Box { if (value.isEmpty()) Label(hint, muted = true); field() } })
+}
+
+private fun problemText(problem: OwnHoldProblem) = when (problem) {
+    OwnHoldProblem.NoLetter -> R.string.own_holds_problem_letter
+    OwnHoldProblem.NotAKey -> R.string.own_holds_problem_key
+    OwnHoldProblem.NoOptions -> R.string.own_holds_problem_options
+    else -> R.string.own_holds_problem_letter
 }
 
 /** The Test keyboard… field: Keyboard's practice field, or Home's with Labs › Keyboard › Test keyboard on Home. */

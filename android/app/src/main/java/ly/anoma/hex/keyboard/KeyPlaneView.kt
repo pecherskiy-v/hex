@@ -35,6 +35,7 @@ import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
 import ly.anoma.hex.typing.KeyRect
+import ly.anoma.hex.typing.OwnHolds
 import ly.anoma.hex.typing.TouchPlane
 import ly.anoma.hex.typing.TypingWord
 import ly.anoma.hex.useInter
@@ -460,7 +461,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 // Settings › Оформление › Corner hints: off, no small digit or symbol sits in a key's corner.
                 k.hint(if (ime.feedback.keyHints) digit?.toString() ?: symbol?.toString() else null)
                 fun holds() = if (symbols) LetterFeedback.symbolHolds(c, currency)
-                    else LetterFeedback.holds(cased(c).single(), language.layoutCode, digit, letterHolds,
+                    // Settings › Оформление › Own hold symbols: the key's own options first, then Gboard's.
+                    else ownHolds.holds(c) + LetterFeedback.holds(cased(c).single(), language.layoutCode, digit, letterHolds,
                         topRow = index == 0, currency = currency)
                 if (holds().isNotEmpty()) {
                     k.setOnLongClickListener { host.openAccents(holds(), it); true }
@@ -736,6 +738,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
     private val recents by lazy { RecentEmoji(context) { ime.engine.learnsTyping } }
     private val favorites by lazy { EmojiFavorites(context) }
+    // Settings › Оформление › Own hold symbols, read as each hold happens: the editor may change them while
+    // the keys stay as they are.
+    private val ownHolds = OwnHolds(context)
     private var pickerSized = 0
     /** The panel's whole height: the favourites' row and the picker under it together. */
     private var emojiPanel = 0

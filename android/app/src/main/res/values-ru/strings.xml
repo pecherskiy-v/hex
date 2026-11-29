@@ -298,6 +298,16 @@
     <string name="kid_style_star">Звёздочки</string>
     <string name="kid_style_heart">Сердечки</string>
     <string name="kid_style_alternate">Чередуются</string>
+    <string name="own_holds">Свои символы на удержание</string>
+    <string name="own_holds_detail">Свои символы и строки, которые удержание клавиши предлагает первыми, перед стандартными</string>
+    <string name="own_holds_intro">Для любой буквенной клавиши русской и латинской раскладок: свои символы или строки на удержание, по одной на строку. Удержание клавиши предлагает их первыми, перед стандартными.</string>
+    <string name="own_holds_key_hint">Клавиша, одна буква</string>
+    <string name="own_holds_options_hint">Варианты, по одному на строку</string>
+    <string name="own_holds_problem_letter">Введите одну букву</string>
+    <string name="own_holds_problem_key">В русской и латинской раскладках нет клавиши с этой буквой</string>
+    <string name="own_holds_problem_options">Введите хотя бы один вариант</string>
+    <string name="own_holds_problem_many">Не больше %1$d вариантов</string>
+    <string name="own_holds_problem_long">Каждый вариант — до %1$d знаков</string>
     <string name="key_colors">Цвета клавиш</string>
     <string name="key_color">Цвет</string>
     <string name="key_borders">Рамки клавиш</string>
