@@ -7,13 +7,21 @@ internal object SpaceRules {
     const val DOUBLE_SPACE_MS = 950L
 
     /** Which marks the space bar carries: the swipe's arrows flanking the language name and the hold's
-     * mic at the corner. The name goes first on a narrow bar (one hand, a half keyboard): the mic leaves
-     * before the arrows, the arrows before the name. [width] 0 is a bar not laid out yet, which carries
-     * them all until it settles. */
+     * mic at the corner. The name stays on every bar; the arrows flank it while the bar has the middle
+     * for them; the mic outlives the arrows, for it sits in the bar's corner and takes none of the name's
+     * room — a three-cell bar beside the language key keeps it, and it leaves only on the narrow bars of a
+     * half keyboard. [width] 0 is a bar not laid out yet, which carries them all until it settles. */
     data class Marks(val arrows: Boolean, val mic: Boolean)
+
+    /** A bar this wide still carries the mic (a three-cell bar beside the language key is about this). */
+    const val MIC_MIN = 96f
+
+    /** A bar this wide still carries the arrows flanking the language name. */
+    const val ARROWS_MIN = 112f
+
     fun marks(width: Int, holdDictates: Boolean, swipeLanguage: Boolean, density: Float = 1f): Marks {
-        val wide = width <= 0 || width >= 150 * density
-        val middle = width <= 0 || width >= 112 * density
+        val wide = width <= 0 || width >= MIC_MIN * density
+        val middle = width <= 0 || width >= ARROWS_MIN * density
         return Marks(arrows = swipeLanguage && middle, mic = holdDictates && wide)
     }
 

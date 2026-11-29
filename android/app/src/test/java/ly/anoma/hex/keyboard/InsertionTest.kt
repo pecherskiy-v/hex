@@ -434,8 +434,14 @@ class InsertionTest {
         // Each mark goes only with its own setting.
         assertEquals(SpaceRules.Marks(arrows = false, mic = true), SpaceRules.marks(400, true, false))
         assertEquals(SpaceRules.Marks(arrows = true, mic = false), SpaceRules.marks(400, false, true))
-        // A narrow bar keeps the name first: the mic goes before the arrows, the arrows before the name.
-        assertEquals(SpaceRules.Marks(arrows = true, mic = false), SpaceRules.marks(130, true, true))
+        // A usual phone's bar carries them all — the three-cell one beside the language key included: the
+        // mic sits in the corner and takes none of the name's room (it once left at 150 dp, taking the mic
+        // off every phone's bar).
+        assertEquals(SpaceRules.Marks(arrows = true, mic = true), SpaceRules.marks(130, true, true))
+        // Just past the mic's own floor the mic stays while the arrows have gone: the name keeps its
+        // room first, and the mic takes only a corner of the bar.
+        assertEquals(SpaceRules.Marks(arrows = false, mic = true), SpaceRules.marks((SpaceRules.MIC_MIN + 2).toInt(), true, true))
+        assertEquals(SpaceRules.Marks(arrows = false, mic = true), SpaceRules.marks((SpaceRules.ARROWS_MIN - 2).toInt(), true, true))
         assertEquals(SpaceRules.Marks(arrows = false, mic = false), SpaceRules.marks(90, true, true))
     }
 
