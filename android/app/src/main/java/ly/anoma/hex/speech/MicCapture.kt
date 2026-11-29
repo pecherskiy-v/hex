@@ -250,7 +250,7 @@ internal class MicCapture(
                 val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
                 ticket.spent = recognizer.spent(ticket.job)
                 if (ticket.cancelled) return@execute
-                when (val text = heard.text?.let { SpokenText.format(it, ticket.options) }) {
+                when (val text = heard.text?.let { SpokenText.format(UnknownTokens.quotes(it), ticket.options) }) {
                     // A failure that said why (the model's files missing, say) is never left silent.
                     null -> complete(ticket, heard.note ?: "Couldn’t transcribe. Try again.")
                     "" -> complete(ticket, "No speech heard")
