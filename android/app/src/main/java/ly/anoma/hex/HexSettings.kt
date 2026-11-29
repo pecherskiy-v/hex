@@ -1404,7 +1404,7 @@ private const val KEY_SCOPE = "key:"
 
 /** One of the drawn shapes for Compose, from the keyboard's own path of it. */
 private class FigureShape(private val shape: KeyShape) : Shape {
-    override fun createOutline(size: Size, direction: LayoutDirection, density: Density) =
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
         Outline.Generic(shapePath(shape, size.width, size.height).asComposePath())
 }
 
