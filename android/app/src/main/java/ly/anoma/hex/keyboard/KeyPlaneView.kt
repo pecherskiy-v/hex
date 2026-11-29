@@ -188,7 +188,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         addView(rows, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(bottom, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight + bottomExtra))
         modeKey = caps.cap(context.getString(R.string.keyboard_numbers_label), context.getString(R.string.keyboard_numbers),
-            modifier, 17f, ime.engine::mode)
+            modifier, 17f, plain = true, click = ime.engine::mode)
         modeKey.textEntry = false
         // ?123 switches pages as it goes down, as Gboard's; a slide onto a key types it and comes back.
         modeKey.setOnTouchListener { v, e ->
@@ -220,7 +220,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         }, FrameLayout.LayoutParams(-1, -1))
         emojiKey.textEntry = false
         typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() })
-        spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f) {
+        spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, plain = true) {
             ime.engine.space(spacePoint, if (current?.symbols == false) geometry() else null); spacePoint = null
         }
         spaceKey.sound = AudioManager.FX_KEYPRESS_SPACEBAR
@@ -292,7 +292,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             default = { if (current?.symbols == false) LetterFeedback.PERIOD_DEFAULT else 0 },
             type = { option -> if (option != null) ime.engine.type(option) else period.performClick() })
         bottomSlides[period] = { ime.engine.type(periodText(current)) }
-        enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, ime.engine::enter)
+        enterKey = caps.cap("", context.getString(R.string.keyboard_return), modifier, 17f, plain = true, click = ime.engine::enter)
         enterKey.sound = AudioManager.FX_KEYPRESS_RETURN
         enterKey.textEntry = false
         // A still hold opens the small menu (enterMenu); TalkBack's long press reaches it too.
@@ -306,7 +306,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         enterKey.face.addView(enterIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         // The language key between emoji and space, and space gives up a cell to it (showPage labels it).
         languageKey = if (ime.feedback.russianLayout)
-            caps.cap("", context.getString(R.string.keyboard_language_key, Spoken.Russian.label), modifier, 15f) { ime.switchLayout() }
+            caps.cap("", context.getString(R.string.keyboard_language_key, Spoken.Russian.label), modifier, 15f, plain = true) { ime.switchLayout() }
                 .also { key ->
                     key.textEntry = false
                     typesOnLift(key, preview = { null }, holds = { emptyList() }, type = { key.performClick() })
@@ -314,10 +314,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         layBottom()
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
-            modifier, 17f) { host.closeEmoji(); ime.engine.letters() }
+            modifier, 17f, plain = true) { host.closeEmoji(); ime.engine.letters() }
         letters.textEntry = false
         typesOnLift(letters, preview = { null }, holds = { emptyList() }, type = { letters.performClick() })
-        val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f) { ime.engine.space() }
+        val emojiSpace = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f, plain = true) { ime.engine.space() }
         emojiSpace.sound = AudioManager.FX_KEYPRESS_SPACEBAR
         typesOnLift(emojiSpace, preview = { null }, holds = { emptyList() }, type = { emojiSpace.performClick() })
         emojiBottom.add(letters, 0f, KeyboardMetrics.MODE)
@@ -419,8 +419,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             if (index == 2) {
                 // Gboard labels the page switch =< going out and ?123 coming back.
                 val switch = if (symbols) caps.cap(context.getString(if (page.more) R.string.keyboard_numbers_label else R.string.keyboard_page_symbols),
-                    context.getString(R.string.keyboard_more_symbols), modifier, 15f, ime.engine::shiftUp).also { it.textEntry = false }
-                else caps.icon(shiftIconFor(page), shiftDescription(page), modifier, { ime.engine.shiftDown(); ime.engine.shiftUp() }).also { key ->
+                    context.getString(R.string.keyboard_more_symbols), modifier, 15f, plain = true, click = ime.engine::shiftUp).also { it.textEntry = false }
+                else caps.icon(shiftIconFor(page), shiftDescription(page), modifier, { ime.engine.shiftDown(); ime.engine.shiftUp() }, plain = true).also { key ->
                     shiftIcon = key.face.getChildAt(0) as ImageView
                     // Shift acts as it goes down and again as it lifts: a chord types capitals, and a slide
                     // onto a letter types its capital (Gboard), then shift goes off.
@@ -580,11 +580,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val label = if (key.word != 0) context.getString(key.word) else key.label
         val k = when (key.action) {
             PadAction.Delete -> return newDeleteKey()
-            PadAction.Space -> caps.icon(R.drawable.ic_space, context.getString(R.string.keyboard_space), fill, { ime.engine.space() })
+            PadAction.Space -> caps.icon(R.drawable.ic_space, context.getString(R.string.keyboard_space), fill, { ime.engine.space() }, plain = true)
                 .also { it.sound = AudioManager.FX_KEYPRESS_SPACEBAR }
-            PadAction.Enter -> (page.enter.label?.let { caps.cap(it, it, fill, 17f, ime.engine::enter) }
+            PadAction.Enter -> (page.enter.label?.let { caps.cap(it, it, fill, 17f, plain = true, click = ime.engine::enter) }
                 ?: caps.icon(actionIcon(page.enter.action), actionLabel(page.enter.action) ?: context.getString(R.string.keyboard_return),
-                    fill, ime.engine::enter)).also { it.sound = AudioManager.FX_KEYPRESS_RETURN; actionColors(it, page, fill) }
+                    fill, ime.engine::enter, plain = true)).also { it.sound = AudioManager.FX_KEYPRESS_RETURN; actionColors(it, page, fill) }
             else -> caps.cap(label, padDescription(key, label), fill, when { key.word != 0 -> 17f; label.length > 1 -> 21f; else -> 26f }) { act(key.action) }
         }
         // A phone digit's letters beside it, small and quiet, as Gboard's.
@@ -660,7 +660,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
 
     /** Delete: a lifted press deletes once; held still it repeats, slid left it selects words to delete. */
-    private fun newDeleteKey(): KeyCap = caps.icon(R.drawable.ic_delete, context.getString(R.string.keyboard_delete), modifier, ime.engine::delete).also { k ->
+    private fun newDeleteKey(): KeyCap = caps.icon(R.drawable.ic_delete, context.getString(R.string.keyboard_delete), modifier, ime.engine::delete, plain = true).also { k ->
         k.sound = AudioManager.FX_KEYPRESS_DELETE
         fun lift(typing: Boolean) {
             removeCallbacks(repeatDelete); val pressed = k.isPressed; k.isPressed = false

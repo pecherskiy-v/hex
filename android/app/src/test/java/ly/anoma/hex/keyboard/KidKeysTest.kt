@@ -53,12 +53,28 @@ class KidKeysTest {
         assertTrue(KidKeys.LETTER_SCALE > 1f)
     }
 
+    @Test fun everyFigureHoldsAWholeLetterOnItsOwnScale() {
+        // A letter must sit inside its figure, not over its edge: each scale is sane, the circle takes the
+        // full up-sized letter, and the shapes whose edges close in take a smaller one.
+        KidFigure.entries.forEach { figure ->
+            val scale = KidKeys.letterScale(figure)
+            assertTrue("$figure", scale in 0.5f..1f)
+            if (figure == KidFigure.Circle) assertEquals(1f, scale) else assertTrue("$figure", scale < 1f)
+        }
+        // Off, there is no figure to fit: the scale touches nothing.
+        assertEquals(1f, KidKeys.letterScale(KidKeys.figure(0, KidStyle.Off)))
+    }
+
     @Test fun aStarPointsUpAndStaysInsideItsReach() {
         val points = KidKeys.starPoints(10f)
         assertEquals(20, points.size)
         // The first point is the tip, straight up.
         assertEquals(0f, points[0], 0.0001f)
         assertEquals(10f, points[1], 0.0001f)
+        // Plump between the tips: a star's inner radius about half its reach, or a letter drawn over it
+        // spills out between the arms.
+        val inner = Math.hypot(points[2].toDouble(), points[3].toDouble())
+        assertTrue(inner.toString(), inner in 5.0..6.0)
         // Every point sits within the outer reach, tips on it and the rest inside.
         for (i in 0 until 10) {
             val x = points[i * 2]; val y = points[i * 2 + 1]

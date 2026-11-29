@@ -42,6 +42,9 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     /** Kids' style: which figure and colour this key takes, counting from the last build (-1 until placed). */
     var figure = -1
         set(value) { field = value; if (paints.kid != KidStyle.Off) fill(drawnFill, drawnPressed) }
+    /** Kids' style: a service key — space, enter, ?123, shift, delete — takes a rounded rectangle in its
+     * turn's colour, not a figure: a heart that means "delete" tells a child nothing. Set before [figure]. */
+    var plain = false
     private var drawnFill = Color.TRANSPARENT
     private var drawnPressed = paints.pressed
     private var downAt = 0L
@@ -57,12 +60,13 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     }
     /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. With
      * Settings › Оформление › Key borders on, each shape carries a hair of the rim the pop-up's edge takes.
-     * Kids' style draws the key as its figure in its turn's colour instead, whatever colours were asked (the
-     * symbol pad's transparent operators over their pill stay as they were); a figure has no rim or corner. */
+     * Kids' style draws the key as its figure in its turn's colour instead, whatever colours were asked — or,
+     * for a service key ([plain]), a rounded rectangle — (the symbol pad's transparent operators over their
+     * pill stay as they were); a figure has no rim or corner. */
     fun fill(fill: Int, pressed: Int = paints.pressed) {
         drawnFill = fill; drawnPressed = pressed
         if (paints.kid != KidStyle.Off && figure >= 0 && fill != Color.TRANSPARENT) {
-            face.background = kidFace(KidKeys.figure(figure, paints.kid), figure)
+            face.background = if (plain) kidPlain(figure, paints.corner) else kidFace(KidKeys.figure(figure, paints.kid), figure)
             return
         }
         fun shape(c: Int) = GradientDrawable().apply {
@@ -169,26 +173,32 @@ internal class KeyCaps(private val context: Context, val paints: KeyPaints, priv
 
     /** Letters are Gboard's size (19.4 dp capitals) on its Pixel 8 keycap; labels such as ?123 are smaller. [size]
      * is in dp at that keycap: the drawn size follows each key's own ([KeyLabels]). The letter size scales the
-     * keys' own characters — letters and digits at 26 dp — and never the ?123, ABC and enter labels. */
-    fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, click: () -> Unit): KeyCap {
+     * keys' own characters — letters and digits at 26 dp — and never the ?123, ABC and enter labels. Kids'
+     * figures hold a smaller letter still ([KidKeys.letterScale]), one that fits whole inside the shape; a
+     * service key ([plain]) takes a rounded rectangle, and its label its ordinary size. */
+    fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, plain: Boolean = false, click: () -> Unit): KeyCap {
         val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
-        c.labelSize = if (size >= 25f) size * letters else size; c.labelBase = labelBase
+        val at = placed++
+        val kidFigure = KidKeys.figure(at, paints.kid)
+        c.labelSize = if (size >= 25f) size * letters * KidKeys.letterScale(kidFigure) else size
+        c.labelBase = labelBase
         c.label = TextView(context).apply {
             text = s; useInter(if (size >= 20f) 400 else 500)
             gravity = Gravity.CENTER; includeFontPadding = false
             maxLines = 1; setTextColor(ink)
             c.face.addView(this, FrameLayout.LayoutParams(-1, -1))
         }
-        c.figure = placed++
+        c.plain = plain; c.figure = at
         return c
     }
-    fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24): KeyCap {
+    fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24,
+             plain: Boolean = false): KeyCap {
         val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
         val image = ImageView(context).apply {
             setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
         }
         c.face.addView(image, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
-        c.figure = placed++
+        c.plain = plain; c.figure = placed++
         return c
     }
 }

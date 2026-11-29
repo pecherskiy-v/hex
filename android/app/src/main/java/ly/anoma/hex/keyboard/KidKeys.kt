@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import ly.anoma.hex.R
 
@@ -56,11 +57,21 @@ internal object KidKeys {
     /** Kids' letters, this much bigger than their own size. */
     const val LETTER_SCALE = 1.2f
 
+    /** How big a letter each figure holds, of that up-sized letter: a circle swallows a whole one, while a
+     * star's or a heart's edges close in on a smaller letter — one that sits whole inside the shape, never
+     * half over it onto the board behind. */
+    fun letterScale(figure: KidFigure): Float = when (figure) {
+        KidFigure.Circle -> 1f
+        KidFigure.Cloud -> 0.85f
+        KidFigure.Star -> 0.78f
+        KidFigure.Heart -> 0.78f
+    }
+
     /** A five-point star's ten points as x, y pairs, centred at (0, 0) with [outer] its reach: a tip first
-     * (straight up), an inner radius about 0.44 of it between the tips — the pointiest star that still reads
-     * filled at a keycap's size. */
+     * (straight up), an inner radius about 0.55 of it between the tips — plump, or a letter drawn over the
+     * star spills out between its arms. */
     fun starPoints(outer: Float): FloatArray {
-        val inner = outer * 0.44f
+        val inner = outer * 0.55f
         return FloatArray(20) { i ->
             val point = i / 2
             val reach = if (point % 2 == 0) outer else inner
@@ -114,4 +125,14 @@ internal class FigureDrawable(private val figure: KidFigure, color: Int) : Drawa
 internal fun kidFace(figure: KidFigure, at: Int): StateListDrawable = StateListDrawable().apply {
     addState(intArrayOf(android.R.attr.state_pressed), FigureDrawable(figure, KidKeys.pressed(KidKeys.color(at))))
     addState(intArrayOf(), FigureDrawable(figure, KidKeys.color(at)))
+}
+
+/** A kids' service key — space, enter, ?123, shift, delete — drawn as the rounded rectangle a key that
+ * acts, not one a child reads, takes: its own turn's bright colour, the corner every keycap rounds. */
+internal fun kidPlain(at: Int, corner: Float): StateListDrawable {
+    fun shape(color: Int) = GradientDrawable().apply { cornerRadius = corner; setColor(color) }
+    return StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), shape(KidKeys.pressed(KidKeys.color(at))))
+        addState(intArrayOf(), shape(KidKeys.color(at)))
+    }
 }
