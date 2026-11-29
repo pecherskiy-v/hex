@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.util.Properties
 
 plugins {
@@ -45,6 +46,12 @@ val previewChannel = providers.gradleProperty("hexPreviewChannel").orNull
 // to Hex's inbox, and kept out of the source so it can be rotated. Empty: the build has no Send feedback.
 val feedbackKey = providers.gradleProperty("hexFeedbackKey").orNull?.trim().orEmpty()
 check(feedbackKey.isEmpty() || Regex("bh_pub_[0-9a-f]{64}").matches(feedbackKey)) { "hexFeedbackKey must be a Bellhop report key (bh_pub_…)" }
+// The build's own mark: the commit Gradle builds (its short hash) and the day it was built, shown at the foot
+// of Settings and sent with feedback and diagnostics. A tree without git says "unknown".
+val gitHash = runCatching {
+    providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.isNotEmpty() } ?: "unknown"
+val buildDate = LocalDate.now().toString()
 
 android {
     namespace = "ly.anoma.hex"
@@ -63,6 +70,8 @@ android {
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
+        buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
+        buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {

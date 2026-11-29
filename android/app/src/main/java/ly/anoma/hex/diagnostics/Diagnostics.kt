@@ -93,7 +93,7 @@ internal object Diagnostics {
         val status = FluidSpeechPro.status(c)
         val preferences = SpeechPreferences(c)
         return listOf(
-            "Build: Hex ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), $channel",
+            "Build: Hex ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}), $channel, ${BuildConfig.GIT_HASH}, ${BuildConfig.BUILD_DATE}",
             // Build.ID is the public build number every phone on that release shares; Build.DISPLAY can carry a self-built
             // ROM's builder name, so it isn't used.
             "Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +

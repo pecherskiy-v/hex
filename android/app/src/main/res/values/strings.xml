@@ -117,6 +117,8 @@
     <string name="home_cancel">Cancel</string>
     <string name="home_copy">Copy</string>
     <string name="home_copied">Copied</string>
+    <!-- The build's own mark at the foot of Home: the name, the version, its build number, the commit and the day. -->
+    <string name="home_version">%1$s %2$s (build %3$d) · %4$s · %5$s</string>
     <string name="home_clear">Clear</string>
     <string name="home_keyboard_settings">Keyboard settings</string>
     <string name="home_run_setup">Run setup again</string>

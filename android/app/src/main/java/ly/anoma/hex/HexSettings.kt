@@ -451,6 +451,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (Feedback.available) { Rule(); Entry(stringResource(R.string.feedback_send_feedback), action = ::sendFeedback) }
                         }
                         Updates.SettingsCard()
+                        VersionLine(context)
                     }
                     Page.Dictation -> {
                         Card {
@@ -1121,6 +1122,20 @@ private fun percent(state: FluidModelState.Downloading): Int =
             Spacer(Modifier.size(17.dp).background(hexColor(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
         }
     }
+}
+
+/** Home's foot: the build's own mark — the version, its number, the commit and the day — small and
+ * quiet at the bottom of the screen. A long press copies it, for a report or a note of what runs. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun VersionLine(context: Context) {
+    val line = stringResource(R.string.home_version, stringResource(R.string.app_name),
+        BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.GIT_HASH, BuildConfig.BUILD_DATE)
+    val quiet = hexColor(R.color.quiet)
+    BasicText(line, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp)
+        .combinedClickable(onLongClickLabel = stringResource(R.string.home_copy),
+            onLongClick = { context.getSystemService(ClipboardManager::class.java)
+                ?.setPrimaryClip(hexClip(context.getString(R.string.app_name), line)) }, onClick = {}),
+        style = TextStyle(fontFamily = inter, fontSize = 12.sp, lineHeight = 17.sp, color = quiet, textAlign = TextAlign.Center))
 }
 
 /** One of Settings › Оформление's sliders: its name, the value it stands at with [unit] (dp or %) — or as the bare
