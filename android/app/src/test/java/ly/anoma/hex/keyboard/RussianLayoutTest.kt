@@ -4,6 +4,7 @@ import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.speech.typingLayout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,5 +88,47 @@ class RussianLayoutTest {
         assertEquals("RU", RussianLayout.label(Spoken.German, Spoken.German))
         assertEquals("EN", RussianLayout.label(Spoken.Russian, Spoken.English))
         assertEquals("FR", RussianLayout.label(Spoken.Russian, Spoken.French))
+    }
+
+    @Test fun theSpaceBarNamesTheLanguageOfTheKeysShowing() {
+        // The bar reads the showing layout ([RussianLayout.layout], what KeyPlaneView.refreshSpace draws),
+        // never the dictation language its hold opens: the Russian keys say Русский even while dictating
+        // English, and the Latin side names its own layout, the pinned one included.
+        assertEquals("Русский", RussianLayout.layout(true, true, null, DictationLanguage.English.layout).label)
+        assertEquals("English", RussianLayout.layout(true, false, null, DictationLanguage.English.layout).label)
+        assertEquals("Deutsch", RussianLayout.layout(true, false, Spoken.German, DictationLanguage.English.layout).label)
+        assertEquals("Norsk", RussianLayout.layout(true, false, null, DictationLanguage.Norwegian.layout).label)
+    }
+
+    @Test fun theKeysKeepTheLatinSymbolsOfTheirSpots() {
+        // Rows 2 and 3 keep the Latin key's symbol at the same place, row 1 its top-row set for where the
+        // number row has taken the digits, and nothing lies past the Latin rows' end.
+        assertEquals("@", LetterFeedback.letterSymbol('ф')?.toString())
+        assertEquals("?", LetterFeedback.letterSymbol('ь')?.toString())
+        assertEquals("*", LetterFeedback.letterSymbol('я')?.toString())
+        assertEquals("%", LetterFeedback.letterSymbol('й', topRow = true)?.toString())
+        assertEquals("}", LetterFeedback.letterSymbol('з', topRow = true)?.toString())
+        assertNull(LetterFeedback.letterSymbol('х', topRow = true))
+        assertNull(LetterFeedback.letterSymbol('ж'))
+        assertNull(LetterFeedback.letterSymbol('э'))
+        assertNull(LetterFeedback.letterSymbol('б'))
+        assertNull(LetterFeedback.letterSymbol('ю'))
+        // A held key offers its spot's symbol first and its own letters after: ъ stays on ь, ё on е.
+        // The place, not the sound: е sits on t's key and у on e's, as the physical rows line up.
+        assertEquals(listOf("?", "ь", "ъ"), LetterFeedback.holds('ь', "ru", null, symbolsOnLetters = true))
+        assertEquals(listOf("@"), LetterFeedback.holds('ф', "ru", null, symbolsOnLetters = true))
+        assertEquals(listOf("[", "е", "ё"), LetterFeedback.holds('е', "ru", null, symbolsOnLetters = true, topRow = true))
+        assertEquals(listOf("|"), LetterFeedback.holds('у', "ru", null, symbolsOnLetters = true, topRow = true))
+        assertEquals(listOf("е", "ё"), LetterFeedback.holds('е', "ru", null))
+        // Row 1 keeps its digit by place first, as on the Latin keys, ё following it on е.
+        assertEquals(listOf("1"), LetterFeedback.holds('й', "ru", '1'))
+        assertEquals(listOf("5", "е", "ё"), LetterFeedback.holds('е', "ru", '5'))
+        // The corner hints read the same by place: the digit while the number row is off, its spot's
+        // symbol when the row has taken it away.
+        assertEquals("1", page().hint(0, 0)?.toString() ?: LetterFeedback.letterSymbol('й', topRow = true)?.toString())
+        val numbered = page().copy(numberRow = true)
+        assertNull(numbered.hint(0, 0))
+        assertEquals("%", numbered.hint(0, 0) ?: LetterFeedback.letterSymbol('й', topRow = true)?.toString())
+        assertEquals("?", numbered.hint(2, 6) ?: LetterFeedback.letterSymbol('ь')?.toString())
     }
 }

@@ -171,8 +171,19 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
         // layouts draw them lower.
         private val topRowSymbols = mapOf('q' to '%', 'w' to '\\', 'e' to '|', 'r' to '=', 't' to '[',
             'y' to ']', 'u' to '<', 'i' to '>', 'o' to '{', 'p' to '}')
+        // Russian's ЙЦУКЕН keys keep the Latin key's symbols at the same row and place (й q's, ф a's @,
+        // ь m's ?), reading them by place out of the maps above; past the Latin rows' end (х, ж, э, б, ю)
+        // there is no Latin key to keep.
+        private val russianSpots by lazy {
+            val latin = KeyboardLetters.rows("en")
+            KeyboardLetters.rows("ru").flatMapIndexed { row, line ->
+                line.mapIndexedNotNull { place, c -> latin.getOrNull(row)?.getOrNull(place)?.let { c to it } }
+            }.toMap()
+        }
         fun letterSymbol(c: Char, topRow: Boolean = false, currency: Char? = null): Char? {
-            val lower = c.lowercaseChar()
+            // A letter of the Russian keys keeps its place's Latin key ([russianSpots]); every other
+            // letter keeps its own.
+            val lower = russianSpots[c.lowercaseChar()] ?: c.lowercaseChar()
             // A local currency replaces Gboard's $ on d, as it does on the ?123 page's own key.
             if (lower == 'd' && currency != null) return currency
             return letterSymbols[lower] ?: (if (topRow) topRowSymbols[lower] else null)

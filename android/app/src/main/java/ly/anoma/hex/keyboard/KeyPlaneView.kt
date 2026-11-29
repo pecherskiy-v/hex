@@ -437,6 +437,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             key.label?.text = RussianLayout.label(language, ime.latinLayout)
             key.contentDescription = context.getString(R.string.keyboard_language_key, target.label)
         }
+        // The space bar names the keys' language, and the language key redraws it as it switches them.
+        if (spaceKey.label?.text?.toString() != language.label) refreshSpace()
         // An app's own label, else Gboard's symbol for the editor's action.
         val label = page.enter.label
         enterKey.label?.text = label.orEmpty(); enterKey.requestLayout()
@@ -957,10 +959,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         pendingAccents?.let(::removeCallbacks); pendingAccents = null; feedback.clear()
     }
     fun refreshSpace() {
-        val label = ime.preferences.spoken.label
         spaceKey.contentDescription = context.getString(R.string.keyboard_space)
-        spaceKey.longClickLabel = context.getString(R.string.keyboard_space_language_action, label)
-        spaceKey.label?.text = label
+        // The hold still opens the dictation language's menu, which the label names; the bar itself names
+        // the keys' language, the language key's Russian rows included.
+        spaceKey.longClickLabel = context.getString(R.string.keyboard_space_language_action, ime.preferences.spoken.label)
+        spaceKey.label?.text = ime.layoutLanguage.label
         spaceKey.requestLayout() // A longer language name is fitted to the bar again.
     }
     fun cancelGestures() {
