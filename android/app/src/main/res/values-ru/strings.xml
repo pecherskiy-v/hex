@@ -392,6 +392,8 @@
     <string name="key_hints_detail">Мелкие цифры и символы в углах клавиш</string>
     <string name="key_sound">Звук нажатия</string>
     <string name="key_sound_detail">Собственный щелчок клавиш Hex на громкости ниже</string>
+    <string name="key_sound_vibrate">Щелчок в режиме вибрации</string>
+    <string name="key_sound_vibrate_detail">Щелчок звучит и в режиме вибровызова; в полностью беззвучном режиме и в «Не беспокоить» без звуков клавиши молчат</string>
     <string name="sound_volume">Громкость звука</string>
     <string name="haptic_strength">Сила вибрации</string>
     <string name="one_handed">Клавиатура одной рукой</string>

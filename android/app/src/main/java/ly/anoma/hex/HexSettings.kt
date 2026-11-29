@@ -80,13 +80,13 @@ import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.KeyDesigns
 import ly.anoma.hex.keyboard.KeyGroup
+import ly.anoma.hex.keyboard.KeyLooks
 import ly.anoma.hex.keyboard.KeyPaints
 import ly.anoma.hex.keyboard.KeyShape
 import ly.anoma.hex.keyboard.KeyboardLetters
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardPhoto
 import ly.anoma.hex.keyboard.KeyboardTheme
-import ly.anoma.hex.keyboard.KeyLooks
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.OneHand
 import ly.anoma.hex.keyboard.colorToHsv
@@ -309,6 +309,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val letterSize = remember(revision) { typing.letterSize }
     val keyHints = remember(revision) { typing.keyHints }
     val keySound = remember(revision) { typing.keySound }
+    val soundVibrate = remember(revision) { typing.soundInVibrate }
     val soundVolume = remember(revision) { typing.soundVolume }
     val hapticStrength = remember(revision) { typing.hapticStrength }
     val oneHand = remember(revision) { typing.oneHand }
@@ -727,6 +728,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Toggle(stringResource(R.string.key_sound), stringResource(R.string.key_sound_detail),
                                 keySound) { typing.keySound = it }
                             if (keySound) {
+                                // A phone kept in vibrate mode may still click; one fully silent never does.
+                                Rule(); Toggle(stringResource(R.string.key_sound_vibrate), stringResource(R.string.key_sound_vibrate_detail),
+                                    soundVibrate) { typing.soundInVibrate = it }
                                 Rule(); SlideRow(stringResource(R.string.sound_volume), soundVolume, 0..100, "%") { typing.soundVolume = it }
                             }
                             Rule(); Toggle(stringResource(R.string.settings_haptics), stringResource(R.string.settings_haptics_detail),

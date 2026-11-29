@@ -16,7 +16,7 @@ import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.speech.Spoken
 
 internal class TypingPreferences internal constructor(private val prefs: SharedPreferences) {
-    constructor(context: Context) : this(context.getSharedPreferences("typing", Context.MODE_PRIVATE))
+    constructor(context: Context) : this(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
     var layout: Spoken?
         get() = Spoken.matching(prefs.getString("layout", null))
         set(value) { prefs.edit().putString("layout", value?.layoutCode).apply() }
@@ -236,6 +236,12 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var keySound: Boolean
         get() = prefs.getBoolean(KEY_SOUND, true)
         set(value) { prefs.edit().putBoolean(KEY_SOUND, value).apply() }
+    /** Settings › Оформление › Звук нажатия › Щелчок в режиме вибрации: the click sounds on a phone in
+     * vibrate mode too; a fully silent one (or «Не беспокоить» without sounds) keeps its quiet whatever
+     * this says. On by default. */
+    var soundInVibrate: Boolean
+        get() = prefs.getBoolean(SOUND_IN_VIBRATE, true)
+        set(value) { prefs.edit().putBoolean(SOUND_IN_VIBRATE, value).apply() }
     /** Settings › Оформление › Sound volume: whole percents of the key click's own volume. */
     var soundVolume: Int
         get() = prefs.getInt(SOUND_VOLUME, 100)
@@ -271,6 +277,8 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         prefs.edit().putInt(key, (prefs.getInt(key, 0) + 1).coerceAtMost(2)).apply()
     }
     companion object {
+        /** The store the activity and the IME both write. */
+        const val PREFS = "typing"
         const val SUGGEST_SWEAR_WORDS = "suggestSwearWords"
         const val RUSSIAN_LAYOUT = "russianLayout"
         const val RUSSIAN_KEYS = "russianKeys"
@@ -316,6 +324,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val LETTER_SIZE = "letterSize"
         const val KEY_HINTS = "keyHints"
         const val KEY_SOUND = "keySound"
+        const val SOUND_IN_VIBRATE = "soundInVibrate"
         const val SOUND_VOLUME = "soundVolume"
         const val HAPTIC_STRENGTH = "hapticStrength"
         const val ONE_HAND = "oneHand"

@@ -224,4 +224,15 @@ class TypingPreferencesTest {
         typing.haptics = false
         assertEquals(0, typing.hapticLevel)
     }
+
+    /** Оформление's Щелчок в режиме вибрации: on by default, and its turning off saves. */
+    @Test fun theVibrateSwitchSaves() {
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        assertTrue(typing.soundInVibrate)
+        typing.soundInVibrate = false
+        assertFalse(typing.soundInVibrate)
+        // Read back as the keyboard reads it, from what the phone keeps.
+        assertFalse(TypingPreferences(memory).soundInVibrate)
+    }
 }
