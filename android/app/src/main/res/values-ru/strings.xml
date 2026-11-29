@@ -36,6 +36,26 @@
     <string name="setup_choose_hex">Выбрать клавиатуру Hex</string>
     <string name="setup_skip">Пропустить</string>
     <string name="setup_done">Готово</string>
+    <!-- Шаг настройки после микрофона и клавиатуры: файлы модели скачиваются сами — по Wi-Fi без лишнего
+         нажатия, по мобильной сети после одного вопроса. -->
+    <string name="setup_model_step">Загрузка модели распознавания</string>
+    <string name="setup_model_next">Скачается на следующем шаге, около 800 МБ</string>
+    <string name="setup_model_continue">Продолжить</string>
+    <string name="setup_model_ask">Около 800 МБ, скачать по мобильной сети?</string>
+    <string name="setup_model_download">Скачать</string>
+    <string name="setup_model_later">Не сейчас</string>
+    <string name="setup_model_downloading">Загружаю модель… %1$d из %2$d МБ</string>
+    <string name="setup_model_preparing">Готовлю загрузку…</string>
+    <string name="setup_model_waiting_wifi">Жду Wi-Fi…</string>
+    <string name="setup_model_verifying">Проверяю модель…</string>
+    <string name="setup_model_done">Модель загружена</string>
+    <!-- Три короткие строки для неудачи загрузки; точная причина — за кнопкой «Подробнее». -->
+    <string name="setup_model_failed_connection">Нет подключения к интернету</string>
+    <string name="setup_model_failed_space">Недостаточно свободного места</string>
+    <string name="setup_model_failed_source">Источник модели недоступен</string>
+    <string name="setup_model_retry">Повторить</string>
+    <string name="setup_model_details">Подробнее</string>
+    <string name="setup_model_hide">Скрыть</string>
 
     <!-- Настройки › Диктовка › Fluid Speech Pro: модель на устройстве, скачивается из выбранного манифеста или
          копируется на телефон вручную. -->
@@ -47,7 +67,7 @@
          адрес манифеста (Источник модели) и канал уведомления. -->
     <string name="dictation_model_download">Скачать модель</string>
     <string name="dictation_model_download_note">Около 850 МБ, по умолчанию по Wi-Fi</string>
-    <string name="dictation_model_progress">Скачивание · %1$s из %2$s · %3$d%%</string>
+    <string name="dictation_model_progress">Скачивание · %1$s · %2$d%%</string>
     <string name="dictation_model_checking">Читается манифест…</string>
     <string name="dictation_model_waiting_wifi">Ожидание Wi-Fi…</string>
     <string name="dictation_model_verifying">Проверка…</string>
@@ -65,12 +85,15 @@
     <string name="dictation_model_wifi_only">Загружать только по Wi-Fi</string>
     <string name="dictation_model_wifi_only_detail">Загрузка ждёт Wi-Fi и сама возобновляется после обрыва</string>
     <string name="dictation_model_source">Источник модели</string>
-    <string name="dictation_model_source_hint">Адрес манифеста — пусто для стандартного</string>
+    <string name="dictation_model_source_hint">Адрес манифеста, например https://example.com/models/manifest.json — пусто для стандартного</string>
     <string name="dictation_model_source_default">Используется %1$s</string>
     <string name="dictation_model_notification_channel">Загрузка модели</string>
 
     <!-- Главный экран -->
     <string name="home_ready">Готово</string>
+    <!-- Карточка наверху главного экрана, пока файлы модели не скачаны и загрузка не идёт: одна кнопка, а во
+         время загрузки — её строка и полоса. -->
+    <string name="home_model_card">Скачать модель распознавания</string>
     <plurals name="home_finish_setup">
         <item quantity="one">Завершить настройку · %d шаг</item>
         <item quantity="few">Завершить настройку · %d шага</item>

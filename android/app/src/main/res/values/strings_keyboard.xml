@@ -27,8 +27,12 @@
     <!-- Settings › Dictation › Network server: the server couldn’t be reached, so the phone’s model answered. At
          most once a day. -->
     <string name="keyboard_note_server">Server unreachable: used this phone’s model.</string>
-    <!-- Fluid Speech Pro, the phone’s only model: its files aren’t there, or it wouldn’t load. -->
+    <!-- Fluid Speech Pro, the phone’s only model: its files aren’t there, or it wouldn’t load. The missing
+         line is the strip’s offer in the keyboard — its live percent while a download runs, a tap opens the
+         screen that starts it — and the plain note everywhere the offer can’t be tapped. -->
     <string name="keyboard_note_model_missing">Dictation model not loaded. Add its files in Settings › Dictation</string>
+    <string name="keyboard_note_model_offer">Model not loaded — open the download</string>
+    <string name="keyboard_note_model_progress">Downloading model… %1$d%%</string>
     <string name="keyboard_note_model_failed">The dictation model didn’t load. Try again.</string>
     <!-- A language Fluid Speech Pro doesn’t know, with no server to send it to. -->
     <string name="keyboard_note_language">This language needs the network server (Settings › Dictation).</string>

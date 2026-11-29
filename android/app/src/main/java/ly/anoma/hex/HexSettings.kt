@@ -160,6 +160,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val modelState = FluidModelDownload.state
     var modelCheck by remember { mutableIntStateOf(0) }
     val fluid = remember(page, modelState, modelCheck) { if (page == Page.Dictation) FluidSpeechPro.status(context) else null }
+    // Home's card reads the same files for the same reasons, on the page a fresh install lands on.
+    val homeFluid = remember(page, modelState, modelCheck) { if (page == Page.Home) FluidSpeechPro.status(context) else null }
     val modelFiles = remember(modelCheck, modelState) { FluidModelDownload.hasFiles(context) }
     var deletingModel by remember { mutableStateOf(false) }
     // Settings › Dictation › Fluid Speech Pro's Model source: the manifest's address, empty for the default,
@@ -300,6 +302,26 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                 }
                 when (page) {
                     Page.Home -> {
+                        // The model's files missing and nothing downloading them: the one card on top of Home,
+                        // where a fresh install lands, offering the download. While it runs its friendly line and
+                        // thin bar are here instead, and the card goes once the files are in.
+                        if (homeFluid?.present != true) Card {
+                            Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) {
+                                Label(stringResource(R.string.home_model_card), weight = FontWeight.Medium)
+                                if (modelState.active) {
+                                    Label(downloadLine(modelState), muted = true, size = 14, mod = Modifier.padding(top = 8.dp))
+                                    Spacer(Modifier.height(10.dp))
+                                    ThinProgress((modelState as? FluidModelState.Downloading)?.takeIf { it.of > 0 }
+                                        ?.let { it.bytes.toFloat() / it.of })
+                                } else Label(stringResource(R.string.dictation_model_download_note), muted = true, size = 13,
+                                    mod = Modifier.padding(top = 4.dp))
+                            }
+                            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.End) {
+                                if (modelState.active) Action(stringResource(R.string.home_cancel)) { FluidModelDownload.cancel(context) }
+                                else Action(stringResource(R.string.setup_model_download)) { downloadModel() }
+                            }
+                        }
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
                             .height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f).fillMaxHeight().clickable(phase != SpeechPhase.Transcribing, role = Role.Button) { dictate() },

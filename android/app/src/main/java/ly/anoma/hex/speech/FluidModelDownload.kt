@@ -2,11 +2,20 @@ package ly.anoma.hex.speech
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
+
+/** Why a download failed, as the three lines a person needs to choose what to do (setup's step and Home's card
+ * say them); the sentence [FluidModelState.Failed] carries stays for Подробности, which names the precise
+ * reason. [Connection] is the network gone, [Space] the phone too full, [Source] everything else — a manifest
+ * that couldn't be read, an HTTP error, a checksum, a place to write to. */
+internal enum class FluidModelFailure { Connection, Space, Source }
 
 /** Where a Fluid Speech Pro download stands, as Settings reads it (and the notification is written from):
  * waiting to be started, fetching the manifest, waiting for Wi-Fi, transferring with its byte counts (a network
@@ -19,7 +28,7 @@ internal sealed interface FluidModelState {
     data object WaitingForWifi : FluidModelState
     data class Downloading(val bytes: Long, val of: Long, val retrying: Boolean = false) : FluidModelState
     data object Verifying : FluidModelState
-    data class Failed(val reason: String) : FluidModelState
+    data class Failed(val failure: FluidModelFailure, val reason: String) : FluidModelState
     data object Done : FluidModelState
     val active get() = this is Fetching || this is WaitingForWifi || this is Downloading || this is Verifying
 }
@@ -38,22 +47,39 @@ internal object FluidModelDownload {
         private set
 
     private val runs = AtomicLong(0)
+    private val main = Handler(Looper.getMainLooper())
+    /** Who else hears each change of [state] as it lands — the keyboard's strip, which keeps the download's
+     * percent current in its line. Called on the main thread; the service stays the only writer. */
+    private val listeners = CopyOnWriteArrayList<(FluidModelState) -> Unit>()
 
     /** Whether [run] is no longer the download in progress — cancelled, or started over. */
     fun stale(run: Long): Boolean = runs.get() != run
 
     /** The service reports each change; a stale run's word never lands. */
-    fun report(run: Long, next: FluidModelState) { if (!stale(run)) state = next }
+    fun report(run: Long, next: FluidModelState) { if (!stale(run)) changed(next) }
+
+    /** Hears each change of [state], on the main thread, until [deafen]. */
+    fun listen(hears: (FluidModelState) -> Unit) { listeners.add(hears) }
+    fun deafen(hears: (FluidModelState) -> Unit) { listeners.remove(hears) }
+
+    private fun changed(next: FluidModelState) {
+        state = next
+        if (listeners.isNotEmpty()) main.post { listeners.forEach { it(next) } }
+    }
 
     /** Starts the download unless one is already running (its button is hidden then, but the notification
-     * outlives the screen it was tapped on, and the service is what decides). */
-    fun start(app: Context) {
+     * outlives the screen it was tapped on, and the service is what decides). [allowMetered] is a yes to the
+     * mobile-data question — setup's step asks it — and lifts the Wi-Fi-only wait for this one download,
+     * without touching the setting itself. */
+    fun start(app: Context, allowMetered: Boolean = false) {
         if (state.active) return
         cancelled = false
         val run = runs.incrementAndGet()
         state = FluidModelState.Fetching
         try {
-            app.startForegroundService(Intent(app, FluidModelService::class.java).putExtra(FluidModelService.EXTRA_RUN, run))
+            app.startForegroundService(Intent(app, FluidModelService::class.java)
+                .putExtra(FluidModelService.EXTRA_RUN, run)
+                .putExtra(FluidModelService.EXTRA_ALLOW_METERED, allowMetered))
         } catch (e: Exception) {
             // A start Android refuses (the app in the background, say): nothing is running.
             if (!stale(run)) { state = FluidModelState.Idle; runs.incrementAndGet() }
@@ -65,7 +91,7 @@ internal object FluidModelDownload {
         if (!state.active) return
         runs.incrementAndGet()
         cancelled = true
-        state = FluidModelState.Idle
+        changed(FluidModelState.Idle)
         app.stopService(Intent(app, FluidModelService::class.java))
     }
 

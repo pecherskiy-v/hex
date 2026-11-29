@@ -43,6 +43,28 @@
     <string name="setup_choose_hex">Choose Hex keyboard</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_done">Done</string>
+    <!-- Setup's model step, after the microphone and the keyboard: the model's files come down by themselves —
+         no extra tap on Wi-Fi, one question on mobile data — with the Hex mark breathing over one friendly line
+         and a thin bar. Nothing technical reaches the step; a failure is one short sentence, its precise reason
+         behind Details. -->
+    <string name="setup_model_step">Download the speech model</string>
+    <string name="setup_model_next">Downloads in the next step, about 800 MB</string>
+    <string name="setup_model_continue">Continue</string>
+    <string name="setup_model_ask">About 800 MB. Download over mobile data?</string>
+    <string name="setup_model_download">Download</string>
+    <string name="setup_model_later">Not now</string>
+    <string name="setup_model_downloading">Downloading model… %1$d of %2$d MB</string>
+    <string name="setup_model_preparing">Preparing the download…</string>
+    <string name="setup_model_waiting_wifi">Waiting for Wi-Fi…</string>
+    <string name="setup_model_verifying">Checking the model…</string>
+    <string name="setup_model_done">Model downloaded</string>
+    <!-- The three short lines a download failure is said with, whichever precise reason sits behind Details. -->
+    <string name="setup_model_failed_connection">No internet connection</string>
+    <string name="setup_model_failed_space">Not enough free space</string>
+    <string name="setup_model_failed_source">Model source unavailable</string>
+    <string name="setup_model_retry">Retry</string>
+    <string name="setup_model_details">Details</string>
+    <string name="setup_model_hide">Hide</string>
 
     <!-- Settings › Dictation › Fluid Speech Pro: the on-device model, downloaded from a manifest of the person's
          choosing or copied to the phone by hand, never bundled in the APK. The missing-files line is what setup and
@@ -55,7 +77,7 @@
          Wi-Fi-only switch, the manifest address (Model source) and the channel the notification lives in. -->
     <string name="dictation_model_download">Download model</string>
     <string name="dictation_model_download_note">About 850 MB, over Wi-Fi by default</string>
-    <string name="dictation_model_progress">Downloading · %1$s of %2$s · %3$d%%</string>
+    <string name="dictation_model_progress">Downloading · %1$s · %2$d%%</string>
     <string name="dictation_model_checking">Reading the manifest…</string>
     <string name="dictation_model_waiting_wifi">Waiting for Wi-Fi…</string>
     <string name="dictation_model_verifying">Verifying…</string>
@@ -73,12 +95,15 @@
     <string name="dictation_model_wifi_only">Download over Wi-Fi only</string>
     <string name="dictation_model_wifi_only_detail">The download waits for Wi-Fi and resumes by itself after a drop</string>
     <string name="dictation_model_source">Model source</string>
-    <string name="dictation_model_source_hint">Manifest address — empty for the default</string>
+    <string name="dictation_model_source_hint">Manifest address, like https://example.com/models/manifest.json — empty for the default</string>
     <string name="dictation_model_source_default">Using %1$s</string>
     <string name="dictation_model_notification_channel">Model download</string>
 
     <!-- Home -->
     <string name="home_ready">Ready</string>
+    <!-- The card on top of Home while the model's files are missing and nothing is downloading them: one
+         button, and the download's friendly line and bar once it runs. -->
+    <string name="home_model_card">Download the speech model</string>
     <plurals name="home_finish_setup">
         <item quantity="one">Finish setup · %d step</item>
         <item quantity="other">Finish setup · %d steps</item>

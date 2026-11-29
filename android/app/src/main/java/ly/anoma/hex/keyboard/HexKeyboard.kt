@@ -36,12 +36,15 @@ import ly.anoma.hex.R
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
 import ly.anoma.hex.speech.DictationFixStore
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.FluidModelDownload
+import ly.anoma.hex.speech.FluidModelState
 import ly.anoma.hex.speech.FluidSpeechPro
 import ly.anoma.hex.speech.LANGUAGE_NOTE
 import ly.anoma.hex.speech.MODEL_FAILED_NOTE
 import ly.anoma.hex.speech.MODEL_MISSING_NOTE
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.MicCapture
+import ly.anoma.hex.speech.ModelOfferLine
 import ly.anoma.hex.speech.Signature
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
@@ -49,6 +52,7 @@ import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.speechRecognizer
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.speech.keepAwake
+import ly.anoma.hex.speech.modelOfferLine
 import ly.anoma.hex.speech.swipeUnreadableIn
 import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.typing.AdaptiveTouchStore
@@ -217,6 +221,8 @@ class HexKeyboard : InputMethodService() {
         contentResolver.registerContentObserver(UserDictionary.Words.CONTENT_URI, true, dictionaryChanged)
         capture = MicCapture(speechRecognizer(applicationContext), DictationPlace.Keyboard, update = ::showStatus, meter = ::showLevel,
             insert = ::commitSpeech)
+        // The strip's model line follows the download while it is the one showing.
+        FluidModelDownload.listen(modelOfferWatcher)
         // The lab off is the keyboard it always was: never touch the system's subtype list for it.
         if (feedback.voiceOnly) VoiceOnly.setEnabled(this, true)
         clipKeeper.sync()
@@ -414,6 +420,37 @@ class HexKeyboard : InputMethodService() {
         .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_KEYBOARD)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
 
+    /** The strip's model offer, after a dictation that found neither server nor files on the phone: Hex opens
+     * on its Dictation page, whose card downloads them. */
+    internal fun openModelDownload() = startActivity(Intent(this, MainActivity::class.java)
+        .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTATION)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+
+    /** The strip's line for that dictation: the download's percent while one runs — kept current as the bytes
+     * grow, the keyboard and the app being one process — else the offer itself. [StripNotice]'s tap opens the
+     * download screen; only the line the keyboard itself left there is ever rewritten. */
+    private var modelOfferShown: StripNotice? = null
+    private val modelOfferWatcher: (FluidModelState) -> Unit = { refreshModelOffer() }
+    private fun showModelOffer() {
+        val notice = StripNotice(modelOfferText(), getString(R.string.keyboard_note_dismiss),
+            tap = { modelOfferShown = null; openModelDownload() }, dismiss = { modelOfferShown = null })
+        modelOfferShown = notice
+        view?.notice(notice)
+    }
+    private fun modelOfferText(): String = when (val line = modelOfferLine(FluidModelDownload.state)) {
+        ModelOfferLine.Offer -> getString(R.string.keyboard_note_model_offer)
+        ModelOfferLine.Busy -> getString(R.string.setup_model_preparing)
+        is ModelOfferLine.Progress -> getString(R.string.keyboard_note_model_progress, line.percent)
+    }
+    private fun refreshModelOffer() {
+        val shown = modelOfferShown ?: return
+        val strip = view ?: return
+        // The line was replaced (typing started, another notice) or dismissed: it is no longer the
+        // download's to rewrite.
+        if (strip.noticeShowing() !== shown) { modelOfferShown = null; return }
+        showModelOffer()
+    }
+
     /** Settings › Keyboard › Height changed: the keys are built again at the new size, at once unless a
      * dictation is running (its bar stays until it ends; the next time the keyboard opens has them). */
     private fun resize() {
@@ -554,7 +591,11 @@ class HexKeyboard : InputMethodService() {
             }
             return
         }
-        view?.status(phase, spoken ?: idleHint(), note != null)
+        // A dictation that found neither server nor model: the note becomes the strip's way to the download —
+        // its live percent while one runs, a tap that opens the screen that starts it.
+        val missing = note == MODEL_MISSING_NOTE
+        view?.status(phase, if (missing) idleHint() else spoken ?: idleHint(), note != null && !missing)
+        if (missing && phase == SpeechPhase.Idle) showModelOffer()
     }
     /** The bar's line for [phase] when there is no note. */
     private fun barText(phase: SpeechPhase) = getString(when (phase) {
@@ -652,6 +693,7 @@ class HexKeyboard : InputMethodService() {
     }
     override fun onDestroy() {
         dropKept()
+        FluidModelDownload.deafen(modelOfferWatcher)
         // The input method is going away: the model goes with it, not kept for a process that may never
         // run a dictation again.
         FluidSpeechPro.releaseSoon()

@@ -31,6 +31,8 @@ import ly.anoma.hex.R
 internal class FluidModelService : Service() {
     companion object {
         const val EXTRA_RUN = "run"
+        /** A yes to setup's mobile-data question: this one download doesn't wait for Wi-Fi. */
+        const val EXTRA_ALLOW_METERED = "allowMetered"
         const val ACTION_CANCEL = "cancel"
         private const val CHANNEL = "model_download"
         const val NOTIFICATION = 0x6D
@@ -60,7 +62,10 @@ internal class FluidModelService : Service() {
         Thread({
             try {
                 val app = applicationContext
-                download(app, run, SpeechPreferences(app).modelManifestUrl, SpeechPreferences(app).modelWifiOnly)
+                // The Wi-Fi-only setting, lifted for a download setup's mobile-data question said yes to — the
+                // setting itself is never changed behind the person's back.
+                val wifiOnly = SpeechPreferences(app).modelWifiOnly && !allowMetered(intent)
+                download(app, run, SpeechPreferences(app).modelManifestUrl, wifiOnly)
             } finally {
                 running = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -81,16 +86,16 @@ internal class FluidModelService : Service() {
     /** Brings every file of the manifest onto the phone, verified, and moves them into the model's directory —
      * or leaves a sentence in [FluidModelState.Failed]. A cancel leaves the parts as they are. */
     private fun download(app: Context, run: Long, source: String, wifiOnly: Boolean) {
-        val dir = FluidModelDownload.dir(app) ?: return fail(run, getString(R.string.dictation_model_failed_storage))
-        val staging = FluidModelDownload.staging(app) ?: return fail(run, getString(R.string.dictation_model_failed_storage))
-        if (!staging.isDirectory && !staging.mkdirs()) return fail(run, getString(R.string.dictation_model_failed_storage))
+        val dir = FluidModelDownload.dir(app) ?: return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_storage))
+        val staging = FluidModelDownload.staging(app) ?: return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_storage))
+        if (!staging.isDirectory && !staging.mkdirs()) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_storage))
         val manifest = manifest(app, run, source, wifiOnly) ?: return
         // Parts a different manifest (or an older one) left behind are not this download's: they go first.
         val wanted = manifest.files.map { it.name + FluidModelFiles.PART }.toSet()
         staging.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
         // Before anything is written: the phone must have room for the whole model (about 850 MB).
         if (FluidModelFiles.spaceProblem(dir.parentFile!!.usableSpace, manifest.bytes))
-            return fail(run, getString(R.string.dictation_model_failed_space, mb(FluidModelFiles.neededFree(manifest.bytes))))
+            return fail(run, FluidModelFailure.Space, getString(R.string.dictation_model_failed_space, mb(FluidModelFiles.neededFree(manifest.bytes))))
         val total = manifest.bytes
         var done = manifest.files.sumOf { File(staging, it.name + FluidModelFiles.PART).length().coerceAtMost(it.size) }
         for (file in manifest.files) {
@@ -108,34 +113,34 @@ internal class FluidModelService : Service() {
                     // A part already as long as the file has nothing to fetch; its hash decides below whether it stays.
                     if (part.isFile && part.length() >= file.size) break
                     val address = FluidModelManifest.url(source, file)
-                        ?: return fail(run, getString(R.string.dictation_model_failed_manifest))
-                    if (!privateEnough(address)) return fail(run, getString(R.string.dictation_model_failed_private))
+                        ?: return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest))
+                    if (!privateEnough(address)) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_private))
                     val offset = FluidModelFiles.resumeOffset(part, file.size)
                     announce(run, FluidModelState.Downloading(done + offset, total, failures > 0))
                     try {
                         val code = copy(address, part, file.size, offset) { written ->
                             announce(run, FluidModelState.Downloading(done + offset + written, total))
                         }
-                        if (code !in 200..299) return fail(run, getString(R.string.dictation_model_failed_http, code))
+                        if (code !in 200..299) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_http, code))
                         break
                     } catch (e: IOException) {
-                        if (++failures > RETRIES) return fail(run, getString(R.string.dictation_model_failed_connection))
+                        if (++failures > RETRIES) return fail(run, FluidModelFailure.Connection, getString(R.string.dictation_model_failed_connection))
                         announce(run, FluidModelState.Downloading(done + part.length(), total, true))
                         if (!wait(backoff(failures))) return stopped(run)
                     }
                 }
                 announce(run, FluidModelState.Verifying)
                 if (FluidModelFiles.sha256(part) == file.sha256) break
-                if (++hashAttempts >= 2) return fail(run, getString(R.string.dictation_model_failed_hash, file.name))
+                if (++hashAttempts >= 2) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_hash, file.name))
                 part.delete()
             }
             done += file.size
         }
         // Every file has verified: each part becomes its file in one rename, on the same storage.
-        if (!dir.isDirectory && !dir.mkdirs()) return fail(run, getString(R.string.dictation_model_failed_move))
+        if (!dir.isDirectory && !dir.mkdirs()) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_move))
         for (file in manifest.files)
             if (!File(staging, file.name + FluidModelFiles.PART).renameTo(File(dir, file.name)))
-                return fail(run, getString(R.string.dictation_model_failed_move))
+                return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_move))
         staging.delete()
         announce(run, FluidModelState.Done)
     }
@@ -157,7 +162,7 @@ internal class FluidModelService : Service() {
                 connection?.connectTimeout = CONNECT_MS
                 connection?.readTimeout = READ_MS
                 val code = connection?.responseCode ?: -1
-                if (code !in 200..299) { fail(run, getString(R.string.dictation_model_failed_http, code)); return null }
+                if (code !in 200..299) { fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_http, code)); return null }
                 val text = connection!!.inputStream.use { input ->
                     val out = StringBuilder()
                     val buffer = ByteArray(CHUNK)
@@ -167,16 +172,16 @@ internal class FluidModelService : Service() {
                         if (read < 0) break
                         total += read
                         // A manifest is a few hundred bytes; 64 KB is not one.
-                        if (total > CHUNK) { fail(run, getString(R.string.dictation_model_failed_manifest)); return null }
+                        if (total > CHUNK) { fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest)); return null }
                         out.append(String(buffer, 0, read, Charsets.UTF_8))
                     }
                     out.toString()
                 }
                 val parsed = FluidModelManifest.parse(text)
-                if (parsed == null) fail(run, getString(R.string.dictation_model_failed_manifest))
+                if (parsed == null) fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest))
                 return parsed
             } catch (e: IOException) {
-                if (++failures > RETRIES) { fail(run, getString(R.string.dictation_model_failed_connection)); return null }
+                if (++failures > RETRIES) { fail(run, FluidModelFailure.Connection, getString(R.string.dictation_model_failed_connection)); return null }
                 if (!wait(backoff(failures))) { stopped(run); return null }
             } finally { connection?.disconnect() }
         }
@@ -241,7 +246,7 @@ internal class FluidModelService : Service() {
 
     private fun backoff(failures: Int): Long = minOf(60_000L, 2_000L shl minOf(failures - 1, 5))
 
-    private fun fail(run: Long, reason: String) { announce(run, FluidModelState.Failed(reason)) }
+    private fun fail(run: Long, failure: FluidModelFailure, reason: String) { announce(run, FluidModelState.Failed(failure, reason)) }
 
     /** What a cancel leaves: Idle — the parts stay, so starting again resumes them. */
     private fun stopped(run: Long) { announce(run, FluidModelState.Idle) }
@@ -271,8 +276,10 @@ internal class FluidModelService : Service() {
         manager.notify(NOTIFICATION, notification(text, downloading?.let(::percent), state is FluidModelState.Fetching))
     }
 
-    private fun percent(state: FluidModelState.Downloading): Int =
-        if (state.of > 0) ((state.bytes * 100) / state.of).toInt().coerceIn(0, 100) else 0
+    private fun percent(state: FluidModelState.Downloading): Int = FluidModelFiles.percent(state.bytes, state.of)
+
+    /** Whether this start was given a yes to the mobile-data question (setup's step). */
+    private fun allowMetered(intent: Intent?): Boolean = intent?.getBooleanExtra(EXTRA_ALLOW_METERED, false) ?: false
 
     private fun notification(text: String, percent: Int? = null, indeterminate: Boolean = false,
                              terminal: Boolean = false): Notification {

@@ -50,4 +50,8 @@ internal object FluidModelFiles {
         val total = String.format(java.util.Locale.ROOT, "%.0f MB", of / 1e6)
         return "$done of $total"
     }
+
+    /** A download's percent for the places that show one, 0 before the manifest has said how big it is. */
+    fun percent(bytes: Long, of: Long): Int = if (of > 0) ((bytes * 100) / of).toInt().coerceIn(0, 100) else 0
+
 }

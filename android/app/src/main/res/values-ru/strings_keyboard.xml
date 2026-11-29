@@ -18,8 +18,12 @@
     <string name="keyboard_note_swipe">Набор жестами для %1$s пока недоступен</string>
     <string name="keyboard_note_dismiss">Скрыть</string>
     <string name="keyboard_note_server">Сервер недоступен: использована модель этого телефона.</string>
-    <!-- Fluid Speech Pro, единственная модель телефона: файлов нет или она не загрузилась. -->
+    <!-- Fluid Speech Pro, единственная модель телефона: файлов нет или она не загрузилась. Строка про
+         отсутствие модели — предложение в полосе подсказок клавиатуры: живой процент, пока идёт загрузка, а
+         касание открывает экран, где её начать; в остальных местах — обычная заметка. -->
     <string name="keyboard_note_model_missing">Модель не загружена. Добавьте её файлы в настройках (Диктовка)</string>
+    <string name="keyboard_note_model_offer">Модель не загружена — открыть загрузку</string>
+    <string name="keyboard_note_model_progress">Загружаю модель… %1$d%%</string>
     <string name="keyboard_note_model_failed">Модель не загрузилась. Попробуйте ещё раз.</string>
     <!-- Язык, которого Fluid Speech Pro не знает, и нет сервера, куда его отправить. -->
     <string name="keyboard_note_language">Для этого языка нужен сетевой сервер (Настройки › Диктовка).</string>

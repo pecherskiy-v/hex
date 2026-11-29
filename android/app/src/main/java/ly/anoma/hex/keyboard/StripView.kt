@@ -346,6 +346,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         noticeClose.contentDescription = notice?.dismissLabel
         update()
     }
+    /** The notice now showing, if any: so its owner can tell whether the line is still its own before
+     * changing it (the model download keeps its percent current in the strip). */
+    fun noticeShowing(): StripNotice? = notice
     /** Android's inline autofill suggestions in the slots' place: the service's own views, in its
      * order, which Hex lays out and never reads. [unpinned] scroll and [pinned] stay at their edge.
      * Two empty lists bring the slots and their words back; a note or notice still has the line to
