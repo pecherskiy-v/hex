@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,7 +63,7 @@ internal fun FeedbackForm(done: () -> Unit) {
             .padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FeedbackKind.entries.forEach { kind ->
                 val chosen = Feedback.kind == kind
-                Box(Modifier.clip(RoundedCornerShape(50)).background(colorResource(if (chosen) R.color.ink else R.color.sheet))
+                Box(Modifier.clip(RoundedCornerShape(50)).background(hexColor(if (chosen) R.color.ink else R.color.sheet))
                     .selectable(chosen, enabled = !sending, role = Role.RadioButton) { Feedback.kind = kind; Feedback.edited() }
                     .heightIn(min = 36.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                     Label(stringResource(kind.label), size = 15, weight = FontWeight.Medium, inverted = chosen)
@@ -123,7 +123,7 @@ internal fun FeedbackForm(done: () -> Unit) {
 
     if (phase is Feedback.Phase.Sending) Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
         LinearProgressIndicator(progress = { phase.fraction }, modifier = Modifier.fillMaxWidth(),
-            color = colorResource(R.color.ink), trackColor = colorResource(R.color.rule))
+            color = hexColor(R.color.ink), trackColor = hexColor(R.color.rule))
         Label(if (phase.attempt > 1) stringResource(R.string.feedback_retrying)
             else stringResource(R.string.feedback_sending, (phase.fraction * 100).toInt()), size = 13, muted = true)
     }
@@ -160,13 +160,13 @@ private fun Pictures(enabled: Boolean) {
         Feedback.pictures.forEachIndexed { n, picture ->
             Box(Modifier.size(84.dp, 120.dp)) {
                 Image(picture.thumbnail, stringResource(R.string.feedback_picture, n + 1),
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).border(1.dp, colorResource(R.color.rule), RoundedCornerShape(12.dp)),
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).border(1.dp, hexColor(R.color.rule), RoundedCornerShape(12.dp)),
                     contentScale = ContentScale.Crop)
                 val remove = stringResource(R.string.feedback_remove_picture, n + 1)
                 Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable(enabled, role = Role.Button) {
                     Feedback.pictures.remove(picture); Feedback.edited()
                 }.semantics { contentDescription = remove }, contentAlignment = Alignment.TopEnd) {
-                    Box(Modifier.padding(4.dp).size(24.dp).background(colorResource(R.color.ink), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(4.dp).size(24.dp).background(hexColor(R.color.ink), CircleShape), contentAlignment = Alignment.Center) {
                         Label("✕", size = 11, weight = FontWeight.Bold, inverted = true)
                     }
                 }
@@ -174,7 +174,7 @@ private fun Pictures(enabled: Boolean) {
         }
         if (room > 0) {
             val add = stringResource(R.string.feedback_add_picture)
-            Column(Modifier.size(84.dp, 120.dp).clip(RoundedCornerShape(12.dp)).background(colorResource(R.color.sheet))
+            Column(Modifier.size(84.dp, 120.dp).clip(RoundedCornerShape(12.dp)).background(hexColor(R.color.sheet))
                 .clickable(enabled, role = Role.Button) {
                     unreadable = false
                     if (room >= 2) pickMany.launch(request) else pickOne.launch(request)
@@ -190,7 +190,7 @@ private fun Pictures(enabled: Boolean) {
 
 @Composable
 private fun Field(value: String, hint: String, enabled: Boolean, options: KeyboardOptions, lines: Int = 1, change: (String) -> Unit) {
-    val ink = colorResource(R.color.ink)
+    val ink = hexColor(R.color.ink)
     BasicTextField(value = value, onValueChange = change, enabled = enabled, singleLine = lines == 1, minLines = lines,
         keyboardOptions = options, textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp, lineHeight = 21.sp),
         cursorBrush = SolidColor(ink), modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
@@ -207,7 +207,7 @@ private fun Button(text: String, enabled: Boolean, mod: Modifier = Modifier, act
     // Both states share the same modifiers and differ only in colour; a graphics layer that existed only while
     // disabled left the whole button undrawn once it went away as it became enabled.
     Box(mod.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp))
-        .background(colorResource(if (enabled) R.color.ink else R.color.sheet))
+        .background(hexColor(if (enabled) R.color.ink else R.color.sheet))
         .clickable(enabled, role = Role.Button, onClick = action),
         contentAlignment = Alignment.Center) { Label(text, inverted = enabled, muted = !enabled, weight = FontWeight.SemiBold) }
 }

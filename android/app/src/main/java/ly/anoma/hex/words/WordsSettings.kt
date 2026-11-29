@@ -23,7 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -88,7 +88,7 @@ internal fun WordReplacementsPage(speech: SpeechPreferences, store: WordsStore, 
 }
 
 @Composable private fun Field(value: String, hint: String, singleLine: Boolean = true, change: (String) -> Unit) {
-    val ink = colorResource(R.color.ink)
+    val ink = hexColor(R.color.ink)
     BasicTextField(value = value, onValueChange = change, singleLine = singleLine, maxLines = if (singleLine) 1 else 4,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp), cursorBrush = SolidColor(ink),

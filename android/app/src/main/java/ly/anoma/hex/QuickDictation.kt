@@ -32,7 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +45,7 @@ import ly.anoma.hex.speech.MicCapture
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.keepAwake
+import ly.anoma.hex.typing.TypingPreferences
 
 /** Labs › Dictate from Quick Settings: a Quick Settings tile that opens [QuickDictationActivity], a small sheet over the
  * app in front that dictates as the keyboard does and copies the text to paste, for apps where Hex can't be the
@@ -108,6 +109,7 @@ class QuickDictationTile : TileService() {
  * makes no network request. */
 class QuickDictationActivity : ComponentActivity() {
     private val speech by lazy { SpeechPreferences(this) }
+    private val typing by lazy { TypingPreferences(this) }
     private val setupPrefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private lateinit var capture: MicCapture
     private var phase by mutableStateOf(SpeechPhase.Idle)
@@ -136,8 +138,12 @@ class QuickDictationActivity : ComponentActivity() {
             update = { next, reason -> phase = next; note = speechNote(reason); window.keepAwake(next) },
             meter = {}, insert = { text, _, _, _ -> copy(text) })
         setContent {
-            QuickSheet(phase, note, copied, micNeedsSettings, dismiss = ::close, primary = ::primary,
-                settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
+            // The sheet follows the keyboard's theme as the app does.
+            val dark by keyboardDark(typing)
+            HexTheme(dark) {
+                QuickSheet(phase, note, copied, micNeedsSettings, dismiss = ::close, primary = ::primary,
+                    settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
+            }
         }
         if (savedInstanceState == null) begin()
     }
@@ -214,7 +220,7 @@ private fun QuickSheet(phase: SpeechPhase, note: String?, copied: Boolean, micNe
                 if (copied && note != null) Label(stringResource(R.string.quick_copied), muted = true, size = 14,
                     lines = 2, mod = Modifier.padding(horizontal = 4.dp))
                 // Home's Dictate bar: the main action, and ✕ beside it.
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.ink))
                     .height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).fillMaxHeight().clickable(phase != SpeechPhase.Transcribing, role = Role.Button,
                         onClick = primary), contentAlignment = Alignment.Center) {

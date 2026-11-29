@@ -1,6 +1,7 @@
 package ly.anoma.hex
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -19,7 +20,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,8 +35,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import ly.anoma.hex.keyboard.speechNote
 import ly.anoma.hex.speech.*
@@ -132,7 +133,9 @@ class MainActivity : ComponentActivity() {
             contentResolver.registerContentObserver(Settings.Secure.getUriFor(name), false, changed)
         refresh()
         setContent {
-            HexTheme {
+            // The app follows the keyboard's theme, turning the whole UI the moment it changes.
+            val dark by keyboardDark(typing)
+            HexTheme(dark) {
                 BackHandler(page == 4) { go(1) }
                 BackHandler(page == 2) { go(1) }
                 BackHandler(page == 1 && setup.ready) { go(3) }
@@ -201,13 +204,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-internal fun HexTheme(content: @Composable () -> Unit) {
-    val ink = colorResource(R.color.ink)
-    val page = colorResource(R.color.page)
-    val scheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-    MaterialTheme(typography = hexTypography, colorScheme = scheme.copy(primary = ink, onPrimary = page, surface = page,
-        background = page, onSurface = ink, onBackground = ink, onSurfaceVariant = colorResource(R.color.quiet),
-        surfaceVariant = colorResource(R.color.sheet), outline = colorResource(R.color.rule)), content = content)
+internal fun HexTheme(dark: Boolean, content: @Composable () -> Unit) {
+    // The window's bars turn with the app, not only with the phone: light marks over a dark app at
+    // once, dark ones over a light app, whatever the system itself is.
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window
+    CompositionLocalProvider(LocalHexDark provides dark) {
+        val ink = hexColor(R.color.ink)
+        val page = hexColor(R.color.page)
+        val scheme = if (dark) darkColorScheme() else lightColorScheme()
+        SideEffect {
+            val bars = window?.let { WindowCompat.getInsetsController(it, view) } ?: return@SideEffect
+            bars.isAppearanceLightStatusBars = !dark
+            bars.isAppearanceLightNavigationBars = !dark
+        }
+        MaterialTheme(typography = hexTypography, colorScheme = scheme.copy(primary = ink, onPrimary = page, surface = page,
+            background = page, onSurface = ink, onBackground = ink, onSurfaceVariant = hexColor(R.color.quiet),
+            surfaceVariant = hexColor(R.color.sheet), outline = hexColor(R.color.rule)), content = content)
+    }
 }
 
 @Composable

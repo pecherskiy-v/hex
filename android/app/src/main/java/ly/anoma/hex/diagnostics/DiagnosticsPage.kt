@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -79,7 +79,7 @@ internal fun DiagnosticsPage() {
     Card {
         SelectionContainer {
             BasicText(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp, color = colorResource(R.color.ink)))
+                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp, color = hexColor(R.color.ink)))
         }
         Row(Modifier.padding(horizontal = 4.dp)) {
             Action(stringResource(if (copied) R.string.home_copied else R.string.diagnostics_copy)) {

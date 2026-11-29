@@ -40,7 +40,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -345,7 +345,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
         }
     }
 
-    Box(Modifier.fillMaxSize().background(colorResource(R.color.page)).safeDrawingPadding(),
+    Box(Modifier.fillMaxSize().background(hexColor(R.color.page)).safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter) {
         key(page) {
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -354,11 +354,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                 Column {
                     Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (page == Page.Home) Image(painterResource(R.drawable.hex_mark), null, Modifier.size(27.dp),
-                            colorFilter = ColorFilter.tint(colorResource(R.color.ink)))
+                            colorFilter = ColorFilter.tint(hexColor(R.color.ink)))
                         else Box(Modifier.size(44.dp).clickable(role = Role.Button) { open(page.parent) },
                             contentAlignment = Alignment.CenterStart) {
                             Image(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(24.dp),
-                                colorFilter = ColorFilter.tint(colorResource(R.color.ink)))
+                                colorFilter = ColorFilter.tint(hexColor(R.color.ink)))
                         }
                         if (page == Page.Home) Spacer(Modifier.width(10.dp))
                         Label(when {
@@ -377,7 +377,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Row((if (steps > 0) Modifier.clickable(role = Role.Button) { setupPage(1) } else Modifier)
                             .heightIn(min = if (steps > 0) 44.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (steps == 0) Image(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp),
-                                colorFilter = ColorFilter.tint(colorResource(R.color.quiet)))
+                                colorFilter = ColorFilter.tint(hexColor(R.color.quiet)))
                             Spacer(Modifier.width(4.dp)); Label(status, muted = true, size = 14)
                             if (steps > 0) Label("  ›", muted = true)
                         }
@@ -405,7 +405,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 else Action(stringResource(R.string.setup_model_download)) { downloadModel() }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.ink))
                             .height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f).fillMaxHeight().clickable(phase != SpeechPhase.Transcribing, role = Role.Button) { dictate() },
                                 contentAlignment = Alignment.Center) {
@@ -472,7 +472,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.dictation_vocabulary), stringResource(R.string.dictation_vocabulary_detail),
                                 customVocabulary) { speech.customVocabulary = it }
                             if (customVocabulary) {
-                                val ink = colorResource(R.color.ink)
+                                val ink = hexColor(R.color.ink)
                                 BasicTextField(value = vocabularyDraft, onValueChange = {
                                     vocabularyDraft = it; speech.vocabularyTerms = it.split('\n'); words.edited()
                                 }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
@@ -491,7 +491,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 networkServer, noteLines = 3) { speech.networkServer = it }
                             if (networkServer) {
                                 Rule()
-                                val ink = colorResource(R.color.ink)
+                                val ink = hexColor(R.color.ink)
                                 BasicTextField(value = networkDraft, onValueChange = {
                                     networkDraft = it; speech.networkUrl = it
                                 }, singleLine = true,
@@ -532,10 +532,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     }, muted = true, size = 14, lines = 2, mod = Modifier.padding(top = 10.dp))
                                     val downloading = modelState as? FluidModelState.Downloading
                                     if (downloading != null) Box(Modifier.padding(top = 8.dp).fillMaxWidth()
-                                        .height(4.dp).clip(RoundedCornerShape(2.dp)).background(colorResource(R.color.modifier))) {
+                                        .height(4.dp).clip(RoundedCornerShape(2.dp)).background(hexColor(R.color.modifier))) {
                                         Box(Modifier.fillMaxWidth(
                                             if (downloading.of > 0) (downloading.bytes.toFloat() / downloading.of).coerceIn(0f, 1f) else 0f)
-                                            .fillMaxHeight().background(colorResource(R.color.ink)))
+                                            .fillMaxHeight().background(hexColor(R.color.ink)))
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         Action(stringResource(R.string.home_cancel)) { FluidModelDownload.cancel(context) }
@@ -583,7 +583,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             // for the default the line below it names.
                             Label(stringResource(R.string.dictation_model_source), muted = true, size = 14,
                                 mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
-                            val ink = colorResource(R.color.ink)
+                            val ink = hexColor(R.color.ink)
                             BasicTextField(value = modelSourceDraft, onValueChange = {
                                 modelSourceDraft = it; speech.modelSource = it
                             }, singleLine = true,
@@ -696,7 +696,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // A statement, not rows that look tappable.
                         // The promise is never cut short: it wraps, with the lock beside its first line.
                         Row(verticalAlignment = Alignment.Top) {
-                            Image(painterResource(R.drawable.ic_lock), null, Modifier.padding(top = 3.dp).size(15.dp), colorFilter = ColorFilter.tint(colorResource(R.color.ink)))
+                            Image(painterResource(R.drawable.ic_lock), null, Modifier.padding(top = 3.dp).size(15.dp), colorFilter = ColorFilter.tint(hexColor(R.color.ink)))
                             Spacer(Modifier.width(8.dp)); Label(stringResource(R.string.settings_privacy_line), weight = FontWeight.Medium, lines = Int.MAX_VALUE)
                         }
                         Label(stringResource(R.string.settings_privacy_detail), muted = true, size = 14, lines = Int.MAX_VALUE)
@@ -785,7 +785,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     signature) { speech.signature = it }
                                 if (signature) {
                                     Rule()
-                                    val ink = colorResource(R.color.ink)
+                                    val ink = hexColor(R.color.ink)
                                     val problem = Signature.textProblem(signatureDraft)
                                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1040,7 +1040,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
 @Composable internal fun Label(text: String, size: Int = 16, weight: FontWeight = FontWeight.Normal,
                               muted: Boolean = false, inverted: Boolean = false, lines: Int = 1, mod: Modifier = Modifier) {
     BasicText(text, mod, style = TextStyle(fontFamily = inter, fontWeight = weight, fontSize = size.sp,
-        lineHeight = (size + 5).sp, color = colorResource(if (inverted) R.color.page else if (muted) R.color.quiet else R.color.ink)),
+        lineHeight = (size + 5).sp, color = hexColor(if (inverted) R.color.page else if (muted) R.color.quiet else R.color.ink)),
         maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 /** Plain text as paragraphs: hard-wrapped lines joined so they wrap to the screen, and a short first line
@@ -1071,10 +1071,10 @@ private fun percent(state: FluidModelState.Downloading): Int =
         contentAlignment = Alignment.Center) { Label(text, weight = FontWeight.Medium, size = 15) }
 }
 @Composable internal fun Card(mod: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(mod.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.sheet)), content = content)
+    Column(mod.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.sheet)), content = content)
 }
 @Composable internal fun Rule() {
-    Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(colorResource(R.color.rule)))
+    Spacer(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(hexColor(R.color.rule)))
 }
 /** A row's name and its note. Titles wrap to a second line where one is too short — "Удержание пробела:
  * диктовка" ellipsized is a name half told. */
@@ -1099,9 +1099,9 @@ private fun percent(state: FluidModelState.Downloading): Int =
         .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RowTitle(title, note, noteLines)
-        Box(Modifier.size(38.dp, 23.dp).background(colorResource(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
+        Box(Modifier.size(38.dp, 23.dp).background(hexColor(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
             .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
+            Spacer(Modifier.size(17.dp).background(hexColor(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
         }
     }
 }
@@ -1121,11 +1121,11 @@ private fun percent(state: FluidModelState.Downloading): Int =
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = (span / step - 1).coerceAtLeast(0),
             colors = SliderDefaults.colors(
-                thumbColor = colorResource(R.color.ink),
-                activeTrackColor = colorResource(R.color.ink),
-                inactiveTrackColor = colorResource(R.color.modifier),
-                activeTickColor = colorResource(R.color.sheet),
-                inactiveTickColor = colorResource(R.color.sheet)))
+                thumbColor = hexColor(R.color.ink),
+                activeTrackColor = hexColor(R.color.ink),
+                inactiveTrackColor = hexColor(R.color.modifier),
+                activeTickColor = hexColor(R.color.sheet),
+                inactiveTickColor = hexColor(R.color.sheet)))
     }
 }
 
@@ -1137,9 +1137,9 @@ private fun percent(state: FluidModelState.Downloading): Int =
         Row(Modifier.weight(1f).toggleable(on, role = Role.Switch, onValueChange = change),
             verticalAlignment = Alignment.CenterVertically) {
             Label(title, weight = FontWeight.Medium, lines = 2, mod = Modifier.weight(1f))
-            Box(Modifier.size(38.dp, 23.dp).background(colorResource(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
+            Box(Modifier.size(38.dp, 23.dp).background(hexColor(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
                 .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
+                Spacer(Modifier.size(17.dp).background(hexColor(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
             }
         }
         MoveButton("↑", stringResource(R.string.top_row_move_up), up) { move(true) }
@@ -1200,7 +1200,7 @@ private fun percent(state: FluidModelState.Downloading): Int =
 
 /** One of Own hold symbols' fields: a letter, or the options a line each. */
 @Composable private fun OwnHoldField(value: String, hint: String, singleLine: Boolean = true, change: (String) -> Unit) {
-    val ink = colorResource(R.color.ink)
+    val ink = hexColor(R.color.ink)
     BasicTextField(value = value, onValueChange = change, singleLine = singleLine,
         maxLines = if (singleLine) 1 else OwnHolds.MOST,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1218,7 +1218,7 @@ private fun problemText(problem: OwnHoldProblem) = when (problem) {
 /** The Test keyboard… field: Keyboard's practice field, or Home's with Labs › Keyboard › Test keyboard on Home. */
 @Composable
 private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (String) -> Unit) {
-    val ink = colorResource(R.color.ink)
+    val ink = hexColor(R.color.ink)
     Card(mod) {
         BasicTextField(value = practice, onValueChange = change, maxLines = 4,
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1378,7 +1378,7 @@ private class FigureShape(private val shape: KeyShape) : Shape {
 
 /** One of the Key constructor's choices, a chip of the row it sits in. */
 @Composable private fun ForgeChip(text: String, selected: Boolean, tap: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(colorResource(if (selected) R.color.ink else R.color.modifier))
+    Box(Modifier.clip(RoundedCornerShape(50)).background(hexColor(if (selected) R.color.ink else R.color.modifier))
         .clickable(role = Role.Button, onClick = tap)) {
         Label(text, size = 13, inverted = selected, mod = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
     }
@@ -1387,13 +1387,13 @@ private class FigureShape(private val shape: KeyShape) : Shape {
 /** One colour circle of the Key constructor's palette. */
 @Composable private fun ForgeColor(color: Int, selected: Boolean, side: Int = 32, tap: () -> Unit) {
     Box(Modifier.padding(2.dp).size(side.dp).clip(CircleShape).background(Color(color))
-        .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule), CircleShape)
+        .border(if (selected) 2.dp else 1.dp, hexColor(if (selected) R.color.ink else R.color.rule), CircleShape)
         .clickable(role = Role.Button, onClick = tap))
 }
 
 /** The Key constructor's own-colour field: a colour typed as #RRGGBB, written as soon as it reads. */
 @Composable private fun ForgeField(value: String, hint: String, change: (String) -> Unit) {
-    val ink = colorResource(R.color.ink)
+    val ink = hexColor(R.color.ink)
     BasicTextField(value = value, onValueChange = change, singleLine = true, maxLines = 1,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp), cursorBrush = SolidColor(ink),

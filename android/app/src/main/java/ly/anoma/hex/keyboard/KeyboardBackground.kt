@@ -18,3 +18,16 @@ internal enum class KeyboardBackground(val key: String, val label: Int) {
         const val FALLBACK_COLOR = 0xFFE5E8EC.toInt()
     }
 }
+
+/** Whether Hex's own app UI reads dark following the keyboard: Ночь yes, День no, Системная the phone's
+ * [system]; another theme the brightness of its board — the background choice standing over it, its own
+ * colour or the picture's average [backdrop] deciding the same way. */
+internal fun appDark(theme: KeyboardTheme, background: KeyboardBackground, backdrop: Int?, system: Boolean): Boolean =
+    when (background) {
+        KeyboardBackground.None -> when (theme) {
+            KeyboardTheme.System -> system
+            else -> KeyboardTheme.isDark(theme.board!!)
+        }
+        KeyboardBackground.Color -> KeyboardTheme.isDark(backdrop ?: KeyboardBackground.FALLBACK_COLOR)
+        KeyboardBackground.Photo -> backdrop?.let(KeyboardTheme::isDark) ?: system
+    }

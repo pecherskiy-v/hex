@@ -33,6 +33,25 @@ class KeyboardThemeTest {
         KeyboardBackground.entries.forEach { assertEquals(it, KeyboardBackground.of(it.key)) }
     }
 
+    @Test fun theAppFollowsTheKeyboardSThemeLightAndDark() {
+        fun dark(theme: KeyboardTheme, backdrop: Int? = null, background: KeyboardBackground = KeyboardBackground.None) =
+            appDark(theme, background, backdrop, system = false) to appDark(theme, background, backdrop, system = true)
+        // Ночь a dark app, День a light one — even on a phone that is dark itself.
+        assertEquals(true to true, dark(KeyboardTheme.Night))
+        assertEquals(false to false, dark(KeyboardTheme.Day))
+        // Системная is the phone's own light and dark.
+        assertEquals(false to true, dark(KeyboardTheme.System))
+        // Another theme follows its board's brightness: Ocean dark, Day's pale board light.
+        assertEquals(true to true, dark(KeyboardTheme.Ocean))
+        // The background stands over any theme: a dark colour a dark app under День, a light one a
+        // light app under Ночь, the picture's average the same way (None while there is no picture).
+        assertEquals(true to true, dark(KeyboardTheme.Day, 0xFF123456.toInt(), KeyboardBackground.Color))
+        assertEquals(false to false, dark(KeyboardTheme.Night, 0xFFFEDCBA.toInt(), KeyboardBackground.Color))
+        assertEquals(true to true, dark(KeyboardTheme.Day, 0xFF0A0A0A.toInt(), KeyboardBackground.Photo))
+        assertEquals(false to false, dark(KeyboardTheme.Day, 0xFFF0F0F0.toInt(), KeyboardBackground.Photo))
+        assertEquals(false to true, dark(KeyboardTheme.Night, null, KeyboardBackground.Photo))
+    }
+
     @Test fun backgroundColoursParseAsThePreferenceWritesThem() {
         // The colour the colour choice keeps, read as the page writes it back.
         assertEquals(0xFFE5E8EC.toInt(), KeyDesigns.color("#E5E8EC"))
