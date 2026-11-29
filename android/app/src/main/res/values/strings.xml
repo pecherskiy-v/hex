@@ -168,6 +168,8 @@
     <string name="emoji_key_layout">In the layout</string>
     <string name="emoji_key_strip">In the top row</string>
     <string name="emoji_key_both">Both</string>
+    <!-- The emoji panel's favourites: the row above the picker, held emoji gathered. -->
+    <string name="emoji_favorites">Favorites</string>
     <string name="settings_top_row">Top row</string>
     <string name="settings_top_row_detail">The buttons above the keys: show, hide and order them</string>
     <string name="top_row_note">The buttons show in the suggestion strip while it has nothing else to show (Labs › Keyboard › Keyboard tools)</string>

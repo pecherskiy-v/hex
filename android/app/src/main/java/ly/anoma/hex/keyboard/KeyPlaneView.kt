@@ -13,6 +13,7 @@ import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
@@ -21,6 +22,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -48,6 +50,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private companion object {
         /** How far (key pitches) a swipe may go from where it went down and still be a tap that slid (iPhone Hex). */
         const val SLID_TAP_REACH = 1.6
+        /** The picker's emoji view's own class, which it keeps to itself: told by name, read by reflection. */
+        const val EMOJI_VIEW = "androidx.emoji2.emojipicker.EmojiView"
         fun Int.isLight() = (Color.red(this) * 299 + Color.green(this) * 587 + Color.blue(this) * 114) / 1000 > 128
     }
     private val density = resources.displayMetrics.density
@@ -697,7 +701,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * Gboard's does (124 dp above the keys), as long as the keyboard stays within 60% of the screen (two
      * thirds turned). One picker for the keys' life, hidden while closed: a new one per opening was never
      * collected (its emoji are drawn into bitmaps, about 5 MB a panel). Each opening hands it the recents
-     * again, which redraws its Recently used row, and starts it at the top, as a new picker did. */
+     * again, which redraws its Recently used row, and starts it at the top, as a new picker did. The panel's
+     * height is the favourites' row and the picker under it together ([layFavorites]). */
     fun openEmoji(extra: Int) {
         cancelGestures()
         val keyboard = height + extra // the keys' and the strip's height as they are
@@ -705,7 +710,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val share = if (landscape) 0.67f else 0.6f
         val grow = minOf(px(KeyboardMetrics.EMOJI_GROW), (resources.displayMetrics.heightPixels * share).toInt() - keyboard).coerceAtLeast(0)
         // With the number row on, the panel takes its place too, so the keyboard keeps its height.
-        val height = upperHeight(current) + reach + extra + grow
+        emojiPanel = upperHeight(current) + reach + extra + grow
         val p = picker?.also { it.setRecentEmojiProvider(recents); it.post { it.toTop() } } ?: EmojiPickerView(pickerContext()).also { p ->
             p.setRecentEmojiProvider(recents)
             p.setOnEmojiPickedListener { item ->
@@ -713,18 +718,11 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 tap(context, ime.feedback.hapticLevel, Tap.Press)
                 ime.engine.type(item.emoji)
             }
-            picker = p; addView(p, 0, LayoutParams(LayoutParams.MATCH_PARENT, height))
+            // An emoji held in the picker joins the favourites' row above it.
+            p.setOnTouchListener { v, e -> heldFavorite(v, e) }
+            picker = p; addView(p, 1, LayoutParams(LayoutParams.MATCH_PARENT, 0))
         }
-        if (pickerSized != height) {
-            // Square cells about Gboard's size: nine across in portrait, more when turned. The picker sizes its rows
-            // from what its grid has left after two category titles.
-            val cell = if (landscape) KeyboardMetrics.EMOJI_CELL_LANDSCAPE else KeyboardMetrics.EMOJI_CELL
-            val columns = maxOf(9, (resources.displayMetrics.widthPixels / (cell * density)).toInt())
-            p.emojiGridColumns = columns
-            p.emojiGridRows = ((height - (KeyboardMetrics.EMOJI_HEADER + 2 * KeyboardMetrics.EMOJI_TITLE) * density) /
-                (resources.displayMetrics.widthPixels.toFloat() / columns)).coerceAtLeast(1f)
-            p.layoutParams.height = height; p.requestLayout(); pickerSized = height
-        }
+        layFavorites()
         rows.visibility = GONE; bottom.visibility = GONE
         p.visibility = VISIBLE; emojiBottom.visibility = VISIBLE
         emojiOpen = true
@@ -732,12 +730,114 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     fun closeEmoji() {
         if (!emojiOpen) return
         cancelGestures()
-        picker?.visibility = GONE; emojiBottom.visibility = GONE
+        picker?.visibility = GONE; emojiBottom.visibility = GONE; favoriteScroll?.visibility = GONE
         rows.visibility = VISIBLE; bottom.visibility = VISIBLE
         emojiOpen = false
     }
     private val recents by lazy { RecentEmoji(context) { ime.engine.learnsTyping } }
+    private val favorites by lazy { EmojiFavorites(context) }
     private var pickerSized = 0
+    /** The panel's whole height: the favourites' row and the picker under it together. */
+    private var emojiPanel = 0
+
+    /** The favourites' row, first in the panel above the picker: one line of the held emoji, scrolled along,
+     * a cell tall as the picker's own. Built once, refilled by [layFavorites] each opening and after a hold
+     * changes the favourites. */
+    private var favoriteScroll: HorizontalScrollView? = null
+    private fun favoritesRow(): HorizontalScrollView {
+        favoriteScroll?.let { return it }
+        val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            contentDescription = context.getString(R.string.emoji_favorites)
+            addView(line, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        }
+        favoriteScroll = scroll
+        addView(scroll, 0, LayoutParams(LayoutParams.MATCH_PARENT, 0))
+        return scroll
+    }
+
+    /** Sets the favourites' row and the picker under it into the panel's height ([emojiPanel]): the row a
+     * cell tall while there are favourites, gone while there are none, and the picker the rest, its grid
+     * re-figured for what it has left (square cells about Gboard's size, nine across in portrait, more when
+     * turned; the picker sizes its rows from what its grid has left after two category titles). */
+    private fun layFavorites() {
+        val scroll = favoritesRow()
+        val line = scroll.getChildAt(0) as LinearLayout
+        line.removeAllViews()
+        val cell = if (landscape) KeyboardMetrics.EMOJI_CELL_LANDSCAPE else KeyboardMetrics.EMOJI_CELL
+        favorites.read().forEach { emoji ->
+            line.addView(TextView(context).apply {
+                text = emoji
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, px(cell * 0.6f).toFloat())
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(px(cell), LayoutParams.MATCH_PARENT)
+                // A tap types the emoji as the picker's own taps do (this row has no view of its own to play it).
+                setOnClickListener { tap(context, ime.feedback.hapticLevel, Tap.Press); ime.engine.type(emoji) }
+                // Held in the row itself, the emoji leaves the favourites.
+                setOnLongClickListener {
+                    tap(context, ime.feedback.hapticLevel, Tap.Press)
+                    favorites.toggle(emoji); layFavorites(); true
+                }
+            })
+        }
+        val empty = line.childCount == 0
+        scroll.visibility = if (empty) GONE else VISIBLE
+        scroll.layoutParams.height = px(cell)
+        val p = picker ?: return
+        val height = emojiPanel - if (empty) 0 else px(cell)
+        if (pickerSized == height) return
+        val columns = maxOf(9, (resources.displayMetrics.widthPixels / (cell * density)).toInt())
+        p.emojiGridColumns = columns
+        p.emojiGridRows = ((height - (KeyboardMetrics.EMOJI_HEADER + 2 * KeyboardMetrics.EMOJI_TITLE) * density) /
+            (resources.displayMetrics.widthPixels.toFloat() / columns)).coerceAtLeast(1f)
+        p.layoutParams.height = height; p.requestLayout(); pickerSized = height
+    }
+
+    /** A hold on the picker's emoji: the emoji under the still finger joins the favourites' row above it,
+     * after a key's own hold ([KeyboardMetrics.HOLD_MS]). Emoji with variants of their own (skin tones) hold
+     * the picker's menu of them, so only the rest can be favourites; a lift or a slide ends the wait, and a
+     * lift after the hold took one swallows its tap, so holding types nothing. */
+    private var holdX = 0f
+    private var holdY = 0f
+    private var favoriteHeld = false
+    private val holdFavorite = Runnable {
+        val view = picker?.let { emojiUnder(it, holdX, holdY) } ?: return@Runnable
+        if (view.isLongClickable) return@Runnable
+        val emoji = emojiOf.invoke(view) as? CharSequence ?: return@Runnable
+        favoriteHeld = true
+        tap(context, ime.feedback.hapticLevel, Tap.Press)
+        favorites.toggle(emoji.toString()); layFavorites()
+    }
+    private fun heldFavorite(picker: View, e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                holdX = e.x; holdY = e.y; favoriteHeld = false
+                picker.removeCallbacks(holdFavorite); picker.postDelayed(holdFavorite, KeyboardMetrics.HOLD_MS)
+            }
+            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot((e.x - holdX).toDouble(), (e.y - holdY).toDouble()) > slop) picker.removeCallbacks(holdFavorite)
+            MotionEvent.ACTION_UP -> {
+                picker.removeCallbacks(holdFavorite)
+                // The hold's own lift: taken, so the emoji under it types nothing.
+                if (favoriteHeld) { favoriteHeld = false; return true }
+            }
+            MotionEvent.ACTION_CANCEL -> picker.removeCallbacks(holdFavorite)
+        }
+        return false
+    }
+
+    /** The picker's emoji view at ([x], [y]) in the picker's own coordinates, if one is drawn there. The
+     * picker keeps its emoji views to itself (library-internal), so one is told by its class's name and read
+     * through [emojiOf]. */
+    private fun emojiUnder(view: View, x: Float, y: Float): View? {
+        if (view.javaClass.name == EMOJI_VIEW) return view
+        if (view is ViewGroup) for (child in view.children) {
+            val cx = x - child.left - child.translationX; val cy = y - child.top - child.translationY
+            if (cx >= 0f && cy >= 0f && cx <= child.width.toFloat() && cy <= child.height.toFloat()) emojiUnder(child, cx, cy)?.let { return it }
+        }
+        return null
+    }
+    private val emojiOf by lazy { Class.forName(EMOJI_VIEW).getMethod("getEmoji") }
     /** The picker's own light or dark follows the board a theme sets (KeyColors' board colours), whatever the
      * phone's own is, so its icons and labels stay readable on it. */
     private fun pickerContext(): Context {
