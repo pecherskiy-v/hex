@@ -188,6 +188,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
      * lays its line again, and Enter's little gear comes or goes with whether the hold of Enter is what
      * opens the menu. */
     fun menuKeyChanged() { strip.update(); keys.menuKeyChanged() }
+    /** Settings › Keyboard's space bar changed — its hold's mic or its swipe's arrows: the bar draws
+     * itself again. */
+    fun spaceChanged() = keys.refreshSpace()
     fun notice(notice: StripNotice?) = strip.notice(notice)
     fun noticeShowing(): StripNotice? = strip.noticeShowing()
     /** Android's inline autofill suggestions (the service's own views) in the strip's word slots. */

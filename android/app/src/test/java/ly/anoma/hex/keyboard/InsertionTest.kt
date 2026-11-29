@@ -426,6 +426,19 @@ class InsertionTest {
         shift.auto(true); assertEquals(true, shift.uppercase)
         shift.typed(); assertEquals(false, shift.uppercase)
     }
+    @Test fun theSpaceBarCarriesItsMarksWhileItHasTheRoom() {
+        // Both settings off: neither mark, however wide the bar.
+        assertEquals(SpaceRules.Marks(arrows = false, mic = false), SpaceRules.marks(400, false, false))
+        // A bar not laid out yet carries them all, so they are never missed on the first draw.
+        assertEquals(SpaceRules.Marks(arrows = true, mic = true), SpaceRules.marks(0, true, true))
+        // Each mark goes only with its own setting.
+        assertEquals(SpaceRules.Marks(arrows = false, mic = true), SpaceRules.marks(400, true, false))
+        assertEquals(SpaceRules.Marks(arrows = true, mic = false), SpaceRules.marks(400, false, true))
+        // A narrow bar keeps the name first: the mic goes before the arrows, the arrows before the name.
+        assertEquals(SpaceRules.Marks(arrows = true, mic = false), SpaceRules.marks(130, true, true))
+        assertEquals(SpaceRules.Marks(arrows = false, mic = false), SpaceRules.marks(90, true, true))
+    }
+
     @Test fun spacesAndMarksFollowGboard() {
         assertEquals(true, SpaceRules.periodFits("Hi "))
         assertEquals(true, SpaceRules.periodFits("at 5 "))

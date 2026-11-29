@@ -170,6 +170,8 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.HEIGHT) resize()
         if (key == TypingPreferences.ADAPTIVE_TOUCH) engine.adaptiveTouchChanged()
         if (key == TypingPreferences.HEX_KEY_LEFT) view?.hexKeySideChanged()
+        // The space bar's hold and swipe: its mic and its arrows come or go at once.
+        if (key == TypingPreferences.SPACE_HOLD_DICTATES || key == TypingPreferences.SPACE_SWIPE_LANGUAGE) view?.spaceChanged()
         if (key == TypingPreferences.USE_IMPORTED_WORDS || key == TypingPreferences.IMPORTED_WORDS) engine.personalWordsChanged()
         if (key == TypingPreferences.CLIPBOARD_HISTORY) clipKeeper.sync()
     }

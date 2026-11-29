@@ -6,6 +6,18 @@ internal object SpaceRules {
     /** Two spaces this close together after a word become ". " (Gboard: 0.87 s did, 1.07 s didn't). */
     const val DOUBLE_SPACE_MS = 950L
 
+    /** Which marks the space bar carries: the swipe's arrows flanking the language name and the hold's
+     * mic at the corner. The name goes first on a narrow bar (one hand, a half keyboard): the mic leaves
+     * before the arrows, the arrows before the name. [width] 0 is a bar not laid out yet, which carries
+     * them all until it settles. */
+    data class Marks(val arrows: Boolean, val mic: Boolean)
+    fun marks(width: Int, holdDictates: Boolean, swipeLanguage: Boolean, density: Float = 1f): Marks {
+        val wide = width <= 0 || width >= 150 * density
+        val middle = width <= 0 || width >= 112 * density
+        return Marks(arrows = swipeLanguage && middle, mic = holdDictates && wide)
+    }
+
+
     /** Marks that take the space a picked suggestion typed ("Hello" picked, then "," gives "Hello,"). */
     const val CLAUSE_MARKS = ",.!?;:)"
 

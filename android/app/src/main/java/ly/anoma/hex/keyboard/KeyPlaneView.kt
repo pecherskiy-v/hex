@@ -116,6 +116,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val enterIcon = ImageView(context)
     private val enterGear = ImageView(context)
     private val spaceKey: KeyCap
+    /** The space bar's swipe arrows, flanking the language name, and its hold's mic at the corner. */
+    private val spaceLeft: TextView
+    private val spaceRight: TextView
+    private val spaceMic: ImageView
     private var deleteKey: KeyCap? = null
     private val comma: KeyCap
     private val emojiKey: KeyCap
@@ -228,6 +232,33 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         spaceKey.sound = AudioManager.FX_KEYPRESS_SPACEBAR
         // The language name sits quieter than a label, unless the Key constructor gave this key its own ink.
         spaceKey.label?.setTextColor(caps.paints.drawn(KeyGroup.Space, "space")?.ink ?: quiet)
+        // The name sits in a row of its own, so the swipe's arrows can flank it; the hold's mic takes the
+        // corner. Both are quiet as the name is, and each goes with its setting ([refreshSpace]).
+        val middle = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR
+        }
+        fun mark(text: String) = TextView(context).apply {
+            this.text = text; useInter(400); includeFontPadding = false; setTextColor(quiet); maxLines = 1
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
+        }
+        spaceLeft = mark("‹"); spaceRight = mark("›")
+        val side = 6 * resources.displayMetrics.density.roundToInt()
+        spaceKey.label?.let { name ->
+            name.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            middle.addView(spaceLeft, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = side; marginEnd = side / 2 })
+            middle.addView(name)
+            middle.addView(spaceRight, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = side / 2; marginEnd = side })
+            spaceKey.face.addView(middle, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        spaceMic = ImageView(context).apply { setImageResource(R.drawable.ic_mic); imageTintList = ColorStateList.valueOf(quiet) }
+        spaceKey.face.addView(spaceMic, FrameLayout.LayoutParams(14 * resources.displayMetrics.density.roundToInt(),
+            14 * resources.displayMetrics.density.roundToInt(), Gravity.TOP or Gravity.END).apply {
+            topMargin = 7 * resources.displayMetrics.density.roundToInt()
+            marginEnd = 8 * resources.displayMetrics.density.roundToInt()
+        })
         // TalkBack's own long press toggles a dictation: no finger lifts to finish it.
         spaceKey.setOnLongClickListener { ime.toggleSpeech(); true }
         // A press that leaves the key still types its space on lifting: a quick tap that drifts must
@@ -1176,12 +1207,23 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     fun refreshSpace() {
         spaceKey.contentDescription = context.getString(R.string.keyboard_space)
         // The hold dictates (Settings › Keyboard › Space hold), as the Hex key does; off, it is nothing and
-        // TalkBack offers no long press. The bar itself names the keys' language, the language key's
-        // Russian rows included.
-        spaceKey.longClickLabel = if (ime.feedback.spaceHoldDictates) context.getString(R.string.keyboard_space_hold) else null
+        // TalkBack offers no long press, and its mic leaves the bar. The bar names the keys' language,
+        // the language key's Russian rows included.
+        spaceKey.longClickLabel = if (ime.feedback.spaceHoldDictates) context.getString(R.string.home_dictate) else null
         spaceKey.isLongClickable = ime.feedback.spaceHoldDictates
         spaceKey.label?.text = ime.layoutLanguage.label
+        // The swipe's arrows flank the name, the hold's mic sits at the corner — both gone the moment
+        // their setting is. A narrow bar (one hand) keeps the name first: the mic goes before the arrows.
+        val marks = SpaceRules.marks(spaceKey.width, ime.feedback.spaceHoldDictates,
+            ime.feedback.spaceSwipeLanguage, resources.displayMetrics.density)
+        spaceMic.visibility = if (marks.mic) VISIBLE else GONE
+        spaceLeft.visibility = if (marks.arrows) VISIBLE else GONE
+        spaceRight.visibility = if (marks.arrows) VISIBLE else GONE
         spaceKey.requestLayout() // A longer language name is fitted to the bar again.
+    }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        refreshSpace() // The bar's width settled: the marks it can carry settle with it.
     }
     fun cancelGestures() {
         cancelSwipe()
