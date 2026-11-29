@@ -2,7 +2,6 @@ package ly.anoma.hex.keyboard
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import ly.anoma.hex.R
 
@@ -64,9 +63,10 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
 
 /** What the keys are drawn with: a theme's colours, or Automatic's own (the resources, light or dark with the
  * phone), and Оформление's corner and borders the keycaps are shaped with. A whole-board theme ([KeyboardTheme])
- * carries its own key set, which wins over the Key colors choice while one is chosen. */
+ * carries its own key set, which wins over the Key colors choice while one is chosen, and the Key constructor's
+ * own choices ([designs]) win over both, key by key. */
 internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val borders: Boolean,
-                         val theme: KeyboardTheme = KeyboardTheme.System, val kid: KidStyle = KidStyle.Off) {
+                         val theme: KeyboardTheme = KeyboardTheme.System, designs: KeyDesigns? = null) {
     private val set = (theme.keys ?: color.keys)
     /** Settings › Оформление › Corner rounding: every keycap's corner radius, in px. */
     val corner = KeyLooks.corner(corner) * context.resources.displayMetrics.density
@@ -74,9 +74,8 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
     /** Shift, delete, ?123, enter and the other special keys: one colour with the letters under a theme, as on iPhone. */
     val modifier = set?.keyFill ?: context.getColor(R.color.modifier)
     val pressed = set?.keyPressedFill ?: context.getColor(R.color.pressed)
-    // Kids' style draws white letters on its bright figures, whatever the theme under it.
-    val ink = if (kid != KidStyle.Off) Color.WHITE else set?.ink ?: context.getColor(R.color.ink)
-    val quiet = if (kid != KidStyle.Off) 0xB3FFFFFF.toInt() else set?.quiet ?: context.getColor(R.color.quiet)
+    val ink = set?.ink ?: context.getColor(R.color.ink)
+    val quiet = set?.quiet ?: context.getColor(R.color.quiet)
     val popup = set?.bubbleFill ?: context.getColor(R.color.sheet)
     val popupRim = set?.functionHeldFill ?: context.getColor(R.color.modifier)
     /** A held key's chosen option: Automatic inverts it; a theme puts it on a lighter square, as on iPhone. */
@@ -105,6 +104,25 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
     /** The same, quiet: the hint, the menu's values and the clipboard page's lines — the board ink
      * itself, softened toward the board. */
     val boardQuiet = Contrast.blended(boardInk, 0xB3, board ?: context.getColor(R.color.keyboard))
+    /** The Key constructor's choices, when any are made. */
+    private val designs = designs
+    /** What sits under the keys — a theme's own board colour, else the phone's — where a translucent
+     * key's fill lands, so its label's ink can be picked for what it really sits on. */
+    private val under = board ?: context.getColor(R.color.keyboard)
+
+    /** The Key constructor's look for a key of [group] named [id], resolved against the board under it;
+     * null for the key as the keyboard always drew it. The fill carries its transparency, so what is
+     * under it shows through, and the label's ink — unless someone chose their own — is the one that
+     * reads on the colour the fill really lands on. */
+    fun drawn(group: KeyGroup, id: String?): DrawnKey? {
+        val choice = designs?.choice(group, id)?.takeIf { !it.none } ?: return null
+        val shape = choice.shape ?: KeyShape.Plain
+        val base = choice.fill ?: key
+        val alpha = (choice.alpha ?: 100) * Contrast.SOLID / 100
+        val fill = (base and 0xFFFFFF) or (alpha shl 24)
+        val ink = choice.ink ?: Contrast.inkOn(Contrast.blended(base, alpha, under))
+        return DrawnKey(shape, fill, shaded(fill), ink)
+    }
 
     companion object {
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||

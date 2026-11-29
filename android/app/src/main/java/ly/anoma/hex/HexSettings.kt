@@ -53,7 +53,6 @@ import ly.anoma.hex.feedback.FeedbackForm
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
-import ly.anoma.hex.keyboard.KidStyle
 import ly.anoma.hex.keyboard.KeyboardPhoto
 import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyLooks
@@ -88,11 +87,11 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
-    Themes(R.string.theme), KidStyle(R.string.kid_style), OwnHolds(R.string.own_holds);
+    Themes(R.string.theme), OwnHolds(R.string.own_holds);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
-        TopRow, OneHand, KeyColors, Themes, KidStyle, OwnHolds -> Appearance
+        TopRow, OneHand, KeyColors, Themes, OwnHolds -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -271,7 +270,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val photoKept = remember(page, revision) { page == Page.Themes && KeyboardPhoto.file(context).isFile }
     val keyColor = remember(revision) { typing.keyColor }
     val keyBorders = remember(revision) { typing.keyBorders }
-    val kidStyle = remember(revision) { typing.kidStyle }
     val keyCorner = remember(revision) { typing.keyCorner }
     val letterSize = remember(revision) { typing.letterSize }
     val keyHints = remember(revision) { typing.keyHints }
@@ -632,12 +630,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.key_hints), stringResource(R.string.key_hints_detail),
                                 keyHints) { typing.keyHints = it }
                         }
-                        // Kids' style stands apart, a look of its own rather than a tweak of the keys'.
-                        Card {
-                            Entry(stringResource(R.string.kid_style), stringResource(R.string.kid_style_detail),
-                                value = stringResource(kidStyle.label), action = { open(Page.KidStyle) })
-                        }
-                        // Own hold symbols stands apart too: what a held key offers, not how it looks.
+                        // Own hold symbols stands apart: what a held key offers, not how it looks.
                         Card {
                             Entry(stringResource(R.string.own_holds), stringResource(R.string.own_holds_detail),
                                 action = { open(Page.OwnHolds) })
@@ -935,14 +928,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 action = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             Rule(); SlideRow(stringResource(R.string.theme_photo_dim), photoDim, 0..100, "%") { typing.photoDim = it }
                             Rule(); SlideRow(stringResource(R.string.theme_photo_blur), photoBlur, 0..100, "%") { typing.photoBlur = it }
-                        }
-                    }
-                    // Settings › Оформление › Kids' style: one figure for every key, or the four taking turns.
-                    Page.KidStyle -> Card {
-                        KidStyle.entries.forEachIndexed { i, it ->
-                            if (i != 0) Rule()
-                            Entry(stringResource(it.label), value = if (it == kidStyle) "✓" else "",
-                                action = { typing.kidStyle = it; open(Page.Appearance) })
                         }
                     }
                     Page.OwnHolds -> OwnHoldsPage(context, revision)

@@ -39,12 +39,11 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     var textEntry = true
     /** What TalkBack names the key's long press, when it has one. */
     var longClickLabel: String? = null
-    /** Kids' style: which figure and colour this key takes, counting from the last build (-1 until placed). */
-    var figure = -1
-        set(value) { field = value; if (paints.kid != KidStyle.Off) fill(drawnFill, drawnPressed) }
-    /** Kids' style: a service key — space, enter, ?123, shift, delete — takes a rounded rectangle in its
-     * turn's colour, not a figure: a heart that means "delete" tells a child nothing. Set before [figure]. */
-    var plain = false
+    /** The Key constructor's own look for this key, when it has one: its shape, colour and label ink.
+     * Set before the key is laid out; a later [fill] keeps it, whatever colours are asked — even an
+     * action field's, the person's choice of key standing over the theme's choice of action colour. */
+    var drawn: DrawnKey? = null
+        set(value) { field = value; fill(drawnFill, drawnPressed) }
     private var drawnFill = Color.TRANSPARENT
     private var drawnPressed = paints.pressed
     private var downAt = 0L
@@ -60,22 +59,24 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
     }
     /** The keycap's colour, and its colour pressed: enter takes a theme's action colour in an action field. With
      * Settings › Оформление › Key borders on, each shape carries a hair of the rim the pop-up's edge takes.
-     * Kids' style draws the key as its figure in its turn's colour instead, whatever colours were asked — or,
-     * for a service key ([plain]), a rounded rectangle — (the symbol pad's transparent operators over their
-     * pill stay as they were); a figure has no rim or corner. */
+     * The Key constructor's own look ([drawn]) wins over the colours asked — its shape in its fill, its own
+     * colour in shadow pressed, a plain shape the keycap as it always was in its own colour — except over
+     * the symbol pad's transparent operators, which stay as they were over their pill. */
     fun fill(fill: Int, pressed: Int = paints.pressed) {
         drawnFill = fill; drawnPressed = pressed
-        if (paints.kid != KidStyle.Off && figure >= 0 && fill != Color.TRANSPARENT) {
-            face.background = if (plain) kidPlain(figure, paints.corner) else kidFace(KidKeys.figure(figure, paints.kid), figure)
-            return
-        }
+        val own = drawn?.takeIf { fill != Color.TRANSPARENT }
         fun shape(c: Int) = GradientDrawable().apply {
             cornerRadius = paints.corner; setColor(c)
             if (paints.borders) setStroke((resources.displayMetrics.density).roundToInt(), paints.popupRim)
         }
-        face.background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
-            addState(intArrayOf(), shape(fill))
+        fun plain(cFill: Int, cPressed: Int) = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), shape(cPressed))
+            addState(intArrayOf(), shape(cFill))
+        }
+        face.background = when {
+            own == null -> plain(fill, pressed)
+            own.shape == KeyShape.Plain -> plain(own.fill, own.pressed)
+            else -> shapeFace(own)
         }
     }
     // A tap as each key goes down, as on Gboard. The click is the system's own, so it follows Touch
@@ -162,43 +163,41 @@ internal class KeyCap(context: Context, fill: Int, private val paints: KeyPaints
 internal class KeyCaps(private val context: Context, val paints: KeyPaints, private val labelBase: Float,
                        private val hapticLevel: () -> Int, private val soundVolume: () -> Float?, letters: Int) {
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
-    /** Settings › Оформление › Letter size, as a share of the letters' own size; Kids' style draws its letters
-     * this much bigger on top ([KidKeys.LETTER_SCALE]). */
-    private val letters = KeyLooks.letterScale(letters) * if (paints.kid != KidStyle.Off) KidKeys.LETTER_SCALE else 1f
-    /** Kids' style: each key built takes the next figure and colour in turn. */
-    private var placed = 0
+    /** Settings › Оформление › Letter size, as a share of the letters' own size. */
+    private val letters = KeyLooks.letterScale(letters)
     val ink = paints.ink
     val key = paints.key
     val modifier = paints.modifier
 
     /** Letters are Gboard's size (19.4 dp capitals) on its Pixel 8 keycap; labels such as ?123 are smaller. [size]
      * is in dp at that keycap: the drawn size follows each key's own ([KeyLabels]). The letter size scales the
-     * keys' own characters — letters and digits at 26 dp — and never the ?123, ABC and enter labels. Kids'
-     * figures hold a smaller letter still ([KidKeys.letterScale]), one that fits whole inside the shape; a
-     * service key ([plain]) takes a rounded rectangle, and its label its ordinary size. */
-    fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, plain: Boolean = false, click: () -> Unit): KeyCap {
+     * keys' own characters — letters and digits at 26 dp — and never the ?123, ABC and enter labels. A shape of
+     * the Key constructor holds a smaller label still ([KeyShape.letterScale]), one that sits whole inside it;
+     * the Plain shape is the keycap as it always was and keeps its size. */
+    fun cap(s: String, desc: String, fill: Int = key, size: Float = 26f, group: KeyGroup = KeyGroup.Letters,
+            id: String? = null, click: () -> Unit): KeyCap {
         val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
-        val at = placed++
-        val kidFigure = KidKeys.figure(at, paints.kid)
-        c.labelSize = if (size >= 25f) size * letters * KidKeys.letterScale(kidFigure) else size
+        val own = paints.drawn(group, id ?: s)
+        c.drawn = own
+        c.labelSize = size * letters * (own?.takeIf { it.shape != KeyShape.Plain }?.shape?.letterScale ?: 1f)
         c.labelBase = labelBase
         c.label = TextView(context).apply {
             text = s; useInter(if (size >= 20f) 400 else 500)
             gravity = Gravity.CENTER; includeFontPadding = false
-            maxLines = 1; setTextColor(ink)
+            maxLines = 1; setTextColor(own?.ink ?: ink)
             c.face.addView(this, FrameLayout.LayoutParams(-1, -1))
         }
-        c.plain = plain; c.figure = at
         return c
     }
     fun icon(res: Int, desc: String, fill: Int, click: () -> Unit, tint: Int = ink, size: Int = 24,
-             plain: Boolean = false): KeyCap {
+             group: KeyGroup = KeyGroup.Letters, id: String? = null): KeyCap {
         val c = KeyCap(context, fill, paints, desc, hapticLevel, soundVolume, click)
+        val own = paints.drawn(group, id)
+        c.drawn = own
         val image = ImageView(context).apply {
-            setImageResource(res); imageTintList = ColorStateList.valueOf(tint)
+            setImageResource(res); imageTintList = ColorStateList.valueOf(own?.ink ?: tint)
         }
         c.face.addView(image, FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER))
-        c.plain = plain; c.figure = placed++
         return c
     }
 }

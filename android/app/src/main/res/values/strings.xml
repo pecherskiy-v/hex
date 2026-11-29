@@ -330,14 +330,18 @@
     <string name="key_color_ember">Ember</string>
     <string name="key_color_burgundy">Burgundy</string>
     <!-- Settings › Оформление › Kids' style: the keys' figures, one kind or the four taking turns. -->
-    <string name="kid_style">Kids’ style</string>
-    <string name="kid_style_detail">Keys as bright figures with bigger letters; a tap still lands on the whole key, not just the figure</string>
-    <string name="kid_style_off">Off</string>
-    <string name="kid_style_circle">Circles</string>
-    <string name="kid_style_cloud">Clouds</string>
-    <string name="kid_style_star">Stars</string>
-    <string name="kid_style_heart">Hearts</string>
-    <string name="kid_style_alternate">Taking turns</string>
+    <string name="key_shape_plain">Plain</string>
+    <string name="key_shape_circle">Circle</string>
+    <string name="key_shape_square">Rounded square</string>
+    <string name="key_shape_cloud">Cloud</string>
+    <string name="key_shape_heart">Heart</string>
+    <string name="key_shape_star">Star</string>
+    <string name="key_shape_drop">Drop</string>
+    <string name="key_group_letters">Letters</string>
+    <string name="key_group_digits">Digits</string>
+    <string name="key_group_service">Service keys</string>
+    <string name="key_group_space">Space</string>
+    <string name="key_group_enter">Enter</string>
     <!-- Settings › Оформление › Own hold symbols: a held key's own options. -->
     <string name="own_holds">Own hold symbols</string>
     <string name="own_holds_detail">Your own symbols and strings a held key offers, before the standard ones</string>

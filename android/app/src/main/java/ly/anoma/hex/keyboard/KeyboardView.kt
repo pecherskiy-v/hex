@@ -33,15 +33,16 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         ?: KeyboardTheme.System
     /** The theme's own dim and blur of the photo, and the revision a newly kept picture bumps. */
     private val painted = Boarding(ime.feedback.keyColor, theme, ime.feedback.photoDim, ime.feedback.photoBlur, ime.feedback.photoRevision)
+    /** Settings › Оформление › Key constructor's choices, as these keys were built. */
+    private val designs = KeyDesigns(context)
     /** Key colors, corner and borders as these keys were built: another choice builds a new view. */
-    val paints = KeyPaints(context, ime.feedback.keyColor, ime.feedback.keyCorner, ime.feedback.keyBorders, theme,
-        ime.feedback.kidStyle)
+    val paints = KeyPaints(context, ime.feedback.keyColor, ime.feedback.keyCorner, ime.feedback.keyBorders, theme, designs)
     private val feedback = LetterFeedback(this, paints)
     /** The rows' height these keys were built at (Settings › Оформление › Height on this screen). */
     private val size = KeySize.of(resources, ime.feedback.height)
-    /** The rest of Оформление these keys were built with: letter size, corner hints and Kids' style included, each
-     * needing a new view. */
-    private val look = Look(ime.feedback.letterSize, ime.feedback.keyHints, ime.feedback.kidStyle)
+    /** The rest of Оформление these keys were built with: letter size, corner hints and the Key constructor's
+     * choices, each needing a new view. */
+    private val look = Look(ime.feedback.letterSize, ime.feedback.keyHints, designs.text())
     private val strip = StripView(context, ime, this)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
     private val menu: SpeechMenu
@@ -155,7 +156,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
             ?: KeyboardTheme.System
         return painted == Boarding(color, now, dim, blur, revision)
     }
-    fun styled(letters: Int, hints: Boolean, kid: KidStyle) = look == Look(letters, hints, kid)
+    fun styled(letters: Int, hints: Boolean, designs: String?) = look == Look(letters, hints, designs)
     /** Whether the board still hugs the side Settings asks for: another one-handed choice needs a new view.
      * A landscape keeps the full keyboard whatever the choice, so there it is always placed. */
     fun placed(oneHand: OneHand) = landscape || oneHand == side
@@ -268,8 +269,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
 }
 
 /** The parts of Settings › Оформление's look that draw no colour of their own: the letters' size, the keys'
- * corner hints and Kids' style, kept as the keys were built to tell a change needing a new view. */
-private data class Look(val letters: Int, val hints: Boolean, val kid: KidStyle)
+ * corner hints and the Key constructor's choices, kept as the keys were built to tell a change needing a
+ * new view. */
+private data class Look(val letters: Int, val hints: Boolean, val designs: String?)
 
 /** The board's colours as the keys were built — the Key colors choice, the theme and Own photo's own dim,
  * blur and picture — kept the same way, to tell a change needing a new view. */

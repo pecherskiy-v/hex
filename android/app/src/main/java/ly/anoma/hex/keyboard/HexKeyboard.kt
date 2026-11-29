@@ -147,11 +147,11 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.KEY_COLOR || key == TypingPreferences.THEME ||
             key == TypingPreferences.PHOTO_DIM || key == TypingPreferences.PHOTO_BLUR ||
             key == TypingPreferences.PHOTO_REVISION) recolor()
-        // Settings › Оформление › the keys' look: borders, corner, letter size or corner hints, each drawn
-        // again as a new view.
+        // Settings › Оформление › the keys' look: borders, corner, letter size, corner hints or the Key
+        // constructor's own choices, each drawn again as a new view.
         if (key == TypingPreferences.KEY_BORDERS || key == TypingPreferences.KEY_CORNER ||
             key == TypingPreferences.LETTER_SIZE || key == TypingPreferences.KEY_HINTS ||
-            key == TypingPreferences.KID_STYLE) restyle()
+            key == KeyDesigns.KEY) restyle()
         if (key == TypingPreferences.ONE_HAND) relayout()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.RUSSIAN_LAYOUT) relayout()
@@ -312,12 +312,12 @@ class HexKeyboard : InputMethodService() {
         viewing = true; watchClipboard()
     }
 
-    /** Settings › Оформление's other look — borders, corner, letter size, corner hints, Kids' style — changed:
-     * the keys are built again as they are above, at once unless a dictation is running; then the next showing
-     * has them. */
+    /** Settings › Оформление's other look — borders, corner, letter size, corner hints, the Key constructor's
+     * choices — changed: the keys are built again as they are above, at once unless a dictation is running; then
+     * the next showing has them. */
     private fun restyle() {
         val old = view ?: return
-        if (old.styled(feedback.letterSize, feedback.keyHints, feedback.kidStyle) || capture.phase != SpeechPhase.Idle) return
+        if (old.styled(feedback.letterSize, feedback.keyHints, KeyDesigns(this).text()) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (!isInputViewShown) return
@@ -364,7 +364,7 @@ class HexKeyboard : InputMethodService() {
         // the new keys now, before they show.
         if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.photoDim,
             feedback.photoBlur, feedback.photoRevision) == false ||
-            view?.styled(feedback.letterSize, feedback.keyHints, feedback.kidStyle) == false ||
+            view?.styled(feedback.letterSize, feedback.keyHints, KeyDesigns(this).text()) == false ||
             view?.placed(feedback.oneHand) == false) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
