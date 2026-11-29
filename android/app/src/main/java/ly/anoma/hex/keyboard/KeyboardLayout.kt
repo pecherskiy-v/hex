@@ -143,7 +143,36 @@ internal object KeyboardMetrics {
 
     /** Cells across the letter rows: the longer of rows 1 and 2. */
     fun columns(lines: List<String>) = maxOf(lines[0].length, lines[1].length)
+
     /** Shift and delete (or the symbol pages' switch) beside row 3's keys, in that row's cells. */
     fun sideWidth(page: KeyboardPage, lines: List<String>): Float =
         if (page.symbols) 1.5f else (columns(lines) - lines[2].length) / 2f
+}
+
+/** The bottom row's keys in their cells: mode, comma, the emoji key, the language key, space, period and
+ * enter — exactly the row's ten cells each time, whatever Settings leaves in or out. The emoji key leaves
+ * the letters' row when Settings › Keyboard › Emoji key moves it to the strip (space takes its cell), but
+ * stays on the symbol pages, being the number pad's 1234 switch there; the language key comes with Settings
+ * › Keyboard › Russian layout and takes one of space's four cells. Every key keeps its own cell and its own
+ * width: none of them moves in with another (the row once laid the language key over the emoji's old cell
+ * and left space a hole before it). */
+internal object BottomRow {
+    /** The (start, width) cell pairs for the whole row, in order. [emoji]: the emoji key is in; [language]:
+     * the language key is. Space gives the emoji's cell back and takes the language's one, so the row's
+     * [sum stays the ten cells] it always fills. */
+    fun spans(emoji: Boolean, language: Boolean): List<Pair<Float, Float>> {
+        var at = 0f
+        fun cell(width: Float): Pair<Float, Float> { val span = at to width; at += width; return span }
+        return buildList {
+            add(cell(KeyboardMetrics.MODE)); add(cell(KeyboardMetrics.COMMA))
+            if (emoji) add(cell(KeyboardMetrics.EMOJI))
+            if (language) add(cell(KeyboardMetrics.LANGUAGE))
+            add(cell(space(emoji, language))); add(cell(KeyboardMetrics.PERIOD)); add(cell(KeyboardMetrics.ENTER))
+        }
+    }
+
+    /** Space's width: the row's four cells less the language key's one, plus the emoji's cell back when
+     * that key isn't in the row. */
+    fun space(emoji: Boolean, language: Boolean) =
+        KeyboardMetrics.SPACE - (if (language) KeyboardMetrics.LANGUAGE else 0f) + (if (emoji) 0f else KeyboardMetrics.EMOJI)
 }

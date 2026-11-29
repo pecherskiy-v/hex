@@ -388,25 +388,19 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val had = bottomEmoji
         bottomEmoji = emoji
         val language = languageKey
-        val after = KeyboardMetrics.MODE + KeyboardMetrics.COMMA + (if (emoji) KeyboardMetrics.EMOJI else 0f) +
-            (if (language == null) 0f else KeyboardMetrics.LANGUAGE)
-        val width = KeyboardMetrics.SPACE - (if (language == null) 0f else KeyboardMetrics.LANGUAGE) +
-            (if (emoji) 0f else KeyboardMetrics.EMOJI)
+        val keys = listOf(modeKey, comma) + (if (emoji) listOf(emojiKey) else emptyList()) +
+            (if (language == null) emptyList() else listOf(language)) +
+            listOf(spaceKey, period, enterKey)
         if (had == null) {
-            var at = 0f
-            for ((key, wide) in listOf(modeKey to KeyboardMetrics.MODE, comma to KeyboardMetrics.COMMA) +
-                (if (emoji) listOf(emojiKey to KeyboardMetrics.EMOJI) else emptyList()) +
-                (if (language == null) emptyList() else listOf(language to KeyboardMetrics.LANGUAGE)) +
-                listOf(spaceKey to width, period to KeyboardMetrics.PERIOD, enterKey to KeyboardMetrics.ENTER)) { bottom.add(key, at, wide); at += wide }
+            for ((key, span) in keys.zip(BottomRow.spans(emoji, language != null))) bottom.add(key, span.first, span.second)
         } else {
             // The emoji key leaves and comes back between the letters and the symbol pages, a hold's press
             // already on another key (the mode key switching the page) undisturbed: it moves in or out on
-            // its own and space takes the cells, or gives them back.
-            if (emoji) { bottom.addView(emojiKey, bottom.indexOfChild(language ?: spaceKey)); bottom.place(emojiKey, KeyboardMetrics.MODE + KeyboardMetrics.COMMA, KeyboardMetrics.EMOJI) }
+            // its own, and the keys it displaces are placed again, each in its own new cell — space and
+            // the language key give the emoji's cell back, or make room for it.
+            if (emoji) bottom.addView(emojiKey, bottom.indexOfChild(language ?: spaceKey))
             else bottom.removeView(emojiKey)
-            bottom.place(spaceKey, after, width)
-            bottom.place(period, after + width, KeyboardMetrics.PERIOD)
-            bottom.place(enterKey, after + width + KeyboardMetrics.PERIOD, KeyboardMetrics.ENTER)
+            for ((key, span) in keys.zip(BottomRow.spans(emoji, language != null))) bottom.place(key, span.first, span.second)
         }
     }
 
