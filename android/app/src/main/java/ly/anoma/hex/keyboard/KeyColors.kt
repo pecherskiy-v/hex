@@ -53,8 +53,9 @@ internal class KeyColorSet(val darkLabels: Boolean = false, keyFill: Int, keyPre
     val accentSelectFill = opaque(accentSelectFill)
     val actionFill = opaque(actionFill)
     val actionPressedFill = opaque(actionPressedFill)
-    /** A label or icon on a key, its pop-up or a held key's options. */
-    val ink = if (darkLabels) Color.BLACK else Color.WHITE
+    /** A label or icon on a key, its pop-up or a held key's options: black or white, whichever
+     * stands off the keys' fill — grey-walked where neither extreme reads ([Contrast]). */
+    val ink = Contrast.inkOn(keyFill)
     /** Row 1's digits, the space bar's language and a phone key's letters: white at 0.7 on tinted keys keeps 5:1 or
      * more, and on White iPhone Hex's grey. */
     val quiet = if (darkLabels) opaque(0x525763) else 0xB3FFFFFF.toInt()
@@ -98,11 +99,12 @@ internal class KeyPaints(context: Context, val color: KeyColor, corner: Int, val
     /** The strip's rules and the menu's dividers: a theme's own hairline of its board, else the resource. */
     val rule = board?.let(KeyboardTheme::rule) ?: context.getColor(R.color.rule)
     /** The ink of what sits on the board rather than on a key — the strip's words and tools, the menu,
-     * the clipboard page: dark on a light board, light on a dark one, whatever colour the keys' own
-     * labels take (White keys on a dark phone draw theirs black). */
-    val boardInk = if (dark) Color.WHITE else Color.BLACK
-    /** The same, quiet: the hint, the menu's values and the clipboard page's lines. */
-    val boardQuiet = if (dark) 0xB3FFFFFF.toInt() else 0xFF575E68.toInt()
+     * the clipboard page: picked to stand off the board itself ([Contrast], AA), whatever colour the
+     * keys' own labels take (Ocean's dark keys keep white labels while its light board draws dark). */
+    val boardInk = Contrast.inkOn(board ?: context.getColor(R.color.keyboard))
+    /** The same, quiet: the hint, the menu's values and the clipboard page's lines — the board ink
+     * itself, softened toward the board. */
+    val boardQuiet = Contrast.blended(boardInk, 0xB3, board ?: context.getColor(R.color.keyboard))
 
     companion object {
         fun isAction(editorAction: Int) = editorAction == EditorInfo.IME_ACTION_SEND || editorAction == EditorInfo.IME_ACTION_GO ||
