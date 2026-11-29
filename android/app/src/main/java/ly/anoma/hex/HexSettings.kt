@@ -85,6 +85,8 @@ import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.OwnHoldProblem
 import ly.anoma.hex.typing.OwnHolds
+import ly.anoma.hex.typing.PersonalDictionary
+import ly.anoma.hex.typing.UserWord
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.updates.Updates
 import ly.anoma.hex.words.ImportedWordsRows
@@ -106,10 +108,11 @@ private enum class Page(val title: Int) {
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
-    DictationLength(R.string.dictation_limit);
+    DictationLength(R.string.dictation_limit), Dictionary(R.string.settings_personal_dictionary);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile, DictationLength -> Dictation
+        Dictionary -> Keyboard
         TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
@@ -634,9 +637,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (autocorrect) { Rule(); Toggle(stringResource(R.string.settings_spatial), stringResource(R.string.settings_spatial_detail), spatial) { typing.spatial = it } }
                             Rule(); Toggle(stringResource(R.string.settings_swipe), stringResource(R.string.settings_swipe_detail), swipe) { typing.swipe = it }
                             Rule(); Toggle(stringResource(R.string.settings_swear_words), stringResource(R.string.settings_swear_words_detail), swearWords) { typing.suggestSwearWords = it }
-                            // The words the keyboard keeps and suggests are Android's own personal dictionary.
-                            Rule(); Entry(stringResource(R.string.settings_personal_dictionary), stringResource(R.string.settings_personal_dictionary_detail), "↗",
-                                { context.startActivity(Intent(Settings.ACTION_USER_DICTIONARY_SETTINGS)) })
+                            // The words the keyboard keeps and suggests are Android's own personal dictionary —
+                            // Hex's own screen reads and writes it, with the system's for where Android refuses.
+                            Rule(); Entry(stringResource(R.string.settings_personal_dictionary), stringResource(R.string.settings_personal_dictionary_detail),
+                                action = { open(Page.Dictionary) })
                             Rule(); Toggle(stringResource(R.string.settings_popups), stringResource(R.string.settings_popups_detail), popups) { typing.popups = it }
                         }
                         // With Labs › Keyboard › Test keyboard on Home, the field is on Home instead.
@@ -976,6 +980,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                     }
+                    // Settings › Keyboard › Личный словарь: Hex's own screen for Android's personal dictionary.
+                    Page.Dictionary -> DictionaryPage(context)
                     // Settings › Оформление › Keyboard background: what sits under the keys whatever the theme —
                     // the theme's own board, one colour of one's own, or this phone's picture under its dim and
                     // blur. Choosing the picture stays here, so it can be picked at once; the others return.
@@ -1206,6 +1212,143 @@ private fun percent(state: FluidModelState.Downloading): Int =
     Box(Modifier.size(44.dp).clickable(enabled, role = Role.Button, onClick = move)
         .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         Label(symbol, muted = !enabled)
+    }
+}
+
+/** One of Личный словарь's language choices as the page names it: every language, Russian or English. */
+@Composable private fun languageName(code: String?) = stringResource(when (code) {
+    "ru" -> R.string.dictionary_language_ru
+    "en" -> R.string.dictionary_language_en
+    else -> R.string.dictionary_language_all
+})
+
+/** Settings › Keyboard › Личный словарь: Android's own personal dictionary — the words, their shortcuts and
+ * their languages — searched, added, changed and deleted here, as Hex being the enabled keyboard allows.
+ * Where Android refuses the read (Hex not the enabled keyboard), the words say so and the system's own
+ * screen is a tap away. */
+@Composable private fun DictionaryPage(context: Context) {
+    val dictionary = remember { PersonalDictionary(context.contentResolver) }
+    var words by remember { mutableStateOf<List<UserWord>?>(null) }
+    // The list reads again after each write; 0 is the first read.
+    var changed by remember { mutableStateOf(0) }
+    LaunchedEffect(changed) { words = withContext(Dispatchers.IO) { dictionary.read() } }
+    // The form: null while the list shows, else the word it edits (-1: a new word).
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    var wordDraft by remember { mutableStateOf("") }
+    var shortcutDraft by remember { mutableStateOf("") }
+    var language by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var askingUnsaved by remember { mutableStateOf(false) }
+    var askingDelete by remember { mutableStateOf(false) }
+    fun edit(id: Long?, word: String, shortcut: String?, locale: String?) {
+        editingId = id; wordDraft = word; shortcutDraft = shortcut.orEmpty(); language = locale
+    }
+    val editing = words?.find { it.id == editingId }
+    val trimmed = wordDraft.trim()
+    val shortcut = shortcutDraft.trim().takeIf { it.isNotEmpty() }
+    val problem = words?.let { PersonalDictionary.problem(trimmed, shortcut, language, it, editingId) }
+    val dirty = editingId != null && (editing?.let { it.word != trimmed || it.shortcut != shortcut || it.locale != language }
+        ?: (trimmed.isNotEmpty() || shortcut != null || language != null))
+    // Back out of the form: with changes waiting, they are asked after first; an ask of its own backs out
+    // of the ask alone, leaving the form as it stands.
+    BackHandler(editingId != null && !askingDelete) {
+        if (dirty && !askingUnsaved) askingUnsaved = true else edit(null, "", null, null)
+    }
+    BackHandler(askingUnsaved || askingDelete) { askingUnsaved = false; askingDelete = false }
+    fun save() {
+        if (problem != null) return
+        val id = editingId
+        if (id == null || id < 0) dictionary.add(trimmed, shortcut, language) else dictionary.change(id, trimmed, shortcut, language)
+        changed++; edit(null, "", null, null)
+    }
+    fun delete() {
+        editingId?.takeIf { it >= 0 }?.let { dictionary.drop(it) }
+        changed++; edit(null, "", null, null)
+    }
+
+    if (editingId == null) {
+        Label(stringResource(R.string.settings_personal_dictionary_detail), muted = true, size = 14,
+            lines = Int.MAX_VALUE, mod = Modifier.padding(start = 16.dp, top = 8.dp))
+        Card(Modifier.padding(top = 8.dp)) {
+            OwnHoldField(query, stringResource(R.string.dictionary_search)) { query = it }
+        }
+        Card(Modifier.padding(top = 8.dp)) {
+            Entry(stringResource(R.string.dictionary_add), action = { edit(-1, "", null, null) })
+        }
+        when (words) {
+            // Android refuses the read — Hex is not the enabled keyboard: the system's own screen stands in.
+            null -> Card(Modifier.padding(top = 8.dp)) {
+                Label(stringResource(R.string.dictionary_denied), size = 14, lines = Int.MAX_VALUE,
+                    mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
+                Rule()
+                Entry(stringResource(R.string.dictionary_open_system), value = "↗",
+                    action = { context.startActivity(Intent(Settings.ACTION_USER_DICTIONARY_SETTINGS)) })
+            }
+            else -> {
+                val kept = words ?: return
+                val shown = PersonalDictionary.matching(kept, query)
+                if (kept.isEmpty()) Label(stringResource(R.string.dictionary_empty), muted = true, size = 14,
+                    mod = Modifier.padding(start = 16.dp, top = 12.dp))
+                if (shown.isNotEmpty()) Card(Modifier.padding(top = 8.dp)) {
+                    shown.forEachIndexed { i, word ->
+                        if (i != 0) Rule()
+                        Entry(word.word, note = word.shortcut, value = languageName(word.locale),
+                            action = { edit(word.id, word.word, word.shortcut, word.locale) })
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // The form itself. An ask sits over it: unsaved changes when back asked for them, the delete's confirm.
+    Card(Modifier.padding(top = 8.dp)) {
+        OwnHoldField(wordDraft, stringResource(R.string.dictionary_word)) { wordDraft = it }
+        if (problem == PersonalDictionary.Problem.Duplicate || problem == PersonalDictionary.Problem.Length)
+            Label(stringResource(when (problem) {
+                PersonalDictionary.Problem.Duplicate -> R.string.dictionary_duplicate
+                else -> R.string.dictionary_too_long
+            }), size = 13, muted = true, mod = Modifier.padding(start = 16.dp))
+        Rule()
+        OwnHoldField(shortcutDraft, stringResource(R.string.dictionary_shortcut)) { shortcutDraft = it }
+        Label(stringResource(R.string.dictionary_shortcut_help), size = 13, muted = true, lines = Int.MAX_VALUE,
+            mod = Modifier.padding(start = 16.dp, top = 6.dp))
+        Rule()
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Label(stringResource(R.string.dictionary_language), muted = true, size = 14)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PersonalDictionary.LANGUAGES.forEach { code ->
+                    val picked = language == code
+                    Box(Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(hexColor(if (picked) R.color.ink else R.color.page))
+                        .clickable(role = Role.Button) { language = code }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Label(languageName(code), size = 14, inverted = picked)
+                    }
+                }
+            }
+        }
+        Rule()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (askingUnsaved) {
+                Label(stringResource(R.string.changes_unsaved), weight = FontWeight.Medium, mod = Modifier.weight(1f))
+                Action(stringResource(R.string.dictionary_save)) { save() }
+                Action(stringResource(R.string.changes_discard)) { edit(null, "", null, null) }
+            } else if (askingDelete) {
+                Label(stringResource(R.string.dictionary_delete_confirm), weight = FontWeight.Medium,
+                    mod = Modifier.weight(1f), lines = 3)
+                Action(stringResource(R.string.dictionary_delete)) { delete() }
+                Action(stringResource(R.string.words_cancel)) { askingDelete = false }
+            } else {
+                if (editing != null) Action(stringResource(R.string.dictionary_delete), onClick = { askingDelete = true })
+                Spacer(Modifier.weight(1f))
+                Action(stringResource(R.string.words_cancel)) { edit(null, "", null, null) }
+                // An empty word is nothing to save; a duplicate or an overlong one waits for a fix.
+                if (problem == null) Action(stringResource(R.string.dictionary_save), onClick = ::save)
+                else Label(stringResource(R.string.dictionary_save), muted = true, size = 15,
+                    mod = Modifier.padding(horizontal = 12.dp))
+            }
+        }
     }
 }
 

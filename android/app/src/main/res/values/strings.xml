@@ -205,6 +205,27 @@
     <string name="settings_swear_words_detail">Slurs are never suggested</string>
     <string name="settings_personal_dictionary">Personal dictionary</string>
     <string name="settings_personal_dictionary_detail">Words autocorrect keeps and suggests</string>
+    <!-- Settings › Keyboard › Личный словарь's own screen: the search, the word form and its parts. -->
+    <string name="dictionary_search">Search</string>
+    <string name="dictionary_add">Add a word</string>
+    <string name="dictionary_word">Word</string>
+    <string name="dictionary_shortcut">Shortcut (optional)</string>
+    <string name="dictionary_shortcut_help">Type the shortcut and the keyboard offers the whole word. For example, “thx” → “thanks”.</string>
+    <string name="dictionary_language">Language</string>
+    <string name="dictionary_language_all">All languages</string>
+    <string name="dictionary_language_ru">Русский</string>
+    <string name="dictionary_language_en">English</string>
+    <string name="dictionary_save">Save</string>
+    <string name="dictionary_delete">Delete</string>
+    <string name="dictionary_delete_confirm">Delete this word?</string>
+    <string name="dictionary_empty">No words here yet</string>
+    <string name="dictionary_duplicate">The dictionary already keeps that word</string>
+    <string name="dictionary_too_long">Up to 48 characters</string>
+    <string name="dictionary_denied">Android won’t let Hex read the personal dictionary here. Add the word in the phone’s own screen instead.</string>
+    <string name="dictionary_open_system">Open in Android’s settings</string>
+    <!-- Leaving a form with changes unsaved, here and at the network server. -->
+    <string name="changes_unsaved">Save changes?</string>
+    <string name="changes_discard">Discard</string>
     <string name="settings_popups">Key pop-ups</string>
     <string name="settings_popups_detail">Shows the letter above your finger</string>
     <string name="settings_haptics">Haptics</string>
