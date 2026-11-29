@@ -277,6 +277,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         else FluidModelDownload.start(context)
     }
+    // The new-Hex notice needs the same permission on Android 13+, asked for as the look is turned on:
+    // refused, the look runs all the same and Settings itself says what it found.
+    val askUpstreamNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    var upstreamOn by remember(revision) { mutableStateOf(UpstreamWatcher.enabled(context)) }
+    val upstreamState by UpstreamWatcher.state.collectAsState()
     // Settings › Оформление › Keyboard background › Своё фото: the system's Photo Picker, which hands a picture
     // over with no permission. It is copied into the app's own storage off the main thread, and the revision bump
     // that follows has the keyboard build itself again over the new picture.
@@ -823,6 +828,28 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         Label(stringResource(R.string.settings_privacy_feedback), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        // The look for a new original Hex, off by default: it reads GitHub's own page for the
+                        // latest release of anomalyco/hex once a day and says when it names a newer base than
+                        // this build carries — nothing else, and nothing about the person.
+                        val upstreamNote = when (val looked = upstreamState) {
+                            UpstreamWatcher.State.Checking -> stringResource(R.string.upstream_checking)
+                            UpstreamWatcher.State.Current -> stringResource(R.string.upstream_current, BuildConfig.UPSTREAM_VERSION)
+                            is UpstreamWatcher.State.Available -> stringResource(R.string.upstream_available, looked.tag)
+                            UpstreamWatcher.State.Failed -> stringResource(R.string.upstream_check_failed)
+                            UpstreamWatcher.State.Idle -> stringResource(R.string.upstream_base, BuildConfig.UPSTREAM_VERSION)
+                        }
+                        Card {
+                            Toggle(stringResource(R.string.upstream_check), stringResource(R.string.upstream_check_detail),
+                                upstreamOn) {
+                                upstreamOn = it
+                                if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                                    askUpstreamNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                UpstreamWatcher.setEnabled(context, it)
+                            }
+                            Rule(); Entry(stringResource(R.string.upstream_check_now), note = upstreamNote,
+                                action = { UpstreamWatcher.checkNow(context) })
+                        }
                         // Hex Preview's update check; Play builds have none.
                         stringResource(R.string.settings_privacy_updates).takeIf { it.isNotEmpty() }?.let {
                             Label(it, muted = true, size = 14, lines = Int.MAX_VALUE)
@@ -1282,7 +1309,8 @@ private fun percent(state: FluidModelState.Downloading): Int =
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun VersionLine(context: Context) {
     val line = stringResource(R.string.home_version, stringResource(R.string.app_name),
-        BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.GIT_HASH, BuildConfig.BUILD_DATE)
+        BuildConfig.VERSION_NAME, BuildConfig.UPSTREAM_VERSION, BuildConfig.VERSION_CODE,
+        BuildConfig.GIT_HASH, BuildConfig.BUILD_DATE)
     val quiet = hexColor(R.color.quiet)
     BasicText(line, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp)
         .combinedClickable(onLongClickLabel = stringResource(R.string.home_copy),

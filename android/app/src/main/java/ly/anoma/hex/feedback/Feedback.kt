@@ -112,8 +112,9 @@ internal object Feedback {
             // The on-device model, which may not be on this phone at all: its files say which.
             "speech_model" to (if (FluidSpeechPro.present(context)) "fluid-speech-pro" else "none"),
             "dictation_language" to SpeechPreferences(context).spoken.code,
-            // The build's own mark, as Home's foot shows it.
-            "build" to "${BuildConfig.GIT_HASH} ${BuildConfig.BUILD_DATE}")
+            // The build's own mark, as Home's foot shows it: this Hex RU's version on the Hex base it carries.
+            "build" to "Hex RU ${BuildConfig.VERSION_NAME} (base Hex ${BuildConfig.UPSTREAM_VERSION}), " +
+                "${BuildConfig.GIT_HASH} ${BuildConfig.BUILD_DATE}")
         if (BuildConfig.DEBUG) metadata["build_type"] = BuildConfig.BUILD_TYPE
         return FeedbackContext(info.versionName.orEmpty(), info.longVersionCode.toString(), "Android ${Build.VERSION.RELEASE}",
             model, context.resources.configuration.locales[0].toLanguageTag(), metadata)

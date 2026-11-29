@@ -118,7 +118,7 @@
     <string name="home_copy">Copy</string>
     <string name="home_copied">Copied</string>
     <!-- The build's own mark at the foot of Home: the name, the version, its build number, the commit and the day. -->
-    <string name="home_version">%1$s %2$s (build %3$d) · %4$s · %5$s</string>
+    <string name="home_version">%1$s %2$s (on Hex %3$s, build %4$d) · %5$s · %6$s</string>
     <string name="home_clear">Clear</string>
     <string name="home_keyboard_settings">Keyboard settings</string>
     <string name="home_run_setup">Run setup again</string>
@@ -269,6 +269,18 @@
     <string name="settings_privacy_lab_words">The words from a file you choose to import. Turning it off stops the suggestions; Remove imported words deletes them.</string>
     <string name="settings_privacy_feedback">Feedback leaves the phone only when you tap Send in Send feedback: then your message, the pictures you keep, your email if you add one and details about Hex and this phone go to Anomaly’s feedback inbox (Bellhop). Your dictations, recordings, vocabulary and corrections are never included.</string>
     <string name="settings_privacy_updates"></string>
+    <!-- Settings › Приватность › the look for a new original Hex (the base Hex RU builds on). -->
+    <string name="upstream_check">Tell of a new Hex</string>
+    <string name="upstream_check_detail">Once a day, asks GitHub for the latest version number of the original Hex and sends nothing else</string>
+    <string name="upstream_check_now">Check now</string>
+    <string name="upstream_checking">Checking…</string>
+    <string name="upstream_current">Hex %1$s is still the newest</string>
+    <string name="upstream_available">A new Hex %1$s is out</string>
+    <string name="upstream_check_failed">The check failed; try again</string>
+    <string name="upstream_base">This Hex RU is built on Hex %1$s</string>
+    <string name="upstream_channel">New Hex</string>
+    <string name="upstream_notice_title">Hex %1$s is out</string>
+    <string name="upstream_notice_text">The base of Hex RU: %1$s</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>

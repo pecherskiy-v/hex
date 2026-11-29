@@ -110,7 +110,7 @@
     <string name="home_copy">Копировать</string>
     <string name="home_copied">Скопировано</string>
     <!-- Метка самой сборки внизу главного экрана: имя, версия, номер сборки, коммит и день. -->
-    <string name="home_version">%1$s %2$s (сборка %3$d) · %4$s · %5$s</string>
+    <string name="home_version">%1$s %2$s (на базе Hex %3$s, сборка %4$d) · %5$s · %6$s</string>
     <string name="home_clear">Очистить</string>
     <string name="home_keyboard_settings">Настройки клавиатуры</string>
     <string name="home_run_setup">Пройти настройку заново</string>
@@ -254,6 +254,18 @@
     <string name="settings_privacy_lab_words">Слова из файла, который вы выбрали для импорта. Выключение останавливает подсказки; «Убрать импортированные слова» удаляет их.</string>
     <string name="settings_privacy_feedback">Отзыв уходит с телефона только когда вы нажимаете «Отправить» в «Отправить отзыв»: тогда ваше сообщение, оставленные картинки, почта (если вы её указали) и сведения о Hex и этом телефоне уходят в ящик отзывов Anomaly (Bellhop). Ваши диктовки, записи, словарь и исправления туда не попадают никогда.</string>
     <string name="settings_privacy_updates"></string>
+    <!-- Настройки › Приватность › проверка новой версии оригинального Hex (базы Hex RU). -->
+    <string name="upstream_check">Сообщать о новой версии Hex</string>
+    <string name="upstream_check_detail">Раз в день спрашивает у GitHub номер последней версии оригинального Hex, больше ничего не отправляет</string>
+    <string name="upstream_check_now">Проверить сейчас</string>
+    <string name="upstream_checking">Проверяю…</string>
+    <string name="upstream_current">Hex %1$s — всё ещё последняя версия</string>
+    <string name="upstream_available">Вышел новый Hex %1$s</string>
+    <string name="upstream_check_failed">Не удалось проверить; попробуйте ещё раз</string>
+    <string name="upstream_base">Эта сборка Hex RU на базе Hex %1$s</string>
+    <string name="upstream_channel">Новый Hex</string>
+    <string name="upstream_notice_title">Вышел Hex %1$s</string>
+    <string name="upstream_notice_text">База Hex RU: %1$s</string>
     <string name="settings_privacy_policy">Политика конфиденциальности</string>
     <string name="settings_licences">Лицензии открытого кода</string>
     <string name="settings_labs">Эксперименты</string>

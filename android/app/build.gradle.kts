@@ -65,11 +65,18 @@ android {
         applicationId = "ru.pecherskiy_v.hex"
         minSdk = 31
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.2"
+        // Hex RU's own version, its own numbering apart from the upstream Hex it builds on: versionName
+        // and versionCode count this fork from 1.0, while UPSTREAM_VERSION below names the anomalyco/hex
+        // release the code carries.
+        versionCode = 6
+        versionName = "1.0"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
+        // The anomalyco/hex release this build's code carries: what Home names as the base of Hex RU and
+        // Settings › Приватность checks GitHub for a newer one of. Update it when merging with
+        // github.com/anomalyco/hex.
+        buildConfigField("String", "UPSTREAM_VERSION", "\"0.2.2\"")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk { abiFilters += "arm64-v8a" }
@@ -193,6 +200,8 @@ dependencies {
     // The phone's own model, Fluid Speech Pro (Settings › Dictation): onnx-asr's int8 model, run offline through
     // ONNX Runtime's Android package (MIT; its files are pushed to the phone, never bundled).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    // The daily look for a new original Hex (Settings › Приватность), one WorkManager day on a network.
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
     // The decode paths run on the JVM in tests, against the same model files the phone will have: the desktop
     // package's classes are the Android package's, so main's onnxruntime code resolves against them in tests.
