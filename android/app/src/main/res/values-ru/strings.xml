@@ -338,7 +338,6 @@
     <string name="background">Фон клавиатуры</string>
     <string name="background_none">Нет</string>
     <string name="background_color">Цвет</string>
-    <string name="background_own">Свой цвет, #RRGGBB</string>
     <string name="background_photo">Своё фото</string>
     <string name="background_pick">Выбрать фото</string>
     <string name="background_pick_note">Системный выбор передаёт фото без разрешений, и копия остаётся на этом телефоне</string>
@@ -363,12 +362,14 @@
     <string name="key_forge_this_key">Клавиша «%s»</string>
     <string name="key_forge_shape">Форма</string>
     <string name="key_forge_fill">Цвет клавиши</string>
-    <string name="key_forge_fill_own">Свой цвет, как #RRGGBB</string>
     <string name="key_forge_fill_bad">Цвет записывается как #RRGGBB — шесть шестнадцатеричных цифр</string>
     <string name="key_forge_alpha">Прозрачность</string>
     <string name="key_forge_ink">Цвет метки</string>
     <string name="key_forge_ink_auto">Авто</string>
     <string name="key_forge_reset">Сбросить выбор</string>
+    <string name="key_forge_own_color">Свой цвет…</string>
+    <string name="color_picker_hue">Оттенок и насыщенность</string>
+    <string name="color_picker_value">Яркость</string>
     <string name="key_forge_reset_all">Сбросить всё</string>
     <string name="own_holds">Свои символы на удержание</string>
     <string name="own_holds_detail">Свои символы и строки, которые удержание клавиши предлагает первыми, перед стандартными</string>

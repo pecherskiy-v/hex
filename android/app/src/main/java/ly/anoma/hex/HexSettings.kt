@@ -16,7 +16,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +33,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Outline
@@ -59,9 +64,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
@@ -82,10 +89,14 @@ import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyLooks
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.OneHand
+import ly.anoma.hex.keyboard.colorToHsv
+import ly.anoma.hex.keyboard.hexClip
+import ly.anoma.hex.keyboard.hexOf
+import ly.anoma.hex.keyboard.hsvToColor
+import ly.anoma.hex.keyboard.OwnColors
 import ly.anoma.hex.keyboard.shapePath
 import ly.anoma.hex.keyboard.StripTool
 import ly.anoma.hex.keyboard.TopRowTools
-import ly.anoma.hex.keyboard.hexClip
 import ly.anoma.hex.keyboard.VoiceOnly
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
@@ -1017,19 +1028,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     action = { typing.background = it; if (it != KeyboardBackground.Photo) open(Page.Appearance) })
                             }
                         }
+                        // Фон клавиатуры › Цвет: the palette as circles of the colours themselves, the ones
+                        // of one's own the phone remembers, and «Свой цвет…» for any colour at all.
                         if (background == KeyboardBackground.Color) Card {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                KeyDesigns.palette.forEach { color ->
-                                    ForgeColor(color, typing.backgroundColor == color) { typing.backgroundColor = color }
-                                }
-                            }
-                            Rule()
-                            var own by remember(revision) {
-                                mutableStateOf("#%06X".format(typing.backgroundColor and 0xFFFFFF))
-                            }
-                            ForgeField(own, stringResource(R.string.background_own)) { typed ->
-                                own = typed; KeyDesigns.color(typed)?.let { typing.backgroundColor = it }
+                            val ownColors = remember { OwnColors(context) }
+                            val recents = remember(revision) { ownColors.kept() }
+                            ColorHead(R.string.key_color) { BigSwatch(typing.backgroundColor) }
+                            ColorPalette(typing.backgroundColor, recents, ownColors) { color ->
+                                typing.backgroundColor = color
                             }
                         }
                         if (background == KeyboardBackground.Photo) Card {
@@ -1619,6 +1625,9 @@ private const val KEY_SCOPE = "key:"
  * ink each take their turn, and an empty choice takes the scope back to the board's own keys. */
 @Composable private fun KeyForgePage(context: Context, typing: TypingPreferences, revision: Int) {
     val designs = remember { KeyDesigns(context) }
+    // The colours of one's own the pickers remember, reread as one more joins them.
+    val ownColors = remember { OwnColors(context) }
+    val recents = remember(revision) { ownColors.kept() }
     val paints = remember(revision) {
         // The preview's board is the board the keys really sit on: the background choice's own colour,
         // or the picture's average where one is kept.
@@ -1644,6 +1653,8 @@ private const val KEY_SCOPE = "key:"
         }
         val kept = designs.kept(group, key)
         fun put(choice: KeyChoice) = designs.put(group, key, choice)
+        // A colour as it is kept, opaque — whatever alpha the palette's circles carry.
+        fun whole(color: Int) = 0xFF000000.toInt() or (color and 0xFFFFFF)
         Rule()
         ForgeLabel(R.string.key_forge_shape)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1655,33 +1666,30 @@ private const val KEY_SCOPE = "key:"
             }
         }
         Rule()
-        ForgeLabel(R.string.key_forge_fill)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KeyDesigns.palette.forEach { color ->
-                ForgeColor(color, kept.fill == color) { put(kept.copy(fill = if (kept.fill == color) null else color)) }
-            }
+        // The fill: the head's own swatch carries the colour with its transparency, over a checkerboard
+        // so the see-through shows as see-through; the palette picks a colour in a tap, the tapped one
+        // again taken back.
+        ColorHead(R.string.key_forge_fill) {
+            BigSwatch(kept.fill ?: if (group == KeyGroup.Service || group == KeyGroup.Enter) paints.modifier else paints.key,
+                kept.alpha ?: 100)
         }
-        // A colour of one's own, typed: the palette's circles beside it stand for the same thing.
-        var own by remember(scope, kept.fill) { mutableStateOf(kept.fill?.let { "#%06X".format(it and 0xFFFFFF) } ?: "") }
-        ForgeField(own, stringResource(R.string.key_forge_fill_own)) { typed ->
-            own = typed; KeyDesigns.color(typed)?.let { put(kept.copy(fill = it)) }
+        ColorPalette(kept.fill, recents, ownColors) { color ->
+            put(kept.copy(fill = if (color and 0xFFFFFF == kept.fill?.and(0xFFFFFF)) null else whole(color)))
         }
-        if (own.isNotEmpty() && KeyDesigns.color(own) == null)
-            Label(stringResource(R.string.key_forge_fill_bad), muted = true, size = 13,
-                mod = Modifier.padding(start = 16.dp).padding(bottom = 12.dp))
         Rule()
         SlideRow(stringResource(R.string.key_forge_alpha), kept.alpha ?: 100, 0..100, "%") {
             put(kept.copy(alpha = it.takeIf { clear -> clear != 100 }))
         }
         Rule()
-        ForgeLabel(R.string.key_forge_ink)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The label's ink: Auto as it always was, or a colour of anyone's choosing.
+        ColorHead(R.string.key_forge_ink) {
+            BigSwatch(kept.ink ?: if (group == KeyGroup.Space) paints.quiet else paints.ink)
+        }
+        Row(Modifier.padding(start = 16.dp, top = 8.dp)) {
             ForgeChip(stringResource(R.string.key_forge_ink_auto), kept.ink == null) { put(kept.copy(ink = null)) }
-            KeyDesigns.palette.forEach { color ->
-                ForgeColor(color, kept.ink == color, 26) { put(kept.copy(ink = if (kept.ink == color) null else color)) }
-            }
+        }
+        ColorPalette(kept.ink, recents, ownColors) { color ->
+            put(kept.copy(ink = if (color and 0xFFFFFF == kept.ink?.and(0xFFFFFF)) null else whole(color)))
         }
         Rule()
         Action(stringResource(R.string.key_forge_reset)) { put(KeyChoice()) }
@@ -1692,6 +1700,15 @@ private const val KEY_SCOPE = "key:"
 /** One of the Key constructor's section names. */
 @Composable private fun ForgeLabel(text: Int) =
     Label(stringResource(text), weight = FontWeight.Medium, size = 14, mod = Modifier.padding(start = 16.dp, top = 12.dp))
+
+/** One of the colour sections' names, with the large swatch of the colour the section stands at now
+ * beside it — the colour whole, or as far as it carries transparency over a checkerboard. */
+@Composable private fun ColorHead(text: Int, swatch: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(stringResource(text), weight = FontWeight.Medium, size = 14, mod = Modifier.weight(1f))
+        swatch()
+    }
+}
 
 /** The Key constructor's live preview: the digit row, the Russian rows between shift and delete, and the
  * bottom row under them, each key drawn as its choice takes it. Tapping a key picks it for the editor —
@@ -1766,18 +1783,171 @@ private class FigureShape(private val shape: KeyShape) : Shape {
     }
 }
 
-/** One colour circle of the Key constructor's palette. */
-@Composable private fun ForgeColor(color: Int, selected: Boolean, side: Int = 32, tap: () -> Unit) {
-    Box(Modifier.padding(2.dp).size(side.dp).clip(CircleShape).background(Color(color))
+/** One colour circle of a palette: the colour itself fills it — no name to read — and the chosen one
+ * wears a ring and a check. */
+@Composable private fun Swatch(color: Int, selected: Boolean, side: Int = 36, tap: () -> Unit) {
+    val fill = 0xFF000000.toInt() or (color and 0xFFFFFF)
+    val name = hexOf(fill)
+    Box(Modifier.size(side.dp).clip(CircleShape).background(Color(fill))
         .border(if (selected) 2.dp else 1.dp, hexColor(if (selected) R.color.ink else R.color.rule), CircleShape)
-        .clickable(role = Role.Button, onClick = tap))
+        .clickable(role = Role.Button, onClick = tap).semantics { contentDescription = name },
+        contentAlignment = Alignment.Center) {
+        if (selected) Image(painterResource(R.drawable.ic_check), null, Modifier.size((side * 11 / 20).dp),
+            colorFilter = ColorFilter.tint(Color(Contrast.inkOn(fill))))
+    }
 }
 
-/** The Key constructor's own-colour field: a colour typed as #RRGGBB, written as soon as it reads. */
-@Composable private fun ForgeField(value: String, hint: String, change: (String) -> Unit) {
-    val ink = hexColor(R.color.ink)
-    BasicTextField(value = value, onValueChange = change, singleLine = true, maxLines = 1,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp), cursorBrush = SolidColor(ink),
-        decorationBox = { field -> Box { if (value.isEmpty()) Label(hint, muted = true); field() } })
+/** The rainbow the «Свой цвет…» circle wears: the hues once round, red meeting red. */
+private val rainbow = List(7) { Color(hsvToColor(it * 60f, 1f, 1f)) }
+
+/** The palette a colour section offers, as a grid of circles filled with the colours themselves: the
+ * ready colours ([KeyDesigns.palette]), the ones of one's own this phone remembers after them, and
+ * «Свой цвет…» last — the rainbow circle that stands any colour of anyone's choosing up. */
+@Composable private fun ColorPalette(current: Int?, recents: List<Int>, own: OwnColors, choose: (Int) -> Unit) {
+    val ready = KeyDesigns.palette.map { it and 0xFFFFFF }
+    val remembered = recents.map { it and 0xFFFFFF }.filter { it !in ready }
+    var picking by remember { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        (ready + remembered).chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { color ->
+                    Swatch(color, current != null && current and 0xFFFFFF == color) { choose(color) }
+                }
+            }
+        }
+        Row(Modifier.clip(RoundedCornerShape(50)).background(hexColor(R.color.modifier))
+            .clickable(role = Role.Button) { picking = true }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(7.dp).size(20.dp).clip(CircleShape).background(Brush.sweepGradient(rainbow)))
+            Label(stringResource(R.string.key_forge_own_color), size = 13,
+                mod = Modifier.padding(end = 12.dp))
+        }
+    }
+    if (picking) OwnColorPicker(current ?: ready.first(), own, choose) { picking = false }
+}
+
+/** The picker a colour of one's own opens into: a hue–saturation field with a brightness slide under
+ * it — the thumb carried by the finger — the colour as #RRGGBB beside a live swatch of what it reads,
+ * and Готово and Отмена. What Готово lands on joins the colours this phone remembers ([own]). */
+@Composable private fun OwnColorPicker(start: Int, own: OwnColors, choose: (Int) -> Unit, close: () -> Unit) {
+    val begin = colorToHsv(start)
+    var hue by remember { mutableStateOf(begin[0]) }
+    var sat by remember { mutableStateOf(begin[1]) }
+    var value by remember { mutableStateOf(begin[2]) }
+    var typed by remember { mutableStateOf(hexOf(start).removePrefix("#")) }
+    fun colour() = hsvToColor(hue, sat, value)
+    fun fromColour(color: Int) {
+        val hsv = colorToHsv(color)
+        hue = hsv[0]; sat = hsv[1]; value = hsv[2]; typed = hexOf(color).removePrefix("#")
+    }
+    fun carried(drag: Offset, across: Float, down: Float) {
+        hue = (drag.x / across * 360f).coerceIn(0f, 360f)
+        sat = (1f - drag.y / down).coerceIn(0f, 1f)
+        typed = hexOf(colour()).removePrefix("#")
+    }
+    fun lifted(drag: Offset, across: Float) {
+        value = (drag.x / across).coerceIn(0f, 1f)
+        typed = hexOf(colour()).removePrefix("#")
+    }
+    val hueField = stringResource(R.string.color_picker_hue)
+    val valueSlide = stringResource(R.string.color_picker_value)
+    Dialog(onDismissRequest = close) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BigSwatch(colour(), side = 40)
+                    val ink = hexColor(R.color.ink)
+                    BasicTextField(value = typed, onValueChange = { t ->
+                        typed = t.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }.take(6).uppercase()
+                        if (typed.length == 6) KeyDesigns.color("#$typed")?.let(::fromColour)
+                    }, singleLine = true, maxLines = 1, modifier = Modifier.weight(1f),
+                        textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 17.sp),
+                        cursorBrush = SolidColor(ink),
+                        decorationBox = { field ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Label("#", size = 17); Spacer(Modifier.width(3.dp)); field()
+                            }
+                        })
+                }
+                // The hue–saturation field: the hues run across it, the colour pales to white toward the bottom.
+                Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(12.dp))
+                    .drawBehind {
+                        drawRect(Brush.horizontalGradient(List(7) { Color(hsvToColor(it * 60f, 1f, 1f)) }))
+                        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.White)))
+                        val at = Offset((hue % 360f) / 360f * size.width, (1f - sat) * size.height)
+                        drawCircle(Color.White, radius = 10.dp.toPx(), center = at)
+                        drawCircle(Color(colour()), radius = 7.dp.toPx(), center = at)
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures { carried(it, size.width.toFloat(), size.height.toFloat()) }
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { carried(it, size.width.toFloat(), size.height.toFloat()) },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                carried(change.position, size.width.toFloat(), size.height.toFloat())
+                            })
+                    }
+                    .semantics { contentDescription = hueField })
+                // The brightness slide: black at its left end, the field's colour whole at its right.
+                Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(14.dp))
+                    .drawBehind {
+                        drawRect(Brush.horizontalGradient(listOf(Color.Black, Color(hsvToColor(hue, sat, 1f)))))
+                        val at = Offset(value * size.width, size.height / 2f)
+                        drawCircle(Color.White, radius = 9.dp.toPx(), center = at)
+                        drawCircle(Color(colour()), radius = 6.dp.toPx(), center = at)
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures { lifted(it, size.width.toFloat()) }
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { lifted(it, size.width.toFloat()) },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                lifted(change.position, size.width.toFloat())
+                            })
+                    }
+                    .semantics { contentDescription = valueSlide })
+                if (typed.isNotEmpty() && typed.length != 6)
+                    Label(stringResource(R.string.key_forge_fill_bad), muted = true, size = 13)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Action(stringResource(R.string.words_cancel), onClick = close)
+                    if (typed.length == 6) Action(stringResource(R.string.words_done)) {
+                        own.keep(colour()); choose(colour()); close()
+                    } else Label(stringResource(R.string.words_done), muted = true, size = 15,
+                        mod = Modifier.padding(horizontal = 12.dp))
+                }
+            }
+        }
+    }
+}
+
+/** The large swatch beside a colour section's name: the colour as it stands now — over a checkerboard
+ * where it carries transparency, so the see-through shows as see-through whatever sits behind it. */
+@Composable private fun BigSwatch(color: Int, transparency: Int = 100, side: Int = 30) {
+    val alpha = transparency.coerceIn(0, 100) * Contrast.SOLID / 100
+    Box(Modifier.size(side.dp).clip(CircleShape)
+        .let { if (alpha < Contrast.SOLID) it.checker() else it }
+        .background(Color((alpha shl 24) or (color and 0xFFFFFF)))
+        .border(1.dp, hexColor(R.color.rule), CircleShape))
+}
+
+/** A checkerboard under a see-through swatch — the pixels' own way of saying "no colour of mine here". */
+private fun Modifier.checker(square: Dp = 4.dp): Modifier = drawBehind {
+    val light = Color(0xFFF1F1F4)
+    val dark = Color(0xFFC7C7CC)
+    val side = square.toPx()
+    var y = 0f
+    var row = 0
+    while (y < size.height) {
+        var x = 0f
+        var col = 0
+        while (x < size.width) {
+            drawRect(if ((row + col) % 2 == 0) light else dark, topLeft = Offset(x, y),
+                size = Size(minOf(side, size.width - x), minOf(side, size.height - y)))
+            x += side; col++
+        }
+        y += side; row++
+    }
 }

@@ -348,7 +348,6 @@
     <string name="background">Keyboard background</string>
     <string name="background_none">None</string>
     <string name="background_color">Colour</string>
-    <string name="background_own">Own colour, #RRGGBB</string>
     <string name="background_photo">Own photo</string>
     <string name="background_pick">Choose photo</string>
     <string name="background_pick_note">The system picker hands the picture over with no permission, and a copy stays on this phone</string>
@@ -402,12 +401,14 @@
     <string name="key_forge_this_key">Key “%s”</string>
     <string name="key_forge_shape">Shape</string>
     <string name="key_forge_fill">Key colour</string>
-    <string name="key_forge_fill_own">Own colour, as #RRGGBB</string>
     <string name="key_forge_fill_bad">A colour reads as #RRGGBB, six hex digits</string>
     <string name="key_forge_alpha">Transparency</string>
     <string name="key_forge_ink">Label colour</string>
     <string name="key_forge_ink_auto">Auto</string>
     <string name="key_forge_reset">Reset this choice</string>
+    <string name="key_forge_own_color">Own colour…</string>
+    <string name="color_picker_hue">Hue and saturation</string>
+    <string name="color_picker_value">Brightness</string>
     <string name="key_forge_reset_all">Reset everything</string>
     <!-- Settings › Оформление › Own hold symbols: a held key's own options. -->
     <string name="own_holds">Own hold symbols</string>

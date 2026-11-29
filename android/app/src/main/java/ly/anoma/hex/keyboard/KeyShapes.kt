@@ -9,6 +9,7 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.StateListDrawable
+import kotlin.math.abs
 import ly.anoma.hex.R
 import ly.anoma.hex.words.Json
 import ly.anoma.hex.words.StrictJson
@@ -174,6 +175,87 @@ internal class KeyDesigns(context: Context) {
         /** [choice] for [name] among [all], an empty one taking it away. */
         private fun <K> shaped(all: Map<K, KeyChoice>, name: K, choice: KeyChoice): Map<K, KeyChoice> =
             if (choice.none) all - name else LinkedHashMap(all).apply { put(name, choice) }
+    }
+}
+
+/** A colour as its own text, "#RRGGBB" — what [KeyDesigns.color] reads, what the pickers' fields write. */
+internal fun hexOf(color: Int): String = "#%06X".format(color and 0xFFFFFF)
+
+/** A hue–saturation–value colour as its ARGB, every channel clipped and the alpha whole — the pickers'
+ * own arithmetic, pure code so the tests hold it to the round trip. [hue] runs 0 red, 120 green, 240
+ * blue and back to red at 360; [sat] 0 grey, 1 the hue itself; [value] 0 black, 1 the colour whole. */
+internal fun hsvToColor(hue: Float, sat: Float, value: Float): Int {
+    val h = (((hue % 360f) + 360f) % 360f) / 60f
+    val s = sat.coerceIn(0f, 1f)
+    val v = value.coerceIn(0f, 1f)
+    val chroma = v * s
+    val mid = chroma * (1f - abs(h % 2f - 1f))
+    val (r, g, b) = when (h.toInt().coerceIn(0, 5)) {
+        0 -> Triple(chroma, mid, 0f); 1 -> Triple(mid, chroma, 0f); 2 -> Triple(0f, chroma, mid)
+        3 -> Triple(0f, mid, chroma); 4 -> Triple(mid, 0f, chroma); else -> Triple(chroma, 0f, mid)
+    }
+    val lift = v - chroma
+    fun channel(c: Float) = ((c + lift) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return 0xFF000000.toInt() or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
+}
+
+/** A colour's own hue, saturation and value, as [hsvToColor] writes them: hue 0..360, the rest 0..1. */
+internal fun colorToHsv(color: Int): FloatArray {
+    val r = (color ushr 16 and 0xFF) / 255f
+    val g = (color ushr 8 and 0xFF) / 255f
+    val b = (color and 0xFF) / 255f
+    val top = maxOf(r, g, b)
+    val low = minOf(r, g, b)
+    val span = top - low
+    val hue = when {
+        span == 0f -> 0f
+        top == r -> 60f * (((g - b) / span) % 6f)
+        top == g -> 60f * ((b - r) / span + 2f)
+        else -> 60f * ((r - g) / span + 4f)
+    }
+    return floatArrayOf((hue + 360f) % 360f, if (top <= 0f) 0f else span / top, top)
+}
+
+/** The colours of one's own the colour pickers remember: the last [MOST] chosen, newest first, kept as
+ * a JSON array of "#RRGGBB" in the typing preferences — read strictly, as [KeyDesigns] is, so a
+ * hand-edited mess never breaks the palette. The same list stands under every picker: a colour mixed
+ * for a key is offered for a label and the board too. */
+internal class OwnColors(context: Context) {
+    private val prefs = context.getSharedPreferences("typing", Context.MODE_PRIVATE)
+
+    /** The colours remembered, newest first. */
+    fun kept(): List<Int> = parse(prefs.getString(KEY, null))
+
+    /** [color] among the remembered, newest first. */
+    fun keep(color: Int) {
+        prefs.edit().putString(KEY, join(keptWith(color, kept()))).apply()
+    }
+
+    companion object {
+        /** The typing preferences' own name for the list. */
+        const val KEY = "ownColors"
+        /** How many of one's own colours stay remembered. */
+        const val MOST = 8
+
+        /** The list as a new colour lands among [kept]: the colour whole, newest first, itself not
+         * twice, [MOST] at most. */
+        fun keptWith(color: Int, kept: List<Int>): List<Int> {
+            val whole = 0xFF000000.toInt() or (color and 0xFFFFFF)
+            return (listOf(whole) + kept.filter { it and 0xFFFFFF != color and 0xFFFFFF }).take(MOST)
+        }
+
+        /** The list as its JSON — an array of "#RRGGBB" — or nothing while none is kept. */
+        fun join(colors: List<Int>): String =
+            "[" + colors.take(MOST).distinctBy { it and 0xFFFFFF }
+                .joinToString(",") { "\"${hexOf(it)}\"" } + "]"
+
+        /** The JSON as kept, anything it says that is not a colour left out; null is nothing kept. */
+        fun parse(json: String?): List<Int> {
+            if (json.isNullOrEmpty()) return emptyList()
+            val array = runCatching { StrictJson.parse(json) as? Json.Arr }.getOrNull() ?: return emptyList()
+            return array.items.mapNotNull { (it as? Json.Str)?.value?.let(KeyDesigns::color) }
+                .distinctBy { it and 0xFFFFFF }.take(MOST)
+        }
     }
 }
 
