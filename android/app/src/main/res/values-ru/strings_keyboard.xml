@@ -38,7 +38,13 @@
     <string name="keyboard_more_characters">Показать остальные символы</string>
     <string name="keyboard_type_held">Ввести %1$s</string>
     <string name="keyboard_language_key">Переключить на %1$s</string>
-    <string name="keyboard_space_language_action">Язык диктовки, %1$s</string>
+    <string name="keyboard_space_hold">Удержание — диктовка</string>
+    <string name="keyboard_menu_extras">Ещё</string>
+    <string name="keyboard_menu_dictation_language">Язык диктовки</string>
+    <string name="keyboard_arrow_left">Курсор влево</string>
+    <string name="keyboard_arrow_right">Курсор вправо</string>
+    <string name="keyboard_arrow_up">Курсор вверх</string>
+    <string name="keyboard_arrow_down">Курсор вниз</string>
     <string name="keyboard_transcribing">Распознавание</string>
     <string name="keyboard_recording">Запись</string>
     <string name="keyboard_keep">Оставить %1$s</string>

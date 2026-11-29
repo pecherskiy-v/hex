@@ -9,7 +9,8 @@ import kotlin.math.sign
  * along the line at once, one character after [start] of travel and one more each [step]; a press
  * that lifts within [QUICK_MS] types a space however far it drifted (Gboard: 150 ms always, 200 ms
  * for short drifts), and so does any press that never
- * moved the cursor. Only Hex's long press differs: held still, it opens the dictation-language menu. */
+ * moved the cursor. Hex's own hold and slide differ (Settings › Keyboard): a still hold dictates, and a
+ * slide can switch the keys' language instead of moving the cursor. */
 internal class SpaceGesture(private val start: Float, private val step: Float, private val stillSlop: Float) {
     companion object { const val QUICK_MS = 180L }
     var sliding = false

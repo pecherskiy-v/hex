@@ -706,6 +706,14 @@ internal class KeyboardEngine(
             readable = !secure && !keyEventEditor)
     }
 
+    /** A strip arrow (Settings › Keyboard › Top row): the cursor key itself, as the space slide's fallback
+     * steps; the word in progress stays as typed, as a slide's does. */
+    fun arrow(code: Int) {
+        if (!target.connected) return
+        adaptive?.forget(); resetTyping(); clearSpaces(); surface?.suggestions(emptyList())
+        target.sendKey(code)
+    }
+
     /** A slide left from delete: null where it can't run (a password or TYPE_NULL field, a selection, no known
      * cursor). */
     fun deleteSlide(): DeleteSlide? {

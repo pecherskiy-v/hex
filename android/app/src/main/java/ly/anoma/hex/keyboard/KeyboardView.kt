@@ -97,7 +97,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Li
         keys.visibility = GONE; menu.visibility = VISIBLE
         strip.choosing = true; strip.menuOpened(); menu.home(); strip.update()
     }
-    fun openLanguageMenu() { openMenu(); menu.language() }
+    /** A held Enter's small menu: keyboard settings, the dictation language, the next keyboard. False: a
+     * dictation is recording and no menu opened, so the Enter key stays its pressed self. */
+    fun openMoreMenu(): Boolean { openMenu(); val opened = menu.visibility == VISIBLE; if (opened) menu.more(); return opened }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
     fun openAccents(accents: List<String>, from: View) {

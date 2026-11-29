@@ -6,10 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardToolsTest {
+    /** The row's five own buttons, as the strip lays them out before Settings › Keyboard › Top row's order. */
+    private val five = listOf(StripTool.Emoji, StripTool.Paste, StripTool.Clipboard, StripTool.Settings, StripTool.Undo)
+
     private fun tools(enabled: Boolean = true, secure: Boolean = false, busy: Boolean = false,
-                      emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false) =
+                      emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false,
+                      order: List<StripTool> = five) =
         KeyboardTools.tools(enabled = enabled, busy = busy, secure = { secure }, emoji = { emoji },
-            canUndo = { canUndo }, clipboard = { hasClip }, history = { history })
+            canUndo = { canUndo }, clipboard = { hasClip }, history = { history }, order = order)
 
     @Test fun withTheLabOffThereAreNoTools() {
         assertEquals(emptyList<StripTool>(), tools(enabled = false))
@@ -88,5 +92,21 @@ class KeyboardToolsTest {
             tools(history = true))
         assertTrue(StripTool.Clipboard !in tools(history = false))
         assertEquals(emptyList<StripTool>(), tools(history = true, secure = true))
+    }
+
+    @Test fun theCursorArrowsAskForNothingButAPlaceInTheOrder() {
+        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo,
+            StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down), tools(order = StripTool.entries.toList()))
+        assertEquals(listOf(StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down),
+            tools(order = listOf(StripTool.Left, StripTool.Right, StripTool.Up, StripTool.Down)))
+        assertEquals(listOf(StripTool.Left, StripTool.Right), tools(order = listOf(StripTool.Left, StripTool.Right, StripTool.Clipboard),
+            history = false))
+    }
+
+    @Test fun theButtonsComeInTheirScreensOrder() {
+        val order = listOf(StripTool.Undo, StripTool.Paste, StripTool.Left, StripTool.Emoji, StripTool.Settings)
+        assertEquals(order, tools(order = order))
+        assertEquals(listOf(StripTool.Paste, StripTool.Left, StripTool.Settings),
+            tools(order = order, canUndo = false, emoji = false))
     }
 }

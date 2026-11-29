@@ -157,6 +157,24 @@
     <string name="settings_layout_follows">Follows dictation · %1$s</string>
     <string name="settings_layout_automatic_detail">Follows your dictation language</string>
     <string name="settings_keyboard_height">Height</string>
+    <!-- Settings › Keyboard: the space bar's hold and swipe, the emoji key's place, the strip's top row. -->
+    <string name="settings_space_hold">Hold space to dictate</string>
+    <string name="settings_space_hold_detail">Hold the space bar, speak, let go: the hold records and the lift finishes</string>
+    <string name="settings_space_swipe">Swipe on space switches language</string>
+    <string name="settings_space_swipe_detail">Off, the swipe moves the cursor along the line</string>
+    <string name="settings_emoji_key">Emoji key</string>
+    <string name="settings_emoji_key_detail">Where the emoji key shows</string>
+    <string name="emoji_key_layout">In the layout</string>
+    <string name="emoji_key_strip">In the top row</string>
+    <string name="emoji_key_both">Both</string>
+    <string name="settings_top_row">Top row</string>
+    <string name="settings_top_row_detail">The buttons above the keys: show, hide and order them</string>
+    <string name="top_row_note">The buttons show in the suggestion strip while it has nothing else to show (Labs › Keyboard › Keyboard tools)</string>
+    <string name="top_row_alignment">Alignment</string>
+    <string name="top_row_align_left">Left</string>
+    <string name="top_row_align_right">Right</string>
+    <string name="top_row_move_up">Move up</string>
+    <string name="top_row_move_down">Move down</string>
     <string name="keyboard_height_extra_short">Extra short</string>
     <string name="keyboard_height_short">Short</string>
     <string name="keyboard_height_mid_short">Mid-short</string>

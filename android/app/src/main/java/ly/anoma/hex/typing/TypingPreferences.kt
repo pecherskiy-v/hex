@@ -1,13 +1,17 @@
 package ly.anoma.hex.typing
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.security.MessageDigest
+import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.KeyColor
+import ly.anoma.hex.keyboard.StripTool
+import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.speech.Spoken
 
-internal class TypingPreferences(context: Context) {
-    private val prefs = context.getSharedPreferences("typing", Context.MODE_PRIVATE)
+internal class TypingPreferences internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("typing", Context.MODE_PRIVATE))
     var layout: Spoken?
         get() = Spoken.matching(prefs.getString("layout", null))
         set(value) { prefs.edit().putString("layout", value?.layoutCode).apply() }
@@ -125,6 +129,33 @@ internal class TypingPreferences(context: Context) {
     var height: KeyboardHeight
         get() = KeyboardHeight.of(prefs.getString(HEIGHT, null))
         set(value) { prefs.edit().putString(HEIGHT, value.key).apply() }
+    /** Settings › Keyboard › Space hold: a still hold of the space bar dictates (push to talk), as the Hex
+     * key's does. On by default; off, the hold does nothing and the press goes on to type its space. */
+    var spaceHoldDictates: Boolean
+        get() = prefs.getBoolean(SPACE_HOLD_DICTATES, true)
+        set(value) { prefs.edit().putBoolean(SPACE_HOLD_DICTATES, value).apply() }
+    /** Settings › Keyboard › Space swipe: a slide on the space bar switches the keys' language, as the
+     * language key beside it does. On by default; off, the slide moves the cursor along the line. */
+    var spaceSwipeLanguage: Boolean
+        get() = prefs.getBoolean(SPACE_SWIPE_LANGUAGE, true)
+        set(value) { prefs.edit().putBoolean(SPACE_SWIPE_LANGUAGE, value).apply() }
+    /** Settings › Keyboard › Emoji key: where the emoji key shows. Both is what the keyboard always had. */
+    var emojiKeyPlace: EmojiKeyPlace
+        get() = EmojiKeyPlace.of(prefs.getString(EMOJI_KEY_PLACE, null))
+        set(value) { prefs.edit().putString(EMOJI_KEY_PLACE, value.key).apply() }
+    /** Settings › Keyboard › Top row: the strip's tool buttons in their order ([TopRowTools]); the cursor
+     * arrows come last until moved. */
+    var topRowOrder: List<StripTool>
+        get() = TopRowTools.order(prefs.getString(TOP_ROW_ORDER, null))
+        set(value) { prefs.edit().putString(TOP_ROW_ORDER, TopRowTools.kept(value)).apply() }
+    /** Settings › Keyboard › Top row: the buttons hidden there; the cursor arrows until shown. */
+    var topRowHidden: Set<StripTool>
+        get() = TopRowTools.hidden(prefs.getString(TOP_ROW_HIDDEN, null))
+        set(value) { prefs.edit().putString(TOP_ROW_HIDDEN, TopRowTools.kept(value)).apply() }
+    /** Settings › Keyboard › Top row › Alignment: the buttons at the row's right end instead of its left. */
+    var topRowRight: Boolean
+        get() = prefs.getBoolean(TOP_ROW_RIGHT, false)
+        set(value) { prefs.edit().putBoolean(TOP_ROW_RIGHT, value).apply() }
     /** Labs › Keyboard › Key colors: the keys in [keyColor]'s colours, off by default. */
     var keyColors: Boolean
         get() = prefs.getBoolean(KEY_COLORS, false)
@@ -176,6 +207,12 @@ internal class TypingPreferences(context: Context) {
         const val VOICE_ONLY = "voiceOnly"
         const val VOICE_BAR_FROM_MENU = "voiceBarFromMenu"
         const val HEIGHT = "keyboardHeight"
+        const val SPACE_HOLD_DICTATES = "spaceHoldDictates"
+        const val SPACE_SWIPE_LANGUAGE = "spaceSwipeLanguage"
+        const val EMOJI_KEY_PLACE = "emojiKeyPlace"
+        const val TOP_ROW_ORDER = "topRowOrder"
+        const val TOP_ROW_HIDDEN = "topRowHidden"
+        const val TOP_ROW_RIGHT = "topRowRight"
         const val HEX_KEY_LEFT = "hexKeyLeft"
         const val VOLUME_IN_MENU = "volumeInMenu"
         const val KEY_COLORS = "keyColors"

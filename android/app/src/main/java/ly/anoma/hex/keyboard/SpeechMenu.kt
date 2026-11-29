@@ -20,7 +20,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         Feedback(R.string.keyboard_menu_feedback), Accents(R.string.keyboard_menu_accents),
-        Clipboard(R.string.keyboard_menu_clipboard),
+        Clipboard(R.string.keyboard_menu_clipboard), More(R.string.keyboard_menu_extras),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
@@ -34,8 +34,12 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun more(value: String) = context.getString(R.string.keyboard_menu_more_value, value)
     private fun onOff(on: Boolean) = s(if (on) R.string.keyboard_on else R.string.keyboard_off)
     private val chosen get() = s(R.string.keyboard_menu_chosen)
-    fun home() = show(Page.Home)
+    /** The Language page opened from the More menu (a held Enter), so going back returns there. */
+    private var fromMore = false
+    fun home() { fromMore = false; show(Page.Home) }
     fun language() = show(Page.Language)
+    /** A held Enter's small menu: the keyboard's own settings, the dictation language and the next keyboard. */
+    fun more() { fromMore = true; show(Page.More) }
     fun accents(values: List<String>, pick: (String) -> Unit) {
         page = Page.Accents; title(s(page.title)); body.removeAllViews(); scrollTo(0, 0)
         values.forEach { v -> row(v, "") { pick(v) } }
@@ -45,7 +49,10 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun automatic(): String =
         s(R.string.keyboard_menu_automatic) + " · " + prefs.spoken.label
     /** More characters came from a key, so going back leaves the menu. */
-    fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct) close() else home() }
+    fun back() {
+        if (page == Page.Home || page == Page.More || page == Page.Accents || page == Page.Clipboard && direct) close()
+        else if (page == Page.Language && fromMore) show(Page.More) else home()
+    }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
@@ -87,6 +94,13 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
             }
             Page.Accents -> Unit
             Page.Clipboard -> clipboard.fill()
+            // A held Enter's menu: what the keys themselves can reach without the strip.
+            Page.More -> {
+                row(s(R.string.keyboard_tool_settings), s(R.string.keyboard_menu_arrow)) { close(); ime.openKeyboardSettings() }
+                row(s(R.string.keyboard_menu_dictation_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
+                // The system's own switcher sits in the navigation bar; this reaches the next keyboard without it.
+                row(s(R.string.keyboard_next), "") { close(); ime.nextIme() }
+            }
         }
     }
 

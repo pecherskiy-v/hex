@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -68,13 +69,23 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private var offered = arrayOfNulls<String>(3)
     private val menuKey = TextView(context)
     // The tools in the hint's place while the strip has nothing else to show (Labs › Keyboard ›
-    // Keyboard tools): emoji, paste, Hex's Keyboard settings and undo of the last autocorrection.
+    // Keyboard tools): emoji, paste, Hex's Keyboard settings, undo of the last autocorrection and the
+    // cursor arrows — which of them show, and in what order, is Settings › Keyboard › Top row's.
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     private val toolSettings = toolButton(R.drawable.ic_settings, R.string.keyboard_tool_settings) { ime.openKeyboardSettings() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
+    private val toolLeft = arrowTool(KeyEvent.KEYCODE_DPAD_LEFT, R.drawable.ic_arrow_left, R.string.keyboard_arrow_left)
+    private val toolRight = arrowTool(KeyEvent.KEYCODE_DPAD_RIGHT, R.drawable.ic_arrow_right, R.string.keyboard_arrow_right)
+    private val toolUp = arrowTool(KeyEvent.KEYCODE_DPAD_UP, R.drawable.ic_arrow_up, R.string.keyboard_arrow_up)
+    private val toolDown = arrowTool(KeyEvent.KEYCODE_DPAD_DOWN, R.drawable.ic_arrow_down, R.string.keyboard_arrow_down)
+    /** Every tool's button by its name, in the order the keys' own list keeps ([layTools] lays them out). */
+    private val toolButtons = linkedMapOf(
+        StripTool.Emoji to toolEmoji, StripTool.Paste to toolPaste, StripTool.Clipboard to toolClipboard,
+        StripTool.Settings to toolSettings, StripTool.Undo to toolUndo, StripTool.Left to toolLeft,
+        StripTool.Right to toolRight, StripTool.Up to toolUp, StripTool.Down to toolDown)
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
     // Undo dictation, in the slots' place after a dictation (iPhone Hex's chip).
     private val undoChip = TextView(context)
@@ -174,12 +185,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.addView(inlinePinned, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         inlineArea.visibility = GONE
         idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
-        toolsRow.gravity = Gravity.CENTER_VERTICAL
-        listOf(toolEmoji, toolPaste, toolClipboard, toolSettings, toolUndo).forEach {
-            toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1))
-        }
         toolsRow.visibility = GONE
         idleRow.addView(toolsRow, LinearLayout.LayoutParams(0, -1, 1f))
+        layTools()
         undoBox.apply {
             undoChip.apply {
                 text = context.getString(R.string.keyboard_undo_dictation); useInter(500); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
@@ -382,8 +390,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val show = idle && !choosing && !chips && !undo && !noted && offered.any { it != null }
         val tools = KeyboardTools.tools(enabled = ime.feedback.keyboardTools,
             busy = !idle || choosing || show || chips || undo || noted || hint != holdHint, secure = { ime.engine.secure },
-            emoji = { ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
-            clipboard = { clipboard.hasPrimaryClip() }, history = { ime.feedback.clipboardHistory })
+            emoji = { ime.engine.emojiAvailable && ime.feedback.emojiKeyPlace.inStrip }, canUndo = { ime.engine.canUndoAutocorrection },
+            clipboard = { clipboard.hasPrimaryClip() }, history = { ime.feedback.clipboardHistory },
+            order = ime.feedback.topRowOrder.filter { it !in ime.feedback.topRowHidden })
+        layTools()
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -415,10 +425,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.visibility = if (chips) VISIBLE else GONE
         slotRow.visibility = if (show) VISIBLE else GONE
         toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
-        toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
-        toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
-        toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
-        toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
+        for ((tool, button) in toolButtons) button.visibility = if (tool in tools) VISIBLE else GONE
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty()) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
@@ -515,6 +522,46 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             LayoutParams(pill, pill, Gravity.CENTER))
         addView(icon(res), LayoutParams(dp(19), dp(19), Gravity.CENTER))
         setOnClickListener { action() }
+    }
+
+    /** One of the strip's cursor arrows (Settings › Keyboard › Top row): the key press a tap, and
+     * auto-repeat while it is held (the delete key's timing), so a held arrow runs the cursor along. */
+    private fun arrowTool(code: Int, res: Int, label: Int) = toolButton(res, label) { ime.engine.arrow(code) }.also { button ->
+        var repeating = false
+        val again = object : Runnable {
+            override fun run() {
+                if (!button.isPressed) return
+                repeating = true
+                ime.engine.arrow(code)
+                button.postDelayed(this, KeyboardMetrics.DELETE_REPEAT_EVERY)
+            }
+        }
+        button.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { repeating = false; v.isPressed = true; v.postDelayed(again, KeyboardMetrics.DELETE_REPEAT_DELAY) }
+                MotionEvent.ACTION_MOVE -> if (v.isPressed && (e.x < 0 || e.x > v.width || e.y < 0 || e.y > v.height)) {
+                    v.removeCallbacks(again); v.isPressed = false
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.removeCallbacks(again); val pressed = v.isPressed; v.isPressed = false
+                    if (pressed && !repeating) v.performClick()
+                }
+                MotionEvent.ACTION_CANCEL -> { v.removeCallbacks(again); v.isPressed = false; repeating = false }
+            }
+            true
+        }
+    }
+
+    /** The tool buttons in Settings › Keyboard › Top row's order, at that screen's chosen end of the row;
+     * laid again only when the order changes, so a tap's focus never moves with an update. */
+    private var toolsLaid: List<StripTool>? = null
+    private fun layTools() {
+        toolsRow.gravity = Gravity.CENTER_VERTICAL or (if (ime.feedback.topRowRight) Gravity.END else Gravity.START)
+        val order = ime.feedback.topRowOrder
+        if (order == toolsLaid) return
+        toolsLaid = order
+        toolsRow.removeAllViews()
+        order.forEach { toolsRow.addView(toolButtons[it], LinearLayout.LayoutParams(dp(40), -1)) }
     }
     private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(fill); cornerRadius = radius }

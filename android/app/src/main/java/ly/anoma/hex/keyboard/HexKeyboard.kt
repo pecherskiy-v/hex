@@ -145,9 +145,12 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR) recolor()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
         if (key == TypingPreferences.RUSSIAN_LAYOUT) relayout()
+        if (key == TypingPreferences.EMOJI_KEY_PLACE) relayout()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
         if (key == TypingPreferences.KEYBOARD_TOOLS) { engine.keyboardToolsChanged(); watchClipboard() }
+        if (key == TypingPreferences.TOP_ROW_ORDER || key == TypingPreferences.TOP_ROW_HIDDEN ||
+            key == TypingPreferences.TOP_ROW_RIGHT) view?.toolsChanged()
         if (key == TypingPreferences.VOICE_ONLY) modeChanged()
         if (key == TypingPreferences.VOICE_BAR_FROM_MENU) { collapsed = false; modeChanged(keepDictation = true) }
         if (key == TypingPreferences.PASSWORD_MANAGER_SUGGESTIONS) clearInline()
@@ -461,9 +464,10 @@ class HexKeyboard : InputMethodService() {
         if (isInputViewShown) { engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint()) }
     }
 
-    /** Settings › Keyboard › Russian layout changed: the language key beside space comes or goes, so the
-     * keys are built again, at once unless a dictation is running (its bar stays until it ends; the next
-     * time the keyboard opens has them). The key's own choice changes no keys, only their labels. */
+    /** Settings › Keyboard › Russian layout or Emoji key changed: the language key beside space, or the
+     * bottom row's emoji key, comes or goes, so the keys are built again, at once unless a dictation is
+     * running (its bar stays until it ends; the next time the keyboard opens has them). A key's own
+     * choice changes no keys, only their labels. */
     private fun relayout() {
         val old = view ?: return
         if (capture.phase != SpeechPhase.Idle) return

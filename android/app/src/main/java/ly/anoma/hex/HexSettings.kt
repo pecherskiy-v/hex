@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -48,6 +49,9 @@ import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.ClipboardHistory
+import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.StripTool
+import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.keyboard.hexClip
 import ly.anoma.hex.keyboard.VoiceOnly
 import ly.anoma.hex.keyboard.KeyboardHeight
@@ -68,6 +72,7 @@ private enum class Page(val title: Int) {
     Home(R.string.app_name), Dictation(R.string.settings_dictation), Keyboard(R.string.settings_keyboard), Privacy(R.string.settings_privacy),
     Labs(R.string.settings_labs),
     Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout), Height(R.string.settings_keyboard_height),
+    TopRow(R.string.settings_top_row), EmojiPlace(R.string.settings_emoji_key),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
@@ -75,7 +80,7 @@ private enum class Page(val title: Int) {
     val parent get() = when (this) {
         Diagnostics, KeyColors -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
-        Layout, Height -> Keyboard
+        Layout, Height, TopRow, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
         else -> Home
@@ -99,6 +104,26 @@ internal val KeyboardHeight.label get() = when (this) {
     KeyboardHeight.MidTall -> R.string.keyboard_height_mid_tall
     KeyboardHeight.Tall -> R.string.keyboard_height_tall
     KeyboardHeight.ExtraTall -> R.string.keyboard_height_extra_tall
+}
+
+/** A Settings › Keyboard › Emoji key place's name. */
+internal val EmojiKeyPlace.label get() = when (this) {
+    EmojiKeyPlace.Layout -> R.string.emoji_key_layout
+    EmojiKeyPlace.Strip -> R.string.emoji_key_strip
+    EmojiKeyPlace.Both -> R.string.emoji_key_both
+}
+
+/** A strip tool's name in Settings › Keyboard › Top row. */
+internal val StripTool.label get() = when (this) {
+    StripTool.Emoji -> R.string.keyboard_emoji
+    StripTool.Paste -> R.string.keyboard_tool_paste
+    StripTool.Clipboard -> R.string.keyboard_menu_clipboard
+    StripTool.Settings -> R.string.keyboard_tool_settings
+    StripTool.Undo -> R.string.keyboard_tool_undo
+    StripTool.Left -> R.string.keyboard_arrow_left
+    StripTool.Right -> R.string.keyboard_arrow_right
+    StripTool.Up -> R.string.keyboard_arrow_up
+    StripTool.Down -> R.string.keyboard_arrow_down
 }
 
 /** Licence files the credits name, in the order they appear in assets/licenses. */
@@ -133,6 +158,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val selectedLanguage = remember(revision) { speech.language }
     val selectedLayout = remember(revision) { typing.layout }
     val height = remember(revision) { typing.height }
+    // Settings › Keyboard: the space bar's hold and swipe, the emoji key's place and the strip's top row.
+    val spaceHold = remember(revision) { typing.spaceHoldDictates }
+    val spaceSwipe = remember(revision) { typing.spaceSwipeLanguage }
+    val emojiPlace = remember(revision) { typing.emojiKeyPlace }
+    val topRowOrder = remember(revision) { typing.topRowOrder }
+    val topRowHidden = remember(revision) { typing.topRowHidden }
+    val topRowRight = remember(revision) { typing.topRowRight }
     val style = remember(revision) { speech.style }
     val clean = remember(revision) { speech.clean }
     val lowercase = remember(revision) { speech.lowercase }
@@ -528,6 +560,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,
                                 selectedLayout?.label ?: stringResource(R.string.settings_automatic), { open(Page.Layout) })
                             Rule(); Entry(stringResource(R.string.settings_keyboard_height), value = stringResource(height.label), action = { open(Page.Height) })
+                            Rule(); Toggle(stringResource(R.string.settings_space_hold), stringResource(R.string.settings_space_hold_detail),
+                                spaceHold) { typing.spaceHoldDictates = it }
+                            Rule(); Toggle(stringResource(R.string.settings_space_swipe), stringResource(R.string.settings_space_swipe_detail),
+                                spaceSwipe) { typing.spaceSwipeLanguage = it }
+                            Rule(); Entry(stringResource(R.string.settings_emoji_key), note = stringResource(R.string.settings_emoji_key_detail),
+                                value = stringResource(emojiPlace.label), action = { open(Page.EmojiPlace) })
+                            Rule(); Entry(stringResource(R.string.settings_top_row), note = stringResource(R.string.settings_top_row_detail),
+                                action = { open(Page.TopRow) })
                             Rule(); Toggle(stringResource(R.string.settings_russian_layout), stringResource(R.string.settings_russian_layout_detail),
                                 russianLayout) { typing.russianLayout = it }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
@@ -770,6 +810,33 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(it.label), value = if (it == height) "✓" else "", action = { typing.height = it; open(Page.Keyboard) })
                         }
                     }
+                    // Settings › Keyboard › Emoji key: where the emoji key shows; Both is what it always was.
+                    Page.EmojiPlace -> Card {
+                        EmojiKeyPlace.entries.forEachIndexed { i, it ->
+                            if (i != 0) Rule()
+                            Entry(stringResource(it.label), value = if (it == emojiPlace) "✓" else "",
+                                action = { typing.emojiKeyPlace = it; open(Page.Keyboard) })
+                        }
+                    }
+                    // Settings › Keyboard › Top row: the strip's buttons, each shown or hidden and moved up
+                    // and down, and the row's end. The strip shows the buttons only while it is free.
+                    Page.TopRow -> {
+                        Label(stringResource(R.string.top_row_note), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card {
+                            Entry(stringResource(R.string.top_row_align_left), value = if (!topRowRight) "✓" else "",
+                                action = { typing.topRowRight = false })
+                            Rule(); Entry(stringResource(R.string.top_row_align_right), value = if (topRowRight) "✓" else "",
+                                action = { typing.topRowRight = true })
+                        }
+                        Card {
+                            topRowOrder.forEachIndexed { i, tool ->
+                                if (i != 0) Rule()
+                                ToolRow(stringResource(tool.label), on = tool !in topRowHidden, up = i > 0, down = i < topRowOrder.lastIndex,
+                                    change = { show -> typing.topRowHidden = if (show) topRowHidden - tool else topRowHidden + tool },
+                                    move = { up -> typing.topRowOrder = TopRowTools.moved(topRowOrder, tool, up) })
+                            }
+                        }
+                    }
                     Page.KeyColors -> Card {
                         KeyColor.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
@@ -881,6 +948,32 @@ private fun percent(state: FluidModelState.Downloading): Int =
             .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
             Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
         }
+    }
+}
+
+/** One of Settings › Keyboard › Top row's buttons: its switch, and the arrows that move it along the row. */
+@Composable private fun ToolRow(title: String, on: Boolean, up: Boolean, down: Boolean, change: (Boolean) -> Unit, move: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).toggleable(on, role = Role.Switch, onValueChange = change),
+            verticalAlignment = Alignment.CenterVertically) {
+            Label(title, weight = FontWeight.Medium)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(38.dp, 23.dp).background(colorResource(if (on) R.color.ink else R.color.modifier), RoundedCornerShape(50))
+                .padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+                Spacer(Modifier.size(17.dp).background(colorResource(if (on) R.color.page else R.color.key), RoundedCornerShape(50)))
+            }
+        }
+        MoveButton("↑", stringResource(R.string.top_row_move_up), up) { move(true) }
+        MoveButton("↓", stringResource(R.string.top_row_move_down), down) { move(false) }
+    }
+}
+
+/** Top row's ↑ and ↓: the button one place up or down, off at the row's ends. */
+@Composable private fun MoveButton(symbol: String, name: String, enabled: Boolean, move: () -> Unit) {
+    Box(Modifier.size(44.dp).clickable(enabled, role = Role.Button, onClick = move)
+        .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+        Label(symbol, muted = !enabled)
     }
 }
 
