@@ -74,6 +74,18 @@ internal class KeyDesigns(context: Context) {
         return KeyChoice(k.shape ?: g.shape, k.fill ?: g.fill, k.alpha ?: g.alpha, k.ink ?: g.ink)
     }
 
+    /** The choice as kept for [group] itself, or the key [id] itself, its group's not standing under
+     * it — what the constructor's editor shows for that one scope. */
+    fun kept(group: KeyGroup, id: String?): KeyChoice {
+        val (groups, keys) = read()
+        return if (id != null) keys[id] ?: KeyChoice() else groups[group] ?: KeyChoice()
+    }
+
+    /** The [choice] as kept for [group] itself, or the key [id] itself. */
+    fun put(group: KeyGroup, id: String?, choice: KeyChoice) {
+        if (id != null) putKey(id, choice) else putGroup(group, choice)
+    }
+
     /** [group]'s choice as given; an empty one takes the group back to the keyboard's own keys. */
     fun putGroup(group: KeyGroup, choice: KeyChoice) {
         val (groups, keys) = read()
@@ -138,7 +150,7 @@ internal class KeyDesigns(context: Context) {
         }
 
         /** A colour as the JSON writes it — "#RRGGBB", or with its alpha first — or null. */
-        private fun color(text: String): Int? {
+        fun color(text: String): Int? {
             val hex = text.removePrefix("#")
             if (hex.length != 6 && hex.length != 8) return null
             val value = hex.toLongOrNull(16) ?: return null
@@ -170,51 +182,55 @@ internal class KeyDesigns(context: Context) {
 internal class ShapeDrawable(private val shape: KeyShape, color: Int) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
     private val path = Path()
-    private val rect = RectF()
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
-        path.reset()
-        val w = bounds.width().toFloat(); val h = bounds.height().toFloat()
-        when (shape) {
-            KeyShape.Plain -> path.addRect(0f, 0f, w, h, Path.Direction.CW)
-            KeyShape.Circle -> path.addCircle(w / 2, h / 2, minOf(w, h) / 2, Path.Direction.CW)
-            KeyShape.Square -> {
-                rect.set(0f, 0f, w, h)
-                val r = minOf(w, h) * 0.35f
-                path.addRoundRect(rect, r, r, Path.Direction.CW)
-            }
-            KeyShape.Cloud -> {
-                path.moveTo(.26f * w, .84f * h)
-                path.cubicTo(.04f * w, .84f * h, .04f * w, .50f * h, .24f * w, .48f * h)
-                path.cubicTo(.26f * w, .18f * h, .62f * w, .16f * h, .68f * w, .44f * h)
-                path.cubicTo(.96f * w, .42f * h, .98f * w, .84f * h, .72f * w, .84f * h)
-                path.close()
-            }
-            KeyShape.Star -> {
-                val points = starPoints(minOf(w, h) / 2 * 0.98f)
-                path.moveTo(w / 2 + points[0], h / 2 - points[1])
-                for (i in 1 until 10) path.lineTo(w / 2 + points[i * 2], h / 2 - points[i * 2 + 1])
-                path.close()
-            }
-            KeyShape.Heart -> {
-                path.moveTo(.5f * w, .92f * h)
-                path.cubicTo(.02f * w, .60f * h, .10f * w, .10f * h, .5f * w, .32f * h)
-                path.cubicTo(.90f * w, .10f * h, .98f * w, .60f * h, .5f * w, .92f * h)
-                path.close()
-            }
-            KeyShape.Drop -> {
-                path.moveTo(.5f * w, .06f * h)
-                path.cubicTo(.88f * w, .34f * h, .86f * w, .94f * h, .5f * w, .94f * h)
-                path.cubicTo(.14f * w, .94f * h, .12f * w, .34f * h, .5f * w, .06f * h)
-                path.close()
-            }
-        }
+        path.set(shapePath(shape, bounds.width().toFloat(), bounds.height().toFloat()))
     }
 
     override fun draw(canvas: Canvas) = canvas.drawPath(path, paint)
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
     override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+/** The shape's own path filling a w × h bounds — the face a keycap's shape paints, whatever draws it
+ * (the key itself, or the constructor's live preview). */
+internal fun shapePath(shape: KeyShape, w: Float, h: Float): Path = Path().apply {
+    val rect = RectF()
+    when (shape) {
+        KeyShape.Plain -> addRect(0f, 0f, w, h, Path.Direction.CW)
+        KeyShape.Circle -> addCircle(w / 2, h / 2, minOf(w, h) / 2, Path.Direction.CW)
+        KeyShape.Square -> {
+            rect.set(0f, 0f, w, h)
+            val r = minOf(w, h) * 0.35f
+            addRoundRect(rect, r, r, Path.Direction.CW)
+        }
+        KeyShape.Cloud -> {
+            moveTo(.26f * w, .84f * h)
+            cubicTo(.04f * w, .84f * h, .04f * w, .50f * h, .24f * w, .48f * h)
+            cubicTo(.26f * w, .18f * h, .62f * w, .16f * h, .68f * w, .44f * h)
+            cubicTo(.96f * w, .42f * h, .98f * w, .84f * h, .72f * w, .84f * h)
+            close()
+        }
+        KeyShape.Star -> {
+            val points = starPoints(minOf(w, h) / 2 * 0.98f)
+            moveTo(w / 2 + points[0], h / 2 - points[1])
+            for (i in 1 until 10) lineTo(w / 2 + points[i * 2], h / 2 - points[i * 2 + 1])
+            close()
+        }
+        KeyShape.Heart -> {
+            moveTo(.5f * w, .92f * h)
+            cubicTo(.02f * w, .60f * h, .10f * w, .10f * h, .5f * w, .32f * h)
+            cubicTo(.90f * w, .10f * h, .98f * w, .60f * h, .5f * w, .92f * h)
+            close()
+        }
+        KeyShape.Drop -> {
+            moveTo(.5f * w, .06f * h)
+            cubicTo(.88f * w, .34f * h, .86f * w, .94f * h, .5f * w, .94f * h)
+            cubicTo(.14f * w, .94f * h, .12f * w, .34f * h, .5f * w, .06f * h)
+            close()
+        }
+    }
 }
 
 /** A pressed shape's colour: its own, in shadow, its transparency kept. */

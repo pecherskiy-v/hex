@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -27,8 +28,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -44,20 +50,31 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
+import ly.anoma.hex.keyboard.Contrast
+import ly.anoma.hex.keyboard.KeyChoice
 import ly.anoma.hex.keyboard.KeyColor
 import ly.anoma.hex.keyboard.ClipboardHistory
 import ly.anoma.hex.keyboard.EmojiKeyPlace
+import ly.anoma.hex.keyboard.KeyDesigns
+import ly.anoma.hex.keyboard.KeyGroup
+import ly.anoma.hex.keyboard.KeyPaints
+import ly.anoma.hex.keyboard.KeyShape
+import ly.anoma.hex.keyboard.KeyboardLetters
 import ly.anoma.hex.keyboard.KeyboardPhoto
 import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyLooks
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.OneHand
+import ly.anoma.hex.keyboard.shapePath
 import ly.anoma.hex.keyboard.StripTool
 import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.keyboard.hexClip
@@ -87,11 +104,11 @@ private enum class Page(val title: Int) {
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
-    Themes(R.string.theme), OwnHolds(R.string.own_holds);
+    Themes(R.string.theme), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile -> Dictation
-        TopRow, OneHand, KeyColors, Themes, OwnHolds -> Appearance
+        TopRow, OneHand, KeyColors, Themes, KeyForge, OwnHolds -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -630,6 +647,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.key_hints), stringResource(R.string.key_hints_detail),
                                 keyHints) { typing.keyHints = it }
                         }
+                        // The key constructor stands apart: the shape and colour of the keys themselves.
+                        Card {
+                            Entry(stringResource(R.string.key_forge), stringResource(R.string.key_forge_detail),
+                                action = { open(Page.KeyForge) })
+                        }
                         // Own hold symbols stands apart: what a held key offers, not how it looks.
                         Card {
                             Entry(stringResource(R.string.own_holds), stringResource(R.string.own_holds_detail),
@@ -931,6 +953,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                     }
                     Page.OwnHolds -> OwnHoldsPage(context, revision)
+                    Page.KeyForge -> KeyForgePage(context, typing, revision)
                     // Settings › Оформление › Key colors: iPhone Hex's themes, the keys only.
                     Page.KeyColors -> Card {
                         KeyColor.entries.forEachIndexed { i, it ->
@@ -1169,4 +1192,168 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
                 Box { if (practice.isEmpty()) Label(stringResource(R.string.settings_test_keyboard), muted = true); field() }
             })
     }
+}
+
+/** A single key's scope in the Key constructor, before its group's own key. */
+private const val KEY_SCOPE = "key:"
+
+/** Settings › Оформление › Key constructor: the board's rows live above the editor of the scope picked
+ * in them — a group, or the one key tapped — where the shape, the colour, the transparency and the label
+ * ink each take their turn, and an empty choice takes the scope back to the board's own keys. */
+@Composable private fun KeyForgePage(context: Context, typing: TypingPreferences, revision: Int) {
+    val designs = remember { KeyDesigns(context) }
+    val paints = remember(revision) {
+        KeyPaints(context, typing.keyColor, typing.keyCorner, typing.keyBorders, typing.theme, designs)
+    }
+    var scope by rememberSaveable { mutableStateOf(KeyGroup.Letters.key) }
+    val group = KeyGroup.entries.firstOrNull { scope == it.key } ?: KeyGroup.Letters
+    val key = scope.removePrefix(KEY_SCOPE).takeIf { scope.startsWith(KEY_SCOPE) }
+    Label(stringResource(R.string.key_forge_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
+    KeyForgePreview(paints, scope) { picked, pickedKey -> scope = if (pickedKey == null) picked.key else KEY_SCOPE + pickedKey }
+    Card {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            key?.let { ForgeChip(stringResource(R.string.key_forge_this_key, it), true) { scope = KEY_SCOPE + it } }
+            KeyGroup.entries.forEach { picked ->
+                ForgeChip(stringResource(picked.label), key == null && group == picked) { scope = picked.key }
+            }
+        }
+        val kept = designs.kept(group, key)
+        fun put(choice: KeyChoice) = designs.put(group, key, choice)
+        Rule()
+        ForgeLabel(R.string.key_forge_shape)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyShape.entries.forEach { shape ->
+                ForgeChip(stringResource(shape.label), (kept.shape ?: KeyShape.Plain) == shape) {
+                    put(kept.copy(shape = shape.takeIf { it != KeyShape.Plain }))
+                }
+            }
+        }
+        Rule()
+        ForgeLabel(R.string.key_forge_fill)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KeyDesigns.palette.forEach { color ->
+                ForgeColor(color, kept.fill == color) { put(kept.copy(fill = if (kept.fill == color) null else color)) }
+            }
+        }
+        // A colour of one's own, typed: the palette's circles beside it stand for the same thing.
+        var own by remember(scope, kept.fill) { mutableStateOf(kept.fill?.let { "#%06X".format(it and 0xFFFFFF) } ?: "") }
+        ForgeField(own, stringResource(R.string.key_forge_fill_own)) { typed ->
+            own = typed; KeyDesigns.color(typed)?.let { put(kept.copy(fill = it)) }
+        }
+        if (own.isNotEmpty() && KeyDesigns.color(own) == null)
+            Label(stringResource(R.string.key_forge_fill_bad), muted = true, size = 13,
+                mod = Modifier.padding(start = 16.dp).padding(bottom = 12.dp))
+        Rule()
+        SlideRow(stringResource(R.string.key_forge_alpha), kept.alpha ?: 100, 0..100, "%") {
+            put(kept.copy(alpha = it.takeIf { clear -> clear != 100 }))
+        }
+        Rule()
+        ForgeLabel(R.string.key_forge_ink)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ForgeChip(stringResource(R.string.key_forge_ink_auto), kept.ink == null) { put(kept.copy(ink = null)) }
+            KeyDesigns.palette.forEach { color ->
+                ForgeColor(color, kept.ink == color, 26) { put(kept.copy(ink = if (kept.ink == color) null else color)) }
+            }
+        }
+        Rule()
+        Action(stringResource(R.string.key_forge_reset)) { put(KeyChoice()) }
+    }
+    Card { Action(stringResource(R.string.key_forge_reset_all)) { designs.clear() } }
+}
+
+/** One of the Key constructor's section names. */
+@Composable private fun ForgeLabel(text: Int) =
+    Label(stringResource(text), weight = FontWeight.Medium, size = 14, mod = Modifier.padding(start = 16.dp, top = 12.dp))
+
+/** The Key constructor's live preview: the digit row, the Russian rows between shift and delete, and the
+ * bottom row under them, each key drawn as its choice takes it. Tapping a key picks it for the editor —
+ * the space and Enter keys are their groups' only keys, so they pick the group itself. */
+@Composable private fun KeyForgePreview(paints: KeyPaints, scope: String, pick: (KeyGroup, String?) -> Unit) {
+    val board = paints.board ?: LocalContext.current.getColor(R.color.keyboard)
+    val ring = Color(Contrast.inkOn(board))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)
+        .clip(RoundedCornerShape(12.dp)).background(Color(board)).padding(4.dp)) {
+        val rows = KeyboardLetters.rows("ru")
+        @Composable fun row(keys: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), content = keys)
+        row { KeyboardLetters.DIGITS.forEach { ForgeKey(it.toString(), null, KeyGroup.Digits, it.toString(), 1f, paints, scope, ring, pick) } }
+        row { rows[0].forEach { ForgeKey(it.toString(), null, KeyGroup.Letters, it.toString(), 1f, paints, scope, ring, pick) } }
+        row { rows[1].forEach { ForgeKey(it.toString(), null, KeyGroup.Letters, it.toString(), 1f, paints, scope, ring, pick) } }
+        row {
+            ForgeKey(null, R.drawable.ic_shift, KeyGroup.Service, "shift", 1.5f, paints, scope, ring, pick)
+            rows[2].forEach { ForgeKey(it.toString(), null, KeyGroup.Letters, it.toString(), 1f, paints, scope, ring, pick) }
+            ForgeKey(null, R.drawable.ic_delete, KeyGroup.Service, "delete", 1.5f, paints, scope, ring, pick)
+        }
+        row {
+            ForgeKey(stringResource(R.string.keyboard_numbers_label), null, KeyGroup.Service, "mode", 1.5f, paints, scope, ring, pick)
+            ForgeKey(",", null, KeyGroup.Service, "comma", 1f, paints, scope, ring, pick)
+            ForgeKey(null, R.drawable.ic_emoji, KeyGroup.Service, "emoji", 1f, paints, scope, ring, pick)
+            ForgeKey("РУ", null, KeyGroup.Service, "language", 1f, paints, scope, ring, pick)
+            ForgeKey("Русский", null, KeyGroup.Space, null, 4f, paints, scope, ring, pick)
+            ForgeKey(".", null, KeyGroup.Service, "period", 1f, paints, scope, ring, pick)
+            ForgeKey(null, R.drawable.ic_enter, KeyGroup.Enter, null, 1.5f, paints, scope, ring, pick)
+        }
+    }
+}
+
+/** One key of the Key constructor's preview: the rectangle stays the touch target, the shape drawn
+ * over it only as a picture — as on the board itself. */
+@Composable private fun RowScope.ForgeKey(text: String?, icon: Int?, group: KeyGroup, id: String?, side: Float,
+                                          paints: KeyPaints, scope: String, ring: Color, pick: (KeyGroup, String?) -> Unit) {
+    val own = paints.drawn(group, id)
+    val shape = forgeShape(own?.shape, paints)
+    val fill = own?.fill ?: (if (group == KeyGroup.Letters || group == KeyGroup.Digits || group == KeyGroup.Space) paints.key else paints.modifier)
+    val ink = own?.ink ?: if (group == KeyGroup.Space) paints.quiet else paints.ink
+    val whole = group == KeyGroup.Space || group == KeyGroup.Enter
+    val chosen = scope == (if (whole || id == null) group.key else KEY_SCOPE + id)
+    Box(Modifier.padding(1.dp).weight(side).height(36.dp).clip(shape).background(Color(fill))
+        .let { if (chosen) it.border(2.dp, ring, shape) else it }
+        .clickable(role = Role.Button) { pick(group, if (whole) null else id) }, contentAlignment = Alignment.Center) {
+        if (icon != null)
+            Image(painterResource(icon), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(Color(ink)))
+        else BasicText(text.orEmpty(), style = TextStyle(color = Color(ink), fontFamily = inter, textAlign = TextAlign.Center,
+            fontSize = (13f * (own?.shape?.takeIf { it != KeyShape.Plain }?.letterScale ?: 1f)).sp),
+            maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.padding(horizontal = 1.dp))
+    }
+}
+
+/** A preview key's shape as Compose takes it, from the same paths the board's keys draw. */
+@Composable private fun forgeShape(shape: KeyShape?, paints: KeyPaints): Shape = when (val s = shape ?: KeyShape.Plain) {
+    KeyShape.Plain -> with(LocalDensity.current) { RoundedCornerShape(paints.corner.toDp()) }
+    KeyShape.Circle -> CircleShape
+    KeyShape.Square -> RoundedCornerShape(35)
+    else -> FigureShape(s)
+}
+
+/** One of the drawn shapes for Compose, from the keyboard's own path of it. */
+private class FigureShape(private val shape: KeyShape) : Shape {
+    override fun createOutline(size: Size, direction: LayoutDirection, density: Density) =
+        Outline.Generic(shapePath(shape, size.width, size.height).asComposePath())
+}
+
+/** One of the Key constructor's choices, a chip of the row it sits in. */
+@Composable private fun ForgeChip(text: String, selected: Boolean, tap: () -> Unit) {
+    Box(Modifier.clip(RoundedCornerShape(50)).background(colorResource(if (selected) R.color.ink else R.color.modifier))
+        .clickable(role = Role.Button, onClick = tap)) {
+        Label(text, size = 13, inverted = selected, mod = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+    }
+}
+
+/** One colour circle of the Key constructor's palette. */
+@Composable private fun ForgeColor(color: Int, selected: Boolean, side: Int = 32, tap: () -> Unit) {
+    Box(Modifier.padding(2.dp).size(side.dp).clip(CircleShape).background(Color(color))
+        .border(if (selected) 2.dp else 1.dp, colorResource(if (selected) R.color.ink else R.color.rule), CircleShape)
+        .clickable(role = Role.Button, onClick = tap))
+}
+
+/** The Key constructor's own-colour field: a colour typed as #RRGGBB, written as soon as it reads. */
+@Composable private fun ForgeField(value: String, hint: String, change: (String) -> Unit) {
+    val ink = colorResource(R.color.ink)
+    BasicTextField(value = value, onValueChange = change, singleLine = true, maxLines = 1,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp), cursorBrush = SolidColor(ink),
+        decorationBox = { field -> Box { if (value.isEmpty()) Label(hint, muted = true); field() } })
 }

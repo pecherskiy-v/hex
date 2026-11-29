@@ -342,6 +342,19 @@
     <string name="key_group_service">Service keys</string>
     <string name="key_group_space">Space</string>
     <string name="key_group_enter">Enter</string>
+    <string name="key_forge">Key constructor</string>
+    <string name="key_forge_detail">Shape, colour and transparency of any key or group of keys</string>
+    <string name="key_forge_intro">Tap a key in the preview to set it by itself, or choose a group of keys below. A tap still lands on the whole key, whatever shape it wears</string>
+    <string name="key_forge_this_key">Key “%s”</string>
+    <string name="key_forge_shape">Shape</string>
+    <string name="key_forge_fill">Key colour</string>
+    <string name="key_forge_fill_own">Own colour, as #RRGGBB</string>
+    <string name="key_forge_fill_bad">A colour reads as #RRGGBB, six hex digits</string>
+    <string name="key_forge_alpha">Transparency</string>
+    <string name="key_forge_ink">Label colour</string>
+    <string name="key_forge_ink_auto">Auto</string>
+    <string name="key_forge_reset">Reset this choice</string>
+    <string name="key_forge_reset_all">Reset everything</string>
     <!-- Settings › Оформление › Own hold symbols: a held key's own options. -->
     <string name="own_holds">Own hold symbols</string>
     <string name="own_holds_detail">Your own symbols and strings a held key offers, before the standard ones</string>
