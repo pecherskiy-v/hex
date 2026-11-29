@@ -234,7 +234,8 @@
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_detail">Show an emoji for the English word you type, such as 😊 for “smile”</string>
     <string name="signature">Signature</string>
-    <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex”</string>
+    <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex RU”</string>
+    <string name="signature_default">Sent from Hex RU</string>
     <string name="signature_one_line">Use one line</string>
     <string name="signature_too_long">Use 200 characters or fewer</string>
     <string name="letter_symbols">Symbols on letter keys</string>
@@ -314,6 +315,7 @@
     <string name="background_blur">Blur</string>
     <!-- Settings › Оформление › Key colors and the keys' look, iPhone Hex's words where it has them. -->
     <string name="key_colors">Key colors</string>
+    <string name="key_colors_replace">The chosen colors replace the theme’s key colors; Automatic keeps the theme’s</string>
     <string name="key_color">Color</string>
     <string name="key_borders">Key borders</string>
     <string name="key_borders_detail">Draws a rim around each key</string>

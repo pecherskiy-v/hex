@@ -218,7 +218,8 @@
     <string name="emoji_suggestions">Подсказки эмодзи</string>
     <string name="emoji_suggestions_detail">Показывает эмодзи для английского слова, например 😊 для «smile»</string>
     <string name="signature">Подпись</string>
-    <string name="signature_detail">Добавляет строку в конец каждой диктовки, например «Sent from Hex»</string>
+    <string name="signature_detail">Добавляет строку в конец каждой диктовки, например «Отправлено из Hex RU»</string>
+    <string name="signature_default">Отправлено из Hex RU</string>
     <string name="signature_one_line">Подпись должна быть одной строкой</string>
     <string name="signature_too_long">Не больше 200 символов</string>
     <string name="letter_symbols">Символы на буквенных клавишах</string>
@@ -339,6 +340,7 @@
     <string name="own_holds_problem_many">Не больше %1$d вариантов</string>
     <string name="own_holds_problem_long">Каждый вариант — до %1$d знаков</string>
     <string name="key_colors">Цвета клавиш</string>
+    <string name="key_colors_replace">Выбранный цвет заменяет цвета клавиш темы; «Автоматически» оставляет цвета темы</string>
     <string name="key_color">Цвет</string>
     <string name="key_borders">Рамки клавиш</string>
     <string name="key_borders_detail">Рисует рамку вокруг каждой клавиши</string>

@@ -2,8 +2,9 @@ package ly.anoma.hex.speech
 
 /** Labs › Signature: the one line added to the end of a keyboard dictation before it goes in. */
 internal object Signature {
-    /** The signature a new install starts with. */
-    const val DEFAULT_TEXT = "Sent from Hex"
+    /** The default Hex has always written, until the Russian edition gave it its own: kept so a signature left
+     * at that old default moves to the new one, while anything of a person's own stays as it is. */
+    const val OLD_DEFAULT_TEXT = "Sent from Hex"
 
     /** The longest signature a person may save, in characters. */
     const val MAX_CHARS = 200
@@ -30,6 +31,11 @@ internal object Signature {
         val end = text.dropLast(signature.length).trimEnd(' ', '\t').lastOrNull()
         return end == '\n' || end == '\r'
     }
+
+    /** The signature a person's edits kept, read against [fresh], the default in the interface's own words:
+     * [fresh] where none was kept, and where the old default was kept — anything of one's own stays. */
+    fun carried(saved: String?, fresh: String): String =
+        if (saved == null || saved == OLD_DEFAULT_TEXT) fresh else saved
 
     /** Why a saved signature is refused, if it is: it is one line of at most [MAX_CHARS] characters. */
     fun textProblem(text: String): Problem? {

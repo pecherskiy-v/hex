@@ -197,8 +197,14 @@ internal class SpeechPreferences(private val context: Context) {
         get() = prefs.getBoolean("signature", false)
         set(value) { prefs.edit().putBoolean("signature", value).apply() }
     var signatureText: String
-        get() = prefs.getString("signatureText", Signature.DEFAULT_TEXT)
-            ?.takeIf { Signature.textProblem(it) == null }?.trim() ?: Signature.DEFAULT_TEXT
+        get() {
+            val fresh = context.getString(ly.anoma.hex.R.string.signature_default)
+            val kept = prefs.getString("signatureText", null)?.takeIf { Signature.textProblem(it) == null }?.trim()
+            val text = Signature.carried(kept, fresh)
+            // The old default, saved by an edit that kept it, is rewritten to the new one rather than left behind.
+            if (kept != null && text != kept) prefs.edit().putString("signatureText", text).apply()
+            return text
+        }
         set(value) { prefs.edit().putString("signatureText", value).apply() }
     fun options(): SpeechOptions {
         val learned = if (learnFixes) fixes.active() else emptyList()

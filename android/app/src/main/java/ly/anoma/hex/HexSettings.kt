@@ -646,7 +646,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             // own under any theme's keys.
                             Rule(); Entry(stringResource(R.string.background), value = stringResource(background.label),
                                 action = { open(Page.Background) })
-                            Rule(); Entry(stringResource(R.string.key_colors), value = stringResource(keyColor.label), action = { open(Page.KeyColors) })
+                            Rule(); Entry(stringResource(R.string.key_colors),
+                                // While a whole-board theme is chosen, a Key colors choice replaces its keys —
+                                // said so it isn't read as the theme's own colours showing.
+                                note = if (theme != KeyboardTheme.System && keyColor != KeyColor.Automatic)
+                                    stringResource(R.string.key_colors_replace) else null,
+                                value = stringResource(keyColor.label), action = { open(Page.KeyColors) })
                             Rule(); Toggle(stringResource(R.string.key_borders), stringResource(R.string.key_borders_detail),
                                 keyBorders) { typing.keyBorders = it }
                             Rule(); SlideRow(stringResource(R.string.key_corner), keyCorner, KeyLooks.CORNER_MIN..KeyLooks.CORNER_MAX, null) {
@@ -797,7 +802,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                                             textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
                                             cursorBrush = SolidColor(ink), decorationBox = { field ->
-                                                Box { if (signatureDraft.isEmpty()) Label(Signature.DEFAULT_TEXT, muted = true); field() }
+                                                Box { if (signatureDraft.isEmpty()) Label(stringResource(R.string.signature_default), muted = true); field() }
                                             })
                                         if (problem != null) Label(stringResource(when (problem) {
                                             Signature.Problem.Line -> R.string.signature_one_line
