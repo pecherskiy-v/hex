@@ -96,6 +96,8 @@ import ly.anoma.hex.keyboard.hsvToColor
 import ly.anoma.hex.keyboard.OwnColors
 import ly.anoma.hex.keyboard.shapePath
 import ly.anoma.hex.keyboard.StripTool
+import ly.anoma.hex.keyboard.Tap
+import ly.anoma.hex.keyboard.tap
 import ly.anoma.hex.keyboard.TopRowAlign
 import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.keyboard.VoiceOnly
@@ -1104,15 +1106,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     // Settings › Оформление › Звук нажатия › Звук: the click sets. Each is four sounds of
                     // its own — the letters', space's, delete's and enter's (Пишущая машинка's enter the
-                    // bell its carriage returns on) — and choosing one plays its letter click at once.
+                    // bell its carriage returns on) — and choosing one plays its letter click at once. The
+                    // page stays open to try them against each other: a tap of the very keys' own road
+                    // (KeyHaptics' tap, KeyClicks' own pool — nothing the phone's touch sounds gate) and
+                    // the set's letter click, the choice marked ✓ and kept, back alone closing the page.
                     Page.SoundSet -> Card {
                         ClickSet.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (it == soundSet) "✓" else "",
                                 action = {
                                     typing.clickSet = it
+                                    tap(context, typing.hapticLevel, Tap.Press)
                                     KeyClicks.sample(context, it, KeyLooks.volume(soundVolume))
-                                    open(Page.Appearance)
                                 })
                         }
                     }
