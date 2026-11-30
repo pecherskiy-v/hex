@@ -1,7 +1,8 @@
 //! Labs › Home Assistant commands (macOS): a finished transcript that starts
-//! with the wake word "Алёша", or one short enough, is offered to Home
-//! Assistant's conversation API before any mode processing or paste
-//! (`crate::parakeet`'s inference worker, where the stop phrase is stripped).
+//! with the wake word "Алёша", or a short one that looks like a command, is
+//! offered to Home Assistant's conversation API before any mode processing
+//! or paste (`crate::parakeet`'s inference worker, where the stop phrase is
+//! stripped).
 //!
 //! - A wake-word dictation is always sent and never pasted, whatever Home
 //!   Assistant answers; its reply shows beside the HUD.
@@ -13,10 +14,24 @@
 //!   a device's area), answering "Теперь я в <area>" beside the HUD, or
 //!   "Не знаю комнату «…»" with the failure tone when nothing (or two areas
 //!   equally well) matches. `hex ha room` reads and moves the same room.
-//! - A short dictation (at most `home_assistant.short_phrase_words` words,
-//!   6 by default) is sent, and pastes as normal when Home Assistant doesn't
-//!   take it, so no dictation is ever lost to the lab; a short phrase alone
-//!   is never read as a room switch, only the wake word is.
+//! - A dictation of at most `home_assistant.short_phrase_words` words (6 by
+//!   default) goes to Home Assistant only when it looks like a command
+//!   (`crate::dictation::home_signals`): it opens with a command verb
+//!   ("включи свет"), names a smart-home thing ("чайник", "жалюзи"), says
+//!   the climate ("жарко", "потеплее"), sets a number of «градус» or
+//!   «процент» ("22 градуса"), or names one of Home Assistant's areas or
+//!   devices beside a verb or object ("на кухне поставь чай"). It pastes as
+//!   normal when Home Assistant doesn't take it, so no dictation is ever
+//!   lost to the lab; a short phrase alone is never read as a room switch,
+//!   only the wake word is.
+//! - Anything else pastes at once, with no Home Assistant call at all, so
+//!   "привет" or "сейчас закину задание, соберём" stay ordinary dictations:
+//!   the word limit is only an upper bound, not the reason a phrase is
+//!   sent. The area and device names the classifier matches beside a verb
+//!   or object are read through the template API beside a reply Home
+//!   Assistant gives a command and cached for an hour; a read that fails
+//!   keeps the last good names, and the classifier works on its built-in
+//!   words until one succeeds.
 //! - Home Assistant that can't be reached, times out (1.5 s per call, 3 s
 //!   for the WebSocket move), or answers an HTTP error leaves a short
 //!   dictation pasting as normal; a wake-word one says so beside the HUD and
@@ -37,6 +52,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::home_signals;
 use crate::app_settings::HomeAssistantSettings;
 
 /// The words that hand the rest of a dictation to Home Assistant, in the two
@@ -107,8 +123,8 @@ pub(crate) enum Intent {
     /// The wake word started it: send `command`, and never paste whatever
     /// Home Assistant answers.
     Wake { command: String },
-    /// Short enough to try: send `text`, and paste again when Home Assistant
-    /// doesn't take it.
+    /// A short phrase that looks like a command: send `text`, and paste
+    /// again when Home Assistant doesn't take it.
     Try { text: String },
     /// Neither: no Home Assistant call.
     None,
@@ -147,8 +163,13 @@ pub(crate) fn count_words(text: &str) -> usize {
     text.split_whitespace().count()
 }
 
-/// Whether a transcript is short enough to be offered to Home Assistant.
-pub(crate) fn classify(transcript: &str, short_phrase_words: u16) -> Intent {
+/// Which part of a short transcript goes to Home Assistant, with `names`
+/// naming Home Assistant's areas and devices for the classifier: the wake
+/// word decides first, then whether the phrase looks like a command at all
+/// (`crate::dictation::home_signals`). The word count is only an upper
+/// bound — a longer phrase is never a command, and a shorter one goes only
+/// when it looks like one.
+pub(crate) fn classify(transcript: &str, short_phrase_words: u16, names: &[String]) -> Intent {
     let trimmed = transcript.trim();
     if trimmed.is_empty() {
         return Intent::None;
@@ -164,7 +185,9 @@ pub(crate) fn classify(transcript: &str, short_phrase_words: u16) -> Intent {
             }
         };
     }
-    if count_words(trimmed) <= usize::from(short_phrase_words) {
+    if count_words(trimmed) <= usize::from(short_phrase_words)
+        && home_signals::looks_like_home_command_with(trimmed, names)
+    {
         return Intent::Try {
             text: trimmed.to_owned(),
         };
@@ -176,25 +199,13 @@ pub(crate) fn classify(transcript: &str, short_phrase_words: u16) -> Intent {
 /// spelling (lowercase, ё as е): what follows one of them is the room.
 const ROOM_PHRASES: [&str; 5] = ["я сейчас в", "я в", "я на", "ноутбук в", "переходим в"];
 
-/// `text` as room matching sees it: lowercase, ё as е, each word's edge
-/// punctuation gone, single spaces between words.
-fn normalize(text: &str) -> String {
-    text.to_lowercase()
-        .replace('ё', "е")
-        .split_whitespace()
-        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// The room a wake-word command names, when it says where the laptop is:
 /// the words after one of [`ROOM_PHRASES`], normalized (case, ё/е, and
 /// edge punctuation ignored). None when the command is anything else: the
 /// phrase must end at a word boundary, so "я включу" is not "я в" plus a
 /// room, and something must follow it.
 pub(crate) fn parse_room_phrase(command: &str) -> Option<String> {
-    let normalized = normalize(command);
+    let normalized = home_signals::normalize(command);
     let room = ROOM_PHRASES
         .iter()
         .find_map(|phrase| normalized.strip_prefix(phrase))?;
@@ -223,6 +234,99 @@ fn parse_areas(body: &str) -> Vec<Area> {
                 name: name.to_owned(),
             })
         })
+        .collect()
+}
+
+/// How long the classifier's area and device names stay fresh before a
+/// reply Home Assistant gives a command refreshes them — once an hour,
+/// whether the read succeeded or failed, so a broken Home Assistant is
+/// never asked twice per command.
+const NAMES_TTL: Duration = Duration::from_secs(60 * 60);
+
+/// The names the classifier matches beside a verb or object: when they
+/// were last read, and what they were.
+struct Names {
+    attempted_at: Option<std::time::Instant>,
+    names: Vec<String>,
+}
+
+static NAMES: std::sync::Mutex<Names> = std::sync::Mutex::new(Names {
+    attempted_at: None,
+    names: Vec::new(),
+});
+
+/// The cached names, without reading Home Assistant: the last successful
+/// read's, and empty before the first one.
+fn cached_names() -> Vec<String> {
+    NAMES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .names
+        .clone()
+}
+
+/// Refresh the cached names when older than [`NAMES_TTL`]. Called only
+/// where Home Assistant has just answered a command, so an ordinary short
+/// dictation makes no Home Assistant call at all; a failed read keeps the
+/// last good names — none before the first success — and still waits out
+/// the interval.
+fn refresh_names(url: &str, token: &str) {
+    {
+        let mut cache = NAMES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if cache
+            .attempted_at
+            .is_some_and(|at| at.elapsed() < NAMES_TTL)
+        {
+            return;
+        }
+        cache.attempted_at = Some(std::time::Instant::now());
+    }
+    match read_names(url, token) {
+        Ok(names) => {
+            NAMES
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .names = names;
+        }
+        Err(reason) => {
+            tracing::debug!(%reason, "Home Assistant's area names could not be read")
+        }
+    }
+}
+
+/// The template that renders the name of every device in every area, one a
+/// line, through POST /api/template.
+const DEVICE_NAMES_TEMPLATE: &str = "{% for a in areas() %}{% for d in area_devices(a) %}{{device_name(d)}}\n{% endfor %}{% endfor %}";
+
+/// Home Assistant's area and device names for the classifier: the areas'
+/// names from the template the room switch reads, plus every device's name
+/// in every area. A device read that fails — an older Home Assistant
+/// without those template functions — is logged and skipped, so the areas
+/// still serve the classifier. The error is a person-readable reason,
+/// never the token.
+fn read_names(url: &str, token: &str) -> Result<Vec<String>, String> {
+    let mut names: Vec<String> = areas(url, token)?
+        .into_iter()
+        .map(|area| area.name)
+        .collect();
+    let body = json!({ "template": DEVICE_NAMES_TEMPLATE }).to_string();
+    match render_template(url, &body, token) {
+        Ok(devices) => names.extend(parse_names(&devices)),
+        Err(reason) => {
+            tracing::debug!(%reason, "Home Assistant's device names could not be read")
+        }
+    }
+    Ok(names)
+}
+
+/// The names a template reply lists, one a line, skipping blank ones.
+fn parse_names(body: &str) -> Vec<String> {
+    body.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
         .collect()
 }
 
@@ -282,14 +386,14 @@ fn stems(name: &str) -> [Option<String>; 2] {
 /// exact match. Two areas matching equally well — or none at all — name no
 /// room, so the caller can say it doesn't know it.
 fn resolve_room(room: &str, areas: &[Area]) -> Resolution {
-    let room = normalize(room);
+    let room = home_signals::normalize(room);
     if room.is_empty() {
         return Resolution::None;
     }
     let mut best: Option<((u8, usize), usize)> = None;
     let mut ambiguous = false;
     for (index, area) in areas.iter().enumerate() {
-        let Some(score) = area_score(&room, &normalize(&area.name)) else {
+        let Some(score) = area_score(&room, &home_signals::normalize(&area.name)) else {
             continue;
         };
         best = match best {
@@ -434,7 +538,7 @@ pub(crate) fn run(transcript: &str) -> Decision {
 }
 
 /// The decision for `transcript` under `config`, with `token` to hand Home
-/// Assistant.
+/// Assistant, and the classifier's cached area and device names.
 pub(crate) fn decide(
     transcript: &str,
     config: &HomeAssistantSettings,
@@ -447,24 +551,36 @@ pub(crate) fn decide(
             failed,
         }))
     };
-    match classify(transcript, config.short_phrase_words) {
+    match classify(transcript, config.short_phrase_words, &cached_names()) {
+        // A phrase that looks like no command is an ordinary dictation: it
+        // pastes at once, with no Home Assistant call.
         Intent::None => Decision::Paste,
         // A short phrase without a token behaves as the lab were off: it
         // pastes, and no dictation is lost to a missing setup step.
         Intent::Try { .. } if token.is_none() => Decision::Paste,
-        Intent::Try { text } => match ask(&config.url(), config.device_id(), token.unwrap(), &text)
-        {
-            // Not recognised, or unreachable: paste as normal.
-            Ok(answer) if !answer.recognised() => Decision::Paste,
-            Ok(answer) => handled(text, answer.notice(), false),
-            Err(reason) => {
-                tracing::warn!(
-                    %reason,
-                    "Home Assistant could not be asked for a short phrase; pasting as normal"
-                );
-                Decision::Paste
+        Intent::Try { text } => {
+            match ask(&config.url(), config.device_id(), token.unwrap(), &text) {
+                Ok(answer) => {
+                    // Home Assistant answered, so the classifier's names
+                    // can refresh while the connection is warm; an
+                    // ordinary dictation never reaches this.
+                    refresh_names(&config.url(), token.unwrap());
+                    // Not recognised: paste as normal.
+                    if answer.recognised() {
+                        handled(text, answer.notice(), false)
+                    } else {
+                        Decision::Paste
+                    }
+                }
+                Err(reason) => {
+                    tracing::warn!(
+                        %reason,
+                        "Home Assistant could not be asked for a short phrase; pasting as normal"
+                    );
+                    Decision::Paste
+                }
             }
-        },
+        }
         Intent::Wake { command } => {
             let Some(token) = token else {
                 return handled(command, "Add a Home Assistant token".into(), false);
@@ -475,11 +591,14 @@ pub(crate) fn decide(
                 return switch_room(&command, &room, config, token);
             }
             match ask(&config.url(), config.device_id(), token, &command) {
-                Ok(answer) => handled(
-                    command,
-                    answer.notice(),
-                    matches!(answer, Answer::Unrecognised),
-                ),
+                Ok(answer) => {
+                    refresh_names(&config.url(), token);
+                    handled(
+                        command,
+                        answer.notice(),
+                        matches!(answer, Answer::Unrecognised),
+                    )
+                }
                 Err(reason) => {
                     tracing::warn!(%reason, "Home Assistant could not be asked for a command");
                     handled(command, "Home Assistant isn't reachable".into(), true)
@@ -492,12 +611,7 @@ pub(crate) fn decide(
 /// A wake-word command that names the room the laptop is in: resolve the
 /// room against Home Assistant's areas and move the saved device there.
 /// Whatever happens, the dictation counts as a command and never pastes.
-fn switch_room(
-    command: &str,
-    room: &str,
-    config: &HomeAssistantSettings,
-    token: &str,
-) -> Decision {
+fn switch_room(command: &str, room: &str, config: &HomeAssistantSettings, token: &str) -> Decision {
     let handled = |notice: String, failed: bool| {
         Decision::Handled(Box::new(Executed {
             command: command.to_owned(),
@@ -592,9 +706,7 @@ fn areas(url: &str, token: &str) -> Result<Vec<Area>, String> {
 /// The name of the area `device_id` sits in, rendered through the template
 /// API: "" when the device has no area.
 fn device_area(url: &str, device_id: &str, token: &str) -> Result<String, String> {
-    let template = format!(
-        "{{{{ area_name(\"{device_id}\") or '' }}}}"
-    );
+    let template = format!("{{{{ area_name(\"{device_id}\") or '' }}}}");
     let body = json!({ "template": template }).to_string();
     let name = render_template(url, &body, token)?;
     Ok(name.trim().to_owned())
@@ -652,8 +764,8 @@ fn websocket_endpoint(url: &str) -> Result<String, String> {
 /// person-readable reason, never the token.
 fn move_device(url: &str, device_id: &str, area_id: &str, token: &str) -> Result<(), String> {
     use std::net::{TcpStream, ToSocketAddrs};
-    use tungstenite::client::IntoClientRequest;
     use tungstenite::Message;
+    use tungstenite::client::IntoClientRequest;
 
     let endpoint = websocket_endpoint(url)?;
     let address = url::Url::parse(&endpoint)
@@ -708,9 +820,10 @@ fn move_device(url: &str, device_id: &str, area_id: &str, token: &str) -> Result
                             .map(str::to_owned)
                     });
                 match kind.as_deref() {
-                    Some("auth_required") => {
-                        ws_send(&mut socket, &json!({ "type": "auth", "access_token": token }))?
-                    }
+                    Some("auth_required") => ws_send(
+                        &mut socket,
+                        &json!({ "type": "auth", "access_token": token }),
+                    )?,
                     Some("auth_ok") => break,
                     Some("auth_invalid") => return Err("the token was refused".into()),
                     _ => return Err("the WebSocket API answered unexpectedly".into()),
@@ -766,9 +879,9 @@ fn ws_reason(error: &tungstenite::Error) -> String {
             "the connection timed out".into()
         }
         tungstenite::Error::Io(detail) => format!("the connection failed ({detail})"),
-        tungstenite::Error::Tls(detail) => format!(
-            "the certificate isn't trusted or the secure connection failed ({detail})"
-        ),
+        tungstenite::Error::Tls(detail) => {
+            format!("the certificate isn't trusted or the secure connection failed ({detail})")
+        }
         error => error.to_string(),
     }
 }
@@ -809,9 +922,10 @@ pub(crate) fn move_to_room(name: &str) -> Result<String, String> {
             move_device(&config.url(), &device_id, &area.id, &token)?;
             Ok(format!("Теперь я в {}", area.name))
         }
-        Resolution::None | Resolution::Ambiguous => {
-            Err(format!("Не знаю комнату «{}»", normalize(name)))
-        }
+        Resolution::None | Resolution::Ambiguous => Err(format!(
+            "Не знаю комнату «{}»",
+            home_signals::normalize(name)
+        )),
     }
 }
 
@@ -880,47 +994,61 @@ mod tests {
     }
 
     #[test]
-    fn a_wake_word_wakes_a_short_phrase_tries_and_a_long_one_pastes() {
+    fn a_wake_word_wakes_a_command_like_phrase_tries_and_the_rest_paste() {
         assert_eq!(
-            classify("Алёша, включи свет на кухне", 6),
+            classify("Алёша, включи свет на кухне", 6, &[]),
             Intent::Wake {
                 command: "включи свет на кухне".into()
             }
         );
         // A long command after the wake word is still a command.
         assert_eq!(
-            classify("Алёша, выключи свет на кухне и в коридоре", 2),
+            classify("Алёша, выключи свет на кухне и в коридоре", 2, &[]),
             Intent::Wake {
                 command: "выключи свет на кухне и в коридоре".into()
             }
         );
         assert_eq!(
-            classify("включи свет", 6),
+            classify("включи свет", 6, &[]),
             Intent::Try {
                 text: "включи свет".into()
             }
         );
+        // A known area beside a verb tries too, with the names to hand.
         assert_eq!(
-            classify("один два три четыре пять шесть", 6),
+            classify("на кухне поставь чай", 6, &["кухня".to_owned()]),
             Intent::Try {
-                text: "один два три четыре пять шесть".into()
+                text: "на кухне поставь чай".into()
             }
         );
+        // The word count alone no longer sends anything: a phrase with none
+        // of the command's shapes stays a dictation.
         assert_eq!(
-            classify("один два три четыре пять шесть семь", 6),
+            classify("один два три четыре пять шесть", 6, &[]),
             Intent::None
         );
-        // The wake word alone, an empty transcript, and one past the word
-        // count never reach Home Assistant.
-        assert_eq!(classify("Алёша", 6), Intent::None);
-        assert_eq!(classify("   ", 6), Intent::None);
+        for plain in ["привет", "спасибо", "ок", "да, ставь"] {
+            assert_eq!(classify(plain, 6, &[]), Intent::None, "{plain}");
+        }
+        // Longer than the limit is never a command, whatever it names.
+        assert_eq!(
+            classify("пожалуйста включи свет на кухне и в коридоре", 6, &[]),
+            Intent::None
+        );
+        // The wake word alone and an empty transcript never reach Home
+        // Assistant.
+        assert_eq!(classify("Алёша", 6, &[]), Intent::None);
+        assert_eq!(classify("   ", 6, &[]), Intent::None);
     }
 
     #[test]
     fn room_phrases_parse_after_any_wording_case_or_punctuation() {
         for (command, room) in [
             ("я в ванной", "ванной"),
-            ("Я сейчас в прихожей на первом этаже", "прихожей на первом этаже"),
+            (
+                "Я сейчас в прихожей на первом этаже",
+                "прихожей на первом этаже",
+            ),
             ("я на кухне", "кухне"),
             ("Ноутбук в спальне.", "спальне"),
             ("ПЕРЕХОДИМ В ГОСТИНУЮ", "гостиную"),
@@ -1260,25 +1388,168 @@ mod tests {
     }
 
     #[test]
-    fn a_short_phrase_alone_is_a_conversation_attempt_not_a_room_switch() {
-        // "я в ванной" without the wake word never moves rooms: Home
-        // Assistant's conversation agent answers it like any short phrase.
+    fn a_short_command_alone_is_a_conversation_attempt_not_a_room_switch() {
+        // A command-shaped phrase without the wake word never moves rooms:
+        // Home Assistant's conversation agent answers it like any short
+        // phrase.
         let (url, served) = stub("200 OK", r#"{"response":{"response_type":"action_done"}}"#);
         let config = HomeAssistantSettings {
             device_id: "a1b2c3d4e5f6a7b8a9b0c1d2e3f4a5b6".into(),
             ..config(url, 6)
         };
         assert_eq!(
-            decide("я в ванной", &config, Some("t")),
+            decide("включи свет в ванной", &config, Some("t")),
             Decision::Handled(Box::new(Executed {
-                command: "я в ванной".into(),
+                command: "включи свет в ванной".into(),
                 notice: "Done".into(),
                 failed: false
             }))
         );
         let (_, body) = served.join().unwrap();
         let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
-        assert_eq!(sent["text"], "я в ванной");
+        assert_eq!(sent["text"], "включи свет в ванной");
+    }
+
+    #[test]
+    fn a_plain_short_phrase_never_reaches_home_assistant() {
+        // Anything these dictations sent would reach the waiting server:
+        // "привет" and the phrase that started this make no Home Assistant
+        // call at all.
+        let (url, none) = maybe_serve(Duration::from_millis(300));
+        let config = config(url, 6);
+        for plain in [
+            "привет",
+            "сейчас закину задание, соберём",
+            "да, ставь",
+            "спасибо",
+            "ок",
+        ] {
+            assert_eq!(
+                decide(plain, &config, Some("t")),
+                Decision::Paste,
+                "{plain}"
+            );
+        }
+        assert!(
+            none.is_none(),
+            "an ordinary dictation reached Home Assistant"
+        );
+    }
+
+    #[test]
+    fn a_taken_command_refreshes_the_names_that_catch_later_area_phrases() {
+        // Serves: the conversation reply for "включи свет", the areas
+        // template, the device-names template, then the conversation reply
+        // for a phrase that names the kitchen beside a verb.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let replies = [
+                r#"{"response":{"response_type":"action_done"}}"#.to_owned(),
+                "kitchen|Кухня\n".to_owned(),
+                "Чайник\n".to_owned(),
+                r#"{"response":{"response_type":"action_done"}}"#.to_owned(),
+            ];
+            let mut last = String::new();
+            for reply in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let (_, body) = read_request(&mut stream);
+                last = body;
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    if reply.starts_with('{') {
+                        "application/json"
+                    } else {
+                        "text/plain"
+                    },
+                    reply.len(),
+                    reply
+                );
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+            last
+        });
+        let config = config(url, 6);
+        assert_eq!(
+            decide("включи свет", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "включи свет".into(),
+                notice: "Done".into(),
+                failed: false
+            }))
+        );
+        // The names the reply refreshed catch a verb that doesn't open the
+        // phrase once it names the kitchen.
+        assert_eq!(
+            decide("на кухне поставь чай", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "на кухне поставь чай".into(),
+                notice: "Done".into(),
+                failed: false
+            }))
+        );
+        let last = served.join().unwrap();
+        let sent: serde_json::Value = serde_json::from_str(&last).unwrap();
+        assert_eq!(sent["text"], "на кухне поставь чай");
+    }
+
+    #[test]
+    fn a_failed_names_read_leaves_the_classifier_on_its_own_words() {
+        // Serves a conversation reply, then a broken areas template: the
+        // names never arrive, so a place beside a verb pastes as an
+        // ordinary dictation.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let served = std::thread::spawn(move || {
+            let replies = [
+                (
+                    "200 OK",
+                    r#"{"response":{"response_type":"action_done"}}"#.to_owned(),
+                ),
+                ("500 Internal Server Error", "oops".to_owned()),
+            ];
+            for (status, reply) in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                read_request(&mut stream);
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    reply.len(),
+                    reply
+                );
+                stream.write_all(response.as_bytes()).unwrap();
+            }
+        });
+        let config = config(url, 6);
+        assert_eq!(
+            decide("включи свет", &config, Some("t")),
+            Decision::Handled(Box::new(Executed {
+                command: "включи свет".into(),
+                notice: "Done".into(),
+                failed: false
+            }))
+        );
+        // The names never arrived, so a place beside a verb pastes as an
+        // ordinary dictation.
+        assert_eq!(
+            decide("на кухне поставь чай", &config, Some("t")),
+            Decision::Paste
+        );
+        served.join().unwrap();
+    }
+
+    #[test]
+    fn the_names_refresh_waits_out_its_interval_success_or_failure() {
+        // A failed read leaves the cache empty...
+        let (url, served) = stub("500 Internal Server Error", "oops");
+        refresh_names(&url, "t");
+        served.join().unwrap();
+        assert!(cached_names().is_empty());
+        // ...and is not attempted again within the interval, so a broken
+        // Home Assistant is never asked twice per command.
+        let (url, none) = maybe_serve(Duration::from_millis(300));
+        refresh_names(&url, "t");
+        assert!(none.is_none(), "the names were read again at once");
+        assert!(cached_names().is_empty());
     }
 
     #[test]
@@ -1321,6 +1592,32 @@ mod tests {
             (authorization, body)
         });
         (url, served)
+    }
+
+    /// A server that waits `wait` for one request, handing back its URL
+    /// and the Authorization header and body it saw, or None when nothing
+    /// came: the way a test sees that no request was made at all.
+    fn maybe_serve(wait: Duration) -> (String, Option<(String, String)>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let deadline = std::time::Instant::now() + wait;
+        let seen = loop {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream.set_nonblocking(false).unwrap();
+                    break Some(read_request(&mut stream));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if std::time::Instant::now() >= deadline {
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("{error}"),
+            }
+        };
+        (url, seen)
     }
 
     /// Reads one HTTP request's head and body, handing back the

@@ -23,6 +23,7 @@ mod environment;
 pub(crate) mod filler_words;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) mod home_command;
+pub(crate) mod home_signals;
 pub(crate) mod indicator;
 pub(crate) mod live_text;
 #[cfg_attr(target_os = "macos", allow(dead_code))]

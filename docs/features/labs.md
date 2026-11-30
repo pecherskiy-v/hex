@@ -493,9 +493,22 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          a transcript that starts with the wake word "Алёша" (either spelling, with or
                                          without a comma after it) goes to Home Assistant's conversation API instead of
                                          being pasted, and its reply shows beside the HUD for about 3 s; without the
-                                         wake word, a transcript of at most short-phrase-words words is tried the same
-                                         way and pastes only when Home Assistant didn't recognise it, so a dictation is
-                                         never lost; anything longer pastes as before. Executed commands land in History
+                                         wake word, a transcript of at most short-phrase-words words is offered only
+                                         when it looks like a smart-home command (dictation/home_signals: it opens with a
+                                         command verb such as "включи", "включить", "выключите"; names a smart-home thing
+                                         such as "свет", "жалюзи", or "чайник"; says the climate such as "жарко",
+                                         "потеплее", "проветри"; sets a number beside "градус" or "процент"; or names one
+                                         of Home Assistant's areas or devices beside a verb or object — words matched by
+                                         stem through Russian case endings, lowercase with ё as е and edge punctuation
+                                         gone, and a place alone never counting) and pastes only when Home Assistant
+                                         didn't recognise it, so a dictation is never lost; a phrase with none of those
+                                         signals ("привет", "сейчас закину задание, соберём", "да, ставь"), or one longer
+                                         than the limit, pastes at once with no Home Assistant call at all — the word
+                                         limit is an upper bound, never the reason a phrase is sent. The area and device
+                                         names the classifier matches are read through the template API beside a reply
+                                         Home Assistant gives a command and cached for an hour, one attempt an hour
+                                         success or failure; a failed read keeps the last good names (none before the
+                                         first), leaving the classifier on its built-in words Executed commands land in History
                                          as Command entries, which Paste last dictation skips. The access token is read
                                          from the macOS keychain (generic password, service hex-home-assistant, account
                                          token; HEX_HA_TOKEN overrides, for tests) and never stored in settings.json;
@@ -519,7 +532,10 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
                                          device id a switch answers "Set home_assistant.device_id first".
                                          `hex ha room` prints the device's current area and `hex ha room <name>`
                                          moves it the same way, in the CLI process
-                                         // checks: the tests in dictation/home_command.rs (wake word stripping in
+                                         // checks: the tests in dictation/home_signals.rs (a phrase table sorting
+                                         // commands from ordinary dictations through verbs, things, climate words,
+                                         // numbers with units, and known areas or devices beside a verb or object) and
+                                         // dictation/home_command.rs (wake word stripping in
                                          // either spelling and any punctuation, word counting, room-phrase parsing
                                          // and area matching through case endings and extra words, answer parsing
                                          // including no_intent_match, and stub-server runs for recognised,

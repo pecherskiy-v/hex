@@ -1047,7 +1047,7 @@
       "oses": [
         "macos"
       ],
-      "summary": "Say \"Алёша\" and a command, or just a short phrase, and Hex sends it to Home Assistant instead of pasting",
+      "summary": "Say \"Алёша\" and a command, or a short phrase that sounds like one, and Hex sends it to Home Assistant instead of pasting",
       "title": "Home Assistant commands"
     }
   ]

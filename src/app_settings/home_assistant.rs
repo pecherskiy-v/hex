@@ -1,6 +1,6 @@
 //! Labs › Home Assistant commands' persisted settings (macOS): where Home
-//! Assistant is, which of its devices resolves a command's area, and how
-//! many words make a short phrase. The access token is deliberately not a
+//! Assistant is, which of its devices resolves a command's area, and the
+//! most words a phrase may have and still be offered as a command. The access token is deliberately not a
 //! setting — it never touches `settings.json` — and lives in the macOS
 //! keychain instead (`crate::dictation::home_command`).
 
@@ -17,8 +17,10 @@ pub const DEFAULT_DEVICE_ID: &str = "";
 /// `home_assistant.device_id` accepts.
 const DEVICE_ID_LEN: usize = 32;
 
-/// How many words a dictation may have and still be offered to Home
-/// Assistant, as `home_assistant.short_phrase_words`.
+/// The most words a dictation may have and still be offered to Home
+/// Assistant when it looks like a command, as
+/// `home_assistant.short_phrase_words`: an upper bound, never the reason a
+/// phrase is sent.
 pub const DEFAULT_SHORT_PHRASE_WORDS: u16 = 6;
 
 /// The word counts `home_assistant.short_phrase_words` accepts.

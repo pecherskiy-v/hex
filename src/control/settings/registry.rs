@@ -647,9 +647,11 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "labs.home_assistant_commands",
         Kind::Bool,
-        "Labs: a dictation that starts with the wake word \"Алёша\", or one of at most \
-         home_assistant.short_phrase_words words, goes to Home Assistant instead of pasting; \
-         the reply shows beside the HUD (macOS)",
+        "Labs: a dictation that starts with the wake word \"Алёша\", or a short one of at most \
+         home_assistant.short_phrase_words words that sounds like a smart-home command (a command \
+         verb such as \"включи\", a thing such as \"свет\", the climate, or a number of degrees or \
+         percent), goes to Home Assistant instead of pasting; anything else pastes as normal; the \
+         reply shows beside the HUD (macOS)",
     ),
     key(
         "home_assistant.url",
@@ -662,8 +664,8 @@ pub(super) const KEYS: &[Key] = &[
             min: *crate::app_settings::SHORT_PHRASE_WORDS.start() as u64,
             max: *crate::app_settings::SHORT_PHRASE_WORDS.end() as u64,
         },
-        "Labs: how many words a dictation may have and still be offered to Home Assistant; \
-         6 by default (macOS)",
+        "Labs: the most words a dictation may have and still be offered to Home Assistant when it \
+         sounds like a command; 6 by default (macOS)",
     ),
     key(
         "home_assistant.device_id",
