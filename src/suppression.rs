@@ -738,6 +738,27 @@ unsafe extern "C" fn event_callback(
             let at = CaptureInstant::from_nanos(unsafe { CGEventGetTimestamp(event) });
             crate::caps_lock_dictation::alpha_shift(shift, at);
         }
+        // Labs › Quick layout switch: a watched modifier chord (Right ⌘,
+        // Right ⌥, or a chord of modifiers only) switches on its release,
+        // tapped alone. Caps Lock stays the Caps Lock machinery's, above.
+        // SAFETY: CoreGraphics supplied a valid keyboard event.
+        let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
+        crate::layout_switch::flags_changed(code, flags);
+    }
+    // Labs › Quick layout switch: a chord with a key switches on its press,
+    // and any key pressed while a watched modifier chord is held ends that
+    // chord's tap.
+    if matches!(event_type, EVENT_KEY_DOWN | EVENT_KEY_UP) {
+        // SAFETY: CoreGraphics supplied a valid keyboard event and a valid
+        // event for its flags and autorepeat.
+        let (code, repeat, flags) = unsafe {
+            (
+                CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) as u16,
+                CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) != 0,
+                CGEventGetFlags(event),
+            )
+        };
+        crate::layout_switch::key_event(code, event_type == EVENT_KEY_DOWN, repeat, flags);
     }
     #[cfg(hex_capture)]
     let screenshot_swallows = match screenshot_tap(event_type, event) {

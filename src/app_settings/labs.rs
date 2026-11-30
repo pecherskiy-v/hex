@@ -28,6 +28,53 @@ impl CapsLockLight {
     }
 }
 
+/// The key that switches to the next keyboard input source (Labs › Quick
+/// layout switch, macOS): Caps Lock, one modifier tapped alone, or a chord
+/// recorded into `layout_switch_chord`.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayoutSwitchKey {
+    /// A Caps Lock press switches, and Caps Lock never turns on.
+    #[default]
+    CapsLock,
+    /// Right Command pressed and released with no other key between.
+    RightCommand,
+    /// Right Option pressed and released with no other key between.
+    RightOption,
+    /// The recorded chord in `layout_switch_chord`.
+    Chord,
+}
+
+impl LayoutSwitchKey {
+    /// Every choice, in the order the window shows them.
+    pub const ALL: [Self; 4] = [
+        Self::CapsLock,
+        Self::RightCommand,
+        Self::RightOption,
+        Self::Chord,
+    ];
+
+    /// The English label the window shows.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::CapsLock => "Caps Lock",
+            Self::RightCommand => "Right ⌘",
+            Self::RightOption => "Right ⌥",
+            Self::Chord => "A chord",
+        }
+    }
+
+    /// What the choice does, in one line under the label.
+    pub const fn hint(self) -> &'static str {
+        match self {
+            Self::CapsLock => "Press and release; Caps Lock stays off",
+            Self::RightCommand => "Tap it alone, no other key between",
+            Self::RightOption => "Tap it alone, no other key between",
+            Self::Chord => "Any shortcut chord, with or without a key",
+        }
+    }
+}
+
 /// How a normal dictation's text is written (Labs › Dictation style): the
 /// iPhone app's four styles. Every choice is punctuation and case rules
 /// only, with no model.
@@ -219,6 +266,18 @@ pub struct LabsSettings {
     /// dictation and the next long press finishes it; clicks still reach the
     /// app, and Escape cancels any hands-free dictation (macOS).
     pub middle_mouse_dictation: bool,
+    /// The key named by `layout_switch_key` switches at once to the next
+    /// enabled keyboard input source, and each app keeps the source it had
+    /// (macOS).
+    pub quick_layout_switch: bool,
+    /// Which key switches while `quick_layout_switch` is on.
+    pub layout_switch_key: LayoutSwitchKey,
+    /// The chord that switches while `layout_switch_key` is `Chord`; none
+    /// keeps the choice from switching.
+    pub layout_switch_chord: Option<HotkeyBinding>,
+    /// Each app remembers the input source it had and gets it back as it
+    /// comes forward, while `quick_layout_switch` is on.
+    pub layout_switch_remember_per_app: bool,
     /// The main window is forced light or dark instead of following the OS
     /// (Labs › Appearance).
     pub appearance: bool,
@@ -567,6 +626,10 @@ impl Default for LabsSettings {
             caps_lock_dictation: false,
             caps_lock_light: CapsLockLight::Steady,
             middle_mouse_dictation: false,
+            quick_layout_switch: false,
+            layout_switch_key: LayoutSwitchKey::CapsLock,
+            layout_switch_chord: None,
+            layout_switch_remember_per_app: true,
             appearance: false,
             appearance_theme: AppearanceTheme::System,
             gnome_clipboard_restore: false,

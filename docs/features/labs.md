@@ -2235,6 +2235,73 @@ Swift tooling and no transcription library);
 a physical middle button, or Escape kept from a terminal. Its row is macOS
 builds only, so Linux renders of macOS scenes and their goldens leave it out.
 
+Quick layout switch (`quick-layout-switch`, macOS): while on, pressing the
+key you choose switches to the next enabled keyboard input source at once,
+replacing a utility like LangSwitch, and each app remembers the source it
+had. The key is a setting (`labs.layout_switch_key`), never hardcoded: Caps
+Lock (the default), Right ⌘ alone, Right ⌥ alone, or any chord, recorded
+into `labs.layout_switch_chord` with the shared shortcut recorder (a chord
+without a key, such as ⌃⌥, is allowed).
+
+```ts
+Labs › Quick layout switch on                     // labs.quick_layout_switch
+├── the chosen key pressed -> the next enabled, select-capable input source is selected (TISSelectInputSource), cycling from the current one, with no polling delay
+├── one source enabled (or none, or the current one alone) -> nothing changes
+├── Caps Lock chosen -> the press switches; Caps Lock mode never engages and the press has no delay
+├── Labs › Caps Lock dictation on too -> it takes Caps Lock; this lab ignores the key until it's turned off (the card says so)
+├── Right ⌘ or Right ⌥ chosen -> a press alone switches on its release; any key, or any modifier the choice doesn't watch, pressed in between cancels the tap
+├── a chord chosen with a key -> the key press switches; without a key -> its modifiers alone switch on the first release, with the same tap rules
+├── Remember layout per app on (default; labs.layout_switch_remember_per_app) -> an app leaving the front keeps its source, the app arriving gets its own back, if that source is still enabled
+├── an app never seen before, or one whose source is gone or disabled -> no change; Hex's own window is never an app
+└── lab off -> no key is watched, no frontmost application is observed, nothing changes
+```
+
+Switching runs through TIS on the main thread: the session tap
+([suppression.rs](../../src/suppression.rs)) reports key presses and modifier
+edges, and the Caps Lock machinery
+([caps_lock_dictation.rs](../../src/caps_lock_dictation.rs), reused, not
+duplicated: the HID press plus its AlphaShift edge confirm a press, and the
+IOKit worker keeps Caps Lock's state off) hands over a confirmed Caps Lock
+press; each of them asks [layout_switch/macos.rs](../../src/layout_switch/macos.rs),
+which queues a request and wakes the pump
+([macos_rune/wake.rs](../../src/macos_rune/wake.rs)) so the switch runs at
+once, where [keyboard_input_sources/macos.rs](../../src/keyboard_input_sources/macos.rs)
+selects the next source from the enabled, select-capable ones it already
+lists. The tap rules and the per-app memory (keyed by bundle id, in memory
+only) are the pure, unit-tested model in
+[layout_switch.rs](../../src/layout_switch.rs); the runtime thread
+([macos_rune/runtime.rs](../../src/macos_rune/runtime.rs)) reports each
+frontmost application while remembering is on
+([dictation/context.rs](../../src/dictation/context.rs) skips Hex itself),
+and the listener reconciles the Caps Lock intercept on each pass
+([recognition.rs](../../src/recognition.rs)): Caps Lock dictation wins while
+it's on, and the lab watches Caps Lock only while dictation doesn't. The
+key, the chord, and the remembering have `hex settings` keys
+(`labs.layout_switch_key`, `labs.layout_switch_chord`,
+`labs.layout_switch_remember_per_app`), each refused off macOS. Checks:
+`the_next_source_cycles_and_wraps_around`,
+`the_next_source_starts_at_the_first_when_the_current_is_not_enabled`,
+`the_next_source_is_none_without_two_to_choose_among_or_at_all`,
+`an_app_remembered_on_leaving_is_restored_on_entering`,
+`an_unknown_app_restores_nothing`,
+`a_removed_or_disabled_source_restores_nothing`,
+`a_lone_right_command_tap_switches_on_its_release`,
+`a_key_pressed_while_the_tap_is_held_cancels_it`,
+`another_modifier_joining_the_tap_cancels_it`,
+`a_tap_that_never_went_down_alone_never_switches`,
+`a_modifier_chord_tap_fires_when_its_first_key_is_released`,
+`a_recorded_keyed_chord_matches_its_key_press`,
+`the_choice_without_a_chord_never_switches`,
+`the_lone_modifier_choices_watch_their_own_side_only`, and
+`modifier_key_codes_map_to_their_keys` in
+[layout_switch.rs](../../src/layout_switch.rs) (pure, so they run on every
+OS), and
+`the_quick_layout_switch_lab_is_a_macos_shortcuts_lab_off_by_default` in
+[labs.rs](../../src/labs.rs). Not yet observed: a real Mac switching sources
+with the lab on, the Caps Lock light with the lab on and dictation off, or
+another app joining while a chord is held; the `mac-labs` and `mac-labs-link`
+goldens still need regenerating on Linux with the new card.
+
 Smart spacing (`smart-spacing`, issue 632, macOS): while on, a dictation
 pasted right after typed text gets one leading space, so words don't merge
 ("alreadyin progress"). `paste::Paster` reads `labs::smart_spacing()` as each

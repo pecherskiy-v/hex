@@ -945,6 +945,15 @@ Labs > Middle mouse dictation (macOS, off)   // labs.md; issue 2838
   -> Escape cancels any hands-free capture in every mode and stays out of the
      app; off, the usual cancel rules apply
 
+Labs > Quick layout switch (macOS, off)   // labs.md
+  -> the chosen key (labs.layout_switch_key: Caps Lock default, Right ⌘ or
+     Right ⌥ alone, or a recorded chord) switches to the next enabled
+     keyboard input source at once
+  -> Caps Lock never turns on; Caps Lock dictation, while on, takes the key
+  -> Right ⌘/⌥ switch on release only when no other key was pressed in between
+  -> Remember layout per app (default on) restores each app's own source as
+     it returns to the front, if still enabled
+
 Labs > Free memory when idle (off; 5/15/30/60 min, default 15)   // labs.md; transcription/engine
   -> nothing used the model that long and nothing records -> the model unloads
   -> next press, meeting chunk, or API request -> reloads first; audio waits, nothing lost

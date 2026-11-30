@@ -1,0 +1,213 @@
+//! The macOS side of Labs › Quick layout switch: the session tap's keys and
+//! modifier edges, the confirmed Caps Lock press the Caps Lock machinery
+//! hands over, the frontmost application the runtime thread observes, and
+//! the TIS reads and selection, which run on the main thread's pump
+//! (`pump`) the moment any of them asks ([`crate::macos_rune::wake_pump`]),
+//! so a switch has no polling delay.
+
+use std::collections::VecDeque;
+use std::sync::{LazyLock, Mutex, MutexGuard};
+
+use objc2::MainThreadMarker;
+
+use super::{AppMemory, ModifierKey, SwitchKey, Tap, next_source};
+
+/// What the tap, the Caps Lock machinery, and the runtime thread ask the
+/// main thread's pump to do.
+enum Request {
+    /// Switch to the next enabled input source.
+    Switch,
+    /// The frontmost application changed to this bundle id; `None` is Hex's
+    /// own window or a moment with no application in front.
+    Frontmost(Option<String>),
+}
+
+static REQUESTS: Mutex<VecDeque<Request>> = Mutex::new(VecDeque::new());
+/// The watched keyless chord's tap, driven by the session tap's thread.
+static TAP: Mutex<Tap> = Mutex::new(Tap::new());
+/// What each application's input source was, updated by the pump.
+static MEMORY: LazyLock<Mutex<AppMemory>> = LazyLock::new(|| Mutex::new(AppMemory::new()));
+/// The application the pump last saw in front.
+static LAST_APP: Mutex<Option<String>> = Mutex::new(None);
+
+fn requests() -> MutexGuard<'static, VecDeque<Request>> {
+    REQUESTS.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn tap() -> MutexGuard<'static, Tap> {
+    TAP.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+fn request(request: Request) {
+    requests().push_back(request);
+    // The pump idles between events; this runs it on the main thread now.
+    crate::macos_rune::wake_pump();
+}
+
+/// A confirmed Caps Lock press, handed over by the Caps Lock machinery
+/// (`caps_lock_dictation`), which also resets the software lock so Caps Lock
+/// never engages. It only reaches here while the layout key is Caps Lock and
+/// Caps Lock dictation is off: that lab keeps the key for itself.
+pub(crate) fn caps_lock_pressed() {
+    if matches!(crate::labs::layout_switch_key(), Some(SwitchKey::CapsLock)) {
+        request(Request::Switch);
+    }
+}
+
+/// One key event from the session tap: a chord with a key switches on its
+/// press, and any key pressed while a watched modifier chord is held ends
+/// that chord's tap.
+pub(crate) fn key_event(code: u16, down: bool, repeat: bool, flags: u64) {
+    let Some(key) = crate::labs::layout_switch_key() else {
+        return;
+    };
+    if crate::app_settings::shortcuts_suspended() {
+        // A shortcut being recorded or Pause Hex keeps the key the app's.
+        tap().key_down();
+        return;
+    }
+    if !down {
+        return;
+    }
+    if let Some(pressed) = key.press_chord()
+        && !repeat
+        && pressed.matches_key_press(code, flags)
+    {
+        request(Request::Switch);
+    }
+    if key.tap_chord().is_some() {
+        tap().key_down();
+    }
+}
+
+/// One modifier edge from the session tap: the changed key's keyCode and the
+/// flags now. A watched chord held alone switches on its release.
+pub(crate) fn flags_changed(code: u16, flags: u64) {
+    let Some(key) = crate::labs::layout_switch_key() else {
+        return;
+    };
+    let Some(chord) = key.tap_chord() else {
+        return;
+    };
+    let Some(changed) = super::modifier_key(code) else {
+        return;
+    };
+    if crate::app_settings::shortcuts_suspended() {
+        tap().key_down();
+        return;
+    }
+    if tap().modifier_edge(&chord, changed, modifier_down(flags, changed), flags) {
+        request(Request::Switch);
+    }
+}
+
+/// Whether the modifier key `key` is down in `flags`: its own side bit when
+/// the event carries one, else the modifier's device-independent bit.
+fn modifier_down(flags: u64, key: ModifierKey) -> bool {
+    use crate::app_settings::{
+        COMMAND_KEY_MASK, CONTROL_KEY_MASK, FUNCTION_KEY_MASK, LEFT_COMMAND_MASK,
+        LEFT_CONTROL_MASK, LEFT_OPTION_MASK, LEFT_SHIFT_MASK, OPTION_KEY_MASK, RIGHT_COMMAND_MASK,
+        RIGHT_CONTROL_MASK, RIGHT_OPTION_MASK, RIGHT_SHIFT_MASK, SHIFT_KEY_MASK,
+    };
+    let (left, right, general, right_key) = match key {
+        ModifierKey::Function => (0, 0, FUNCTION_KEY_MASK, false),
+        ModifierKey::LeftControl | ModifierKey::RightControl => (
+            LEFT_CONTROL_MASK,
+            RIGHT_CONTROL_MASK,
+            CONTROL_KEY_MASK,
+            key == ModifierKey::RightControl,
+        ),
+        ModifierKey::LeftShift | ModifierKey::RightShift => (
+            LEFT_SHIFT_MASK,
+            RIGHT_SHIFT_MASK,
+            SHIFT_KEY_MASK,
+            key == ModifierKey::RightShift,
+        ),
+        ModifierKey::LeftOption | ModifierKey::RightOption => (
+            LEFT_OPTION_MASK,
+            RIGHT_OPTION_MASK,
+            OPTION_KEY_MASK,
+            key == ModifierKey::RightOption,
+        ),
+        ModifierKey::LeftCommand | ModifierKey::RightCommand => (
+            LEFT_COMMAND_MASK,
+            RIGHT_COMMAND_MASK,
+            COMMAND_KEY_MASK,
+            key == ModifierKey::RightCommand,
+        ),
+    };
+    if flags & (left | right) != 0 {
+        return flags & if right_key { right } else { left } != 0;
+    }
+    flags & general != 0
+}
+
+/// The frontmost application changed (None: Hex's own window, or none), as
+/// the runtime thread observed; the pump does the remembering and restoring,
+/// where TIS runs. Nothing is sent while the per-app memory is off, so no
+/// observation reaches the pump then.
+pub(crate) fn frontmost_changed(app: Option<String>) {
+    if !crate::labs::layout_switch_remember_per_app() {
+        return;
+    }
+    if *LAST_APP.lock().unwrap_or_else(|error| error.into_inner()) != app {
+        request(Request::Frontmost(app));
+    }
+}
+
+/// One pump turn on the main thread, the only place TIS is read and
+/// selected: pending switches run at once, and a frontmost change first
+/// remembers the input source of the app that left, then restores the
+/// arriving app's own if it had one that is still enabled.
+pub(crate) fn pump(mtm: MainThreadMarker) {
+    for request in requests().drain(..) {
+        match request {
+            Request::Switch => switch_next(mtm),
+            Request::Frontmost(app) => frontmost(mtm, app),
+        }
+    }
+}
+
+fn switch_next(mtm: MainThreadMarker) {
+    if crate::labs::layout_switch_key().is_none() {
+        return;
+    }
+    let enabled = enabled_ids(mtm);
+    let current = crate::keyboard_input_sources::current(mtm);
+    if let Some(next) = next_source(&enabled, current.as_deref()) {
+        crate::keyboard_input_sources::select(mtm, &next);
+    }
+}
+
+fn frontmost(mtm: MainThreadMarker, app: Option<String>) {
+    let current = crate::keyboard_input_sources::current(mtm);
+    {
+        let mut last = LAST_APP.lock().unwrap_or_else(|error| error.into_inner());
+        if let (Some(left), Some(source)) = (last.as_deref(), current.as_deref()) {
+            MEMORY
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remember(left, source);
+        }
+        *last = app.clone();
+    }
+    let Some(app) = app else {
+        return;
+    };
+    let enabled = enabled_ids(mtm);
+    if let Some(source) = MEMORY
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .restore(&app, &enabled)
+    {
+        crate::keyboard_input_sources::select(mtm, source);
+    }
+}
+
+/// The ids of the enabled, select-capable keyboard input sources.
+fn enabled_ids(mtm: MainThreadMarker) -> Vec<String> {
+    crate::keyboard_input_sources::enabled(mtm)
+        .into_iter()
+        .map(|source| source.id)
+        .collect()
+}

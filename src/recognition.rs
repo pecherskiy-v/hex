@@ -314,6 +314,12 @@ pub fn listen(
         paste_lab.sync(crate::paste::recent::enabled());
         let caps_lock_on = crate::labs::caps_lock_dictation();
         caps_lock.set_enabled(caps_lock_on);
+        // Labs › Quick layout switch with its key on Caps Lock borrows the
+        // Caps Lock machinery for the lock resets that keep Caps Lock from
+        // engaging; Caps Lock dictation keeps the key while it is on.
+        caps_lock.set_intercept(
+            crate::labs::layout_switch_key() == Some(crate::layout_switch::SwitchKey::CapsLock),
+        );
         // Turning the lab off mid-capture cancels it, as unbinding the
         // second shortcut does.
         if !caps_lock_on && hotkeys.stop_caps_lock() {

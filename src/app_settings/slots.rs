@@ -3,7 +3,7 @@
 //! recorder, `hex settings set`, and load-time repair) enforces.
 
 use super::hotkeys::hotkey_conflicts;
-use super::{AppSettings, HotkeyBinding, HotkeyKey};
+use super::{AppSettings, HotkeyBinding, HotkeyKey, LayoutSwitchKey};
 
 /// A shortcut Settings and `hex settings` record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,6 +32,8 @@ pub enum HotkeySlot {
     Screenshot,
     /// Labs › Screenshots' record shortcut (macOS, with Annotate).
     ScreenshotRecord,
+    /// Labs › Quick layout switch's chord (macOS).
+    LayoutSwitch,
 }
 
 /// Metadata and field accessors for one named `HotkeySlot`.
@@ -171,6 +173,21 @@ impl HotkeySlot {
                     } else {
                         s.screenshot_recording_available()
                     }
+            },
+        },
+        SlotDescriptor {
+            slot: Self::LayoutSwitch,
+            key: "labs.layout_switch_chord",
+            get: |s| s.labs.layout_switch_chord.as_ref(),
+            set: |s, b| s.labs.layout_switch_chord = Some(b),
+            reset: |s| s.labs.layout_switch_chord = None,
+            clear: Some(|s| s.labs.layout_switch_chord = None),
+            // The chord takes its keys only while the lab runs on it; the
+            // other shortcuts read an unbound chord as free.
+            reserved_against: |s, _| {
+                cfg!(target_os = "macos")
+                    && s.labs.quick_layout_switch
+                    && s.labs.layout_switch_key == LayoutSwitchKey::Chord
             },
         },
         #[cfg(hex_capture)]

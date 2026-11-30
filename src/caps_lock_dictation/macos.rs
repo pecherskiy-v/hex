@@ -458,6 +458,12 @@ pub(crate) struct CapsLockDictation {
 
 struct Inner {
     enabled: bool,
+    /// Labs › Quick layout switch (its key on Caps Lock) wants the machinery
+    /// too: the worker then runs for its lock resets alone, with the light
+    /// off.
+    intercept: bool,
+    /// Whether the worker is running for either consumer.
+    worker_on: bool,
     /// A failed worker spawn is logged once, not on every listener pass.
     spawn_failed: bool,
     worker: Option<Worker>,
@@ -478,6 +484,8 @@ impl CapsLockDictation {
         Self {
             inner: Mutex::new(Inner {
                 enabled: false,
+                intercept: false,
+                worker_on: false,
                 spawn_failed: false,
                 worker: None,
                 presses: press_receiver,
@@ -491,14 +499,39 @@ impl CapsLockDictation {
     /// Starts or stops the worker at once. Called on every listener pass, so
     /// the Labs toggle applies without a restart.
     pub(crate) fn set_enabled(&self, on: bool) {
+        self.set_states(Some(on), None);
+    }
+
+    /// Records whether Labs › Quick layout switch (its key on Caps Lock)
+    /// wants the Caps Lock machinery too, and with it the worker, whose lock
+    /// resets keep Caps Lock from ever engaging. Called on every listener
+    /// pass beside [`Self::set_enabled`].
+    pub(crate) fn set_intercept(&self, on: bool) {
+        self.set_states(None, Some(on));
+    }
+
+    fn set_states(&self, enabled: Option<bool>, intercept: Option<bool>) {
         let mut inner = self.lock();
-        if on == inner.enabled {
-            if !on {
+        let was_enabled = inner.enabled;
+        if let Some(on) = enabled {
+            inner.enabled = on;
+        }
+        if let Some(on) = intercept {
+            inner.intercept = on;
+        }
+        super::set_intercept(inner.intercept);
+        let worker_on = inner.enabled || inner.intercept;
+        if worker_on == inner.worker_on {
+            if !worker_on {
                 inner.spawn_failed = false;
+            } else if was_enabled && !inner.enabled {
+                // The dictation consumer left and the layout switch keeps
+                // the worker: the light goes off and its state resets.
+                inner.dictation_off();
             }
             return;
         }
-        if on {
+        if worker_on {
             if inner.spawn_failed {
                 return;
             }
@@ -519,7 +552,7 @@ impl CapsLockDictation {
             *super::PRESSES
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()) = Some(self.presses.clone());
-            ENABLED.store(true, Ordering::Release);
+            ENABLED.store(inner.enabled, Ordering::Release);
             crate::suppression::physical_keys::watch_caps_lock(Some(super::physical_press));
             let worker = thread::Builder::new()
                 .name("hex-caps-lock".into())
@@ -531,7 +564,7 @@ impl CapsLockDictation {
                         thread,
                         done: done_receiver,
                     });
-                    inner.enabled = true;
+                    inner.worker_on = true;
                 }
                 Err(error) => {
                     if !inner.spawn_failed {
@@ -539,6 +572,7 @@ impl CapsLockDictation {
                         tracing::warn!(%error, "could not start Caps Lock dictation's light worker");
                     }
                     ENABLED.store(false, Ordering::Release);
+                    super::set_intercept(false);
                     crate::suppression::physical_keys::watch_caps_lock(None);
                     *super::WORKER
                         .lock()
@@ -550,6 +584,7 @@ impl CapsLockDictation {
             }
         } else {
             ENABLED.store(false, Ordering::Release);
+            super::set_intercept(false);
             crate::suppression::physical_keys::watch_caps_lock(None);
             super::RESETTING.store(false, Ordering::Release);
             super::HID_GATE
@@ -565,19 +600,8 @@ impl CapsLockDictation {
             LED_PATTERN.store(LedPattern::Off.code(), Ordering::Release);
             inner.model = LedModel::default();
             inner.pattern = LedPattern::Off;
-            if let Some(worker) = inner.worker.take() {
-                let _ = worker.commands.send(WorkerCommand::Shutdown);
-                if worker.done.recv_timeout(SHUTDOWN_TIMEOUT).is_err() {
-                    tracing::warn!(
-                        "Caps Lock dictation's light worker did not stop in time; detaching it"
-                    );
-                }
-                // A timed-out worker detaches here instead of blocking the
-                // listener; it still clears the light before it exits.
-                drop(worker.thread);
-            }
-            while inner.presses.try_recv().is_ok() {}
-            inner.enabled = false;
+            inner.stop_worker();
+            inner.worker_on = false;
         }
     }
 
@@ -610,6 +634,42 @@ impl CapsLockDictation {
     }
 }
 
+impl Inner {
+    /// The dictation consumer left while the worker stays for the layout
+    /// switch: the light goes off and the dictation state resets.
+    fn dictation_off(&mut self) {
+        super::RESETTING.store(false, Ordering::Release);
+        super::HID_GATE
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
+        LED_PATTERN.store(LedPattern::Off.code(), Ordering::Release);
+        self.model = LedModel::default();
+        self.pattern = LedPattern::Off;
+        while self.presses.try_recv().is_ok() {}
+        if let Some(worker) = &self.worker {
+            let _ = worker.commands.send(WorkerCommand::Wake);
+        }
+    }
+
+    /// Stops a running worker, bounded, so a quit or a turned-off lab leaves
+    /// the light off even if the run loop broke early.
+    fn stop_worker(&mut self) {
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.commands.send(WorkerCommand::Shutdown);
+            if worker.done.recv_timeout(SHUTDOWN_TIMEOUT).is_err() {
+                tracing::warn!(
+                    "Caps Lock dictation's light worker did not stop in time; detaching it"
+                );
+            }
+            // A timed-out worker detaches here instead of blocking the
+            // listener; it still clears the light before it exits.
+            drop(worker.thread);
+        }
+        while self.presses.try_recv().is_ok() {}
+    }
+}
+
 #[cfg(test)]
 impl CapsLockDictation {
     /// A handle with the lab on and no worker, so a test can drive the
@@ -619,6 +679,8 @@ impl CapsLockDictation {
         Self {
             inner: Mutex::new(Inner {
                 enabled: true,
+                intercept: false,
+                worker_on: true,
                 spawn_failed: false,
                 worker: None,
                 presses: press_receiver,

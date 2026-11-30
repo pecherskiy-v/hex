@@ -462,6 +462,52 @@ pub fn middle_mouse_dictation() -> bool {
     feature_on(Feature::MiddleMouseDictation)
 }
 
+/// Labs › Quick layout switch: a chosen key switches at once to the next
+/// enabled keyboard input source (macOS; read by the event tap on each key
+/// and flags edge, by the Caps Lock machinery on each press, and where the
+/// frontmost app is observed).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn quick_layout_switch() -> bool {
+    feature_on(Feature::QuickLayoutSwitch)
+}
+
+/// The key Labs › Quick layout switch switches on, or None while the lab is
+/// off or its chord choice has no chord (macOS; read by the event tap on each
+/// key and flags edge).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn layout_switch_key() -> Option<crate::layout_switch::SwitchKey> {
+    feature_on(Feature::QuickLayoutSwitch).then(|| {
+        let choice = *LAYOUT_SWITCH_KEY
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        match choice {
+            crate::app_settings::LayoutSwitchKey::CapsLock => {
+                crate::layout_switch::SwitchKey::CapsLock
+            }
+            crate::app_settings::LayoutSwitchKey::RightCommand => {
+                crate::layout_switch::SwitchKey::RightCommand
+            }
+            crate::app_settings::LayoutSwitchKey::RightOption => {
+                crate::layout_switch::SwitchKey::RightOption
+            }
+            crate::app_settings::LayoutSwitchKey::Chord => crate::layout_switch::SwitchKey::Chord(
+                LAYOUT_SWITCH_CHORD
+                    .read()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .clone(),
+            ),
+        }
+    })
+}
+
+/// Whether each app keeps the input source it had while Labs › Quick layout
+/// switch is on (macOS; read where the frontmost app is observed).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn layout_switch_remember_per_app() -> bool {
+    ensure_loaded();
+    LAYOUT_SWITCH_REMEMBER.load(Ordering::Acquire)
+}
+
 /// A spoken trigger phrase inside a dictation turns what follows it into a
 /// one-off instruction for the mode's OpenCode model (read as each
 /// dictation's processing starts). An organization's

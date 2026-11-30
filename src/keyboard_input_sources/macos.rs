@@ -19,6 +19,7 @@ unsafe extern "C" {
     fn TISCopyCurrentKeyboardInputSource() -> Ref;
     fn TISCreateInputSourceList(properties: Ref, include_all_installed: u8) -> Ref;
     fn TISGetInputSourceProperty(source: Ref, key: Ref) -> Ref;
+    fn TISSelectInputSource(inputSource: Ref) -> i32;
     static kTISPropertyInputSourceID: Ref;
     static kTISPropertyLocalizedName: Ref;
     static kTISPropertyInputSourceLanguages: Ref;
@@ -96,6 +97,19 @@ pub(crate) fn current(_mtm: MainThreadMarker) -> Option<String> {
     }
 }
 
+/// Whether `source` is an enabled, select-capable keyboard input source.
+unsafe fn selectable_keyboard_source(source: Ref) -> bool {
+    // SAFETY: the live TIS source owns both property values.
+    unsafe {
+        let category = TISGetInputSourceProperty(source, kTISPropertyInputSourceCategory);
+        let selectable = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable);
+        !category.is_null()
+            && CFEqual(category, kTISCategoryKeyboardInputSource) != 0
+            && !selectable.is_null()
+            && CFBooleanGetValue(selectable) != 0
+    }
+}
+
 /// Enabled selectable keyboard sources, not all installed sources or palettes.
 pub(crate) fn enabled(_mtm: MainThreadMarker) -> Vec<InputSource> {
     // SAFETY: main-thread TIS access; the array retains its source objects.
@@ -107,14 +121,7 @@ pub(crate) fn enabled(_mtm: MainThreadMarker) -> Vec<InputSource> {
         let mut result = Vec::new();
         for index in 0..CFArrayGetCount(sources.0) {
             let source = CFArrayGetValueAtIndex(sources.0, index);
-            let category = TISGetInputSourceProperty(source, kTISPropertyInputSourceCategory);
-            let selectable =
-                TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable);
-            if category.is_null()
-                || CFEqual(category, kTISCategoryKeyboardInputSource) == 0
-                || selectable.is_null()
-                || CFBooleanGetValue(selectable) == 0
-            {
+            if !selectable_keyboard_source(source) {
                 continue;
             }
             if let (Some(id), Some(name)) = (
@@ -131,6 +138,29 @@ pub(crate) fn enabled(_mtm: MainThreadMarker) -> Vec<InputSource> {
         result.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
         result.dedup_by(|a, b| a.id == b.id);
         result
+    }
+}
+
+/// Selects the enabled, select-capable keyboard source with `id`
+/// (`TISSelectInputSource`), returning whether it was selected: a source
+/// that is gone or no longer enabled is left alone.
+pub(crate) fn select(_mtm: MainThreadMarker, id: &str) -> bool {
+    // SAFETY: main-thread TIS access; the array retains its source objects.
+    unsafe {
+        let sources = Owned(TISCreateInputSourceList(ptr::null(), 0));
+        if sources.0.is_null() {
+            return false;
+        }
+        for index in 0..CFArrayGetCount(sources.0) {
+            let source = CFArrayGetValueAtIndex(sources.0, index);
+            if !selectable_keyboard_source(source)
+                || string_property(source, kTISPropertyInputSourceID).as_deref() != Some(id)
+            {
+                continue;
+            }
+            return TISSelectInputSource(source) != 0;
+        }
+        false
     }
 }
 

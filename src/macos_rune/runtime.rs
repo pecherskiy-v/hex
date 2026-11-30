@@ -373,15 +373,20 @@ impl Runtime {
             self.swap_model();
         }
         self.switch_with_keyboard(now);
-        // Read the frontmost application only while the lab is on. Hex's own
-        // window names no mode and is ignored.
-        let (application, bundle_name) = self
-            .settings
-            .labs
-            .app_model_switching
+        // Read the frontmost application only while a lab needs it. Hex's own
+        // window names no mode and is ignored; Quick layout switch keys its
+        // per-app input source memory by bundle id.
+        let layout_memory =
+            crate::labs::quick_layout_switch() && crate::labs::layout_switch_remember_per_app();
+        let (application, bundle_name) = (self.settings.labs.app_model_switching || layout_memory)
             .then(crate::dictation::context::frontmost_other_application)
             .flatten()
             .unzip();
+        if layout_memory {
+            crate::layout_switch::frontmost_changed(
+                crate::dictation::context::frontmost_other_bundle_id(),
+            );
+        }
         self.follow_app(
             crate::transcription::app_model_switching::Observation::frontmost(
                 application.as_deref(),

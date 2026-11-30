@@ -563,6 +563,21 @@ pub fn frontmost_bundle_id() -> Option<String> {
     })
 }
 
+/// The frontmost application's bundle identifier, keyed the way Labs › Quick
+/// layout switch remembers each app's input source. `None` while Hex's own
+/// window is frontmost (its layout is never remembered or restored) or when
+/// the app has no bundle id.
+#[cfg(target_os = "macos")]
+pub fn frontmost_other_bundle_id() -> Option<String> {
+    autoreleasepool(|_| {
+        let application = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+        if application.processIdentifier() == std::process::id() as i32 {
+            return None;
+        }
+        application.bundleIdentifier().map(|id| id.to_string())
+    })
+}
+
 /// The frontmost application's names, as [`application_names`] reads them,
 /// without reading a page or a window title: what a dictation mode's
 /// application matches (Labs › Switch model with app). `None` when Hex itself

@@ -264,6 +264,36 @@ impl PressGate {
 #[cfg(target_os = "macos")]
 pub(crate) static ENABLED: AtomicBool = AtomicBool::new(false);
 
+/// Whether another consumer wants Caps Lock intercepted: Labs › Quick layout
+/// switch with its key on Caps Lock. Caps Lock dictation keeps the key for
+/// itself while it is on, so this only matters while that lab is off.
+#[cfg(target_os = "macos")]
+static INTERCEPT: AtomicBool = AtomicBool::new(false);
+
+/// Records whether Labs › Quick layout switch wants the Caps Lock machinery,
+/// as the listener's pass reconciles it with its own switch.
+#[cfg(target_os = "macos")]
+pub(crate) fn set_intercept(on: bool) {
+    INTERCEPT.store(on, Ordering::Release);
+}
+
+/// Whether any consumer wants Caps Lock: dictation, or the layout switch.
+#[cfg(target_os = "macos")]
+fn active() -> bool {
+    ENABLED.load(Ordering::Acquire) || INTERCEPT.load(Ordering::Acquire)
+}
+
+/// A confirmed Caps Lock press goes to whichever consumer is on: Caps Lock
+/// dictation while it is on, else the layout switch.
+#[cfg(target_os = "macos")]
+fn confirmed(pressed: CaptureInstant) {
+    if ENABLED.load(Ordering::Acquire) {
+        send_press(pressed);
+    } else {
+        crate::layout_switch::caps_lock_pressed();
+    }
+}
+
 /// The AlphaShift bit last observed by the tap, seeded when the lab turns on.
 #[cfg(target_os = "macos")]
 static LAST_ALPHA_SHIFT: AtomicBool = AtomicBool::new(false);
@@ -284,7 +314,7 @@ pub(crate) fn seed_alpha_shift(shift: bool) {
 /// Records an AlphaShift observation and says whether it actually changed.
 #[cfg(target_os = "macos")]
 pub(crate) fn alpha_shift_changed(shift: bool) -> bool {
-    ENABLED.load(Ordering::Acquire) && LAST_ALPHA_SHIFT.swap(shift, Ordering::AcqRel) != shift
+    active() && LAST_ALPHA_SHIFT.swap(shift, Ordering::AcqRel) != shift
 }
 
 /// The light pattern the listener wants, read by the worker.
@@ -332,7 +362,7 @@ fn wake_worker(command: macos::WorkerCommand) {
 /// key is only Caps Lock.
 #[cfg(target_os = "macos")]
 pub(crate) fn physical_press(at: CaptureInstant) {
-    if !ENABLED.load(Ordering::Acquire) || crate::app_settings::shortcuts_suspended() {
+    if !active() || crate::app_settings::shortcuts_suspended() {
         return;
     }
     let matched = HID_GATE
@@ -340,7 +370,7 @@ pub(crate) fn physical_press(at: CaptureInstant) {
         .unwrap_or_else(|error| error.into_inner())
         .hid_press(at);
     if let Some(pressed) = matched {
-        send_press(pressed);
+        confirmed(pressed);
     }
 }
 
@@ -351,7 +381,7 @@ pub(crate) fn physical_press(at: CaptureInstant) {
 /// or treats the key as a dictation key.
 #[cfg(target_os = "macos")]
 pub(crate) fn alpha_shift(shift: bool, at: CaptureInstant) {
-    if !ENABLED.load(Ordering::Acquire) || crate::app_settings::shortcuts_suspended() {
+    if !active() || crate::app_settings::shortcuts_suspended() {
         return;
     }
     // Hex's own lock reset produces an off edge; it must never become a
@@ -368,7 +398,7 @@ pub(crate) fn alpha_shift(shift: bool, at: CaptureInstant) {
         .unwrap_or_else(|error| error.into_inner())
         .alpha_shift(tracker_active, shift, at);
     if let Some(pressed) = pressed {
-        send_press(pressed);
+        confirmed(pressed);
     }
     wake_worker(macos::WorkerCommand::LockOff);
 }
