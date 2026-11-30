@@ -120,7 +120,7 @@
     <string name="settings_privacy_lab_clipboard">读取你复制的内容，并保留最近 20 条文字，未固定的保留一小时；跳过应用标记为敏感的内容和在密码栏打开时复制的内容。关闭后会全部删除。</string>
     <string name="settings_privacy_lab_words">你选择导入的文件中的词语。关闭后不再用于建议；点按“移除导入的词语”即可删除。</string>
     <string name="settings_privacy_updates"></string>
-    <string name="settings_privacy_feedback">只有在“发送反馈”中点按“发送”时，反馈才会离开这台手机：你的留言、保留的图片、你填写的邮箱（如有），以及 Hex 和这台手机的相关信息会发送到 Anomaly 的反馈收件箱（Bellhop）。你的听写、录音、词汇和更正都不会包含在内。</string>
+    <string name="settings_privacy_feedback">“报告问题”不会向任何地方发送内容：它会复制技术信息，供你自行粘贴到公开的 GitHub issue，并在浏览器中打开 GitHub。信息包含版本号、手机型号与 Android 版本、语音模型状态和键盘主要设置；绝不包含你的听写、录音、词典、剪贴板或服务器地址。</string>
     <string name="settings_privacy_policy">隐私政策</string>
     <string name="settings_licences">开源许可</string>
     <string name="settings_labs">实验室</string>

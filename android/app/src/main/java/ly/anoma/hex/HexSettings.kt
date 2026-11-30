@@ -1,7 +1,6 @@
 package ly.anoma.hex
 
 import android.Manifest
-import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -45,7 +44,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -71,8 +69,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import ly.anoma.hex.diagnostics.DiagnosticsPage
-import ly.anoma.hex.feedback.Feedback
-import ly.anoma.hex.feedback.FeedbackForm
+import ly.anoma.hex.diagnostics.ReportProblemPage
 import ly.anoma.hex.keyboard.Contrast
 import ly.anoma.hex.keyboard.KeyChoice
 import ly.anoma.hex.keyboard.KeyColor
@@ -129,7 +126,7 @@ private enum class Page(val title: Int) {
     TopRow(R.string.settings_top_row), EmojiPlace(R.string.settings_emoji_key), OneHand(R.string.one_handed),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
-    Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
+    Report(R.string.report_problem), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
     SoundSet(R.string.sound_set),
@@ -363,8 +360,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val localCurrency = remember(revision) { typing.localCurrency }
     var copied by remember(transcript) { mutableStateOf(false) }
     fun open(next: Page) {
-        // A send in progress keeps the form; leaving it otherwise drops what was written.
-        if (page == Page.Feedback && next != Page.Feedback) { if (Feedback.sending) return; Feedback.close() }
         if (phase != SpeechPhase.Idle) cancel(); page = next
     }
     BackHandler(page != Page.Home) { open(page.parent) }
@@ -398,30 +393,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     }
     // The preview comes down before the page behind it is left.
     BackHandler(previewing) { hidePreview() }
-    // Home's dictation result, painted over in the form's picture of Hex: a transcript never leaves the phone.
-    var transcriptCard by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var transcriptCut by remember { mutableStateOf(false) }
-    // With Labs › Keyboard › Test keyboard on Home, what was typed there is painted over too.
-    var practiceCard by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var practiceCut by remember { mutableStateOf(false) }
-    var capturing by remember { mutableStateOf(false) }
-    val cardRadius = with(LocalDensity.current) { 14.dp.toPx() }
-    fun sendFeedback() {
-        val activity = context as? Activity ?: return
-        if (capturing) return
-        capturing = true
-        // Square when scrolled part out of view, so the cut edge's corners are covered too.
-        val hide = listOfNotNull(
-            transcriptCard?.takeIf { transcript.isNotEmpty() }?.let { it to transcriptCut },
-            practiceCard?.takeIf { testOnHome && practice.isNotEmpty() }?.let { it to practiceCut },
-        ).map { (r, cut) -> android.graphics.RectF(r.left, r.top, r.right, r.bottom) to if (cut) 0f else cardRadius }
-        Feedback.captureWindow(activity, hide) { picture ->
-            capturing = false
-            Feedback.start("Home", picture)
-            open(Page.Feedback)
-        }
-    }
-
     Box(Modifier.fillMaxSize().background(hexColor(R.color.page)).safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter) {
         key(page) {
@@ -440,7 +411,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         if (page == Page.Home) Spacer(Modifier.width(10.dp))
                         Label(when {
                             page == Page.Licence -> licence
-                            page == Page.Feedback && Feedback.phase is Feedback.Phase.Sent -> stringResource(R.string.feedback_thanks_title)
                             else -> stringResource(page.title)
                         }, size = 26, weight = FontWeight.SemiBold,
                             lines = 2, mod = Modifier.semantics { heading() })
@@ -513,10 +483,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (phase != SpeechPhase.Idle) Box(Modifier.fillMaxHeight().width(68.dp).clickable(role = Role.Button) { cancel() },
                                 contentAlignment = Alignment.Center) { Label(stringResource(R.string.home_cancel), inverted = true, size = 14) }
                         }
-                        if (transcript.isNotEmpty()) Card(Modifier.onGloballyPositioned {
-                            transcriptCard = it.boundsInWindow()
-                            transcriptCut = transcriptCard!!.height < it.size.height - 1 || transcriptCard!!.width < it.size.width - 1
-                        }) {
+                        if (transcript.isNotEmpty()) Card {
                             SelectionContainer { Label(transcript, mod = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), lines = Int.MAX_VALUE) }
                             // iPhone Hex's Copy and Clear. Android 13 and later show their own copied preview.
                             Row(Modifier.padding(horizontal = 4.dp)) {
@@ -529,10 +496,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         if (notice != null) Label(notice, muted = true, size = 14, lines = 3)
-                        if (testOnHome) PracticeCard(practice, Modifier.onGloballyPositioned {
-                            practiceCard = it.boundsInWindow()
-                            practiceCut = practiceCard!!.height < it.size.height - 1 || practiceCard!!.width < it.size.width - 1
-                        }) { practice = it }
+                        if (testOnHome) PracticeCard(practice) { practice = it }
                         Updates.HomeCard()
                         Card {
                             listOf(Page.Dictation, Page.Keyboard, Page.Appearance, Page.Privacy, Page.Labs).forEachIndexed { i, dest ->
@@ -543,7 +507,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             Entry(stringResource(R.string.home_keyboard_settings), value = "↗", action = systemSettings)
                             Rule(); Entry(stringResource(R.string.home_run_setup), action = { setupPage(1) })
-                            if (Feedback.available) { Rule(); Entry(stringResource(R.string.feedback_send_feedback), action = ::sendFeedback) }
+                            Rule(); Entry(stringResource(R.string.report_problem), action = { open(Page.Report) })
                         }
                         Updates.SettingsCard()
                         VersionLine(context)
@@ -859,7 +823,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.settings_licences), action = { open(Page.Licences) })
                         }
                     }
-                    Page.Feedback -> FeedbackForm(done = { open(Page.Home) })
+                    Page.Report -> ReportProblemPage()
                     Page.Diagnostics -> DiagnosticsPage()
                     Page.Replacements -> WordReplacementsPage(speech, words, revision)
                     Page.WordsFile -> WordsFilePage(speech, words, revision)

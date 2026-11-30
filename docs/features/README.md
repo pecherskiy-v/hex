@@ -3691,10 +3691,36 @@ Android keyboard -> English, Spanish, German, Bokmål, French and Italian typing
 ├── Labs > Keyboard > Test keyboard on Home (off, #2801) -> Keyboard's Test keyboard… field moves to
     Home, below the Dictate bar and its result, so tapping it brings up the Hex keyboard there with
     the current settings; the Keyboard page no longer shows it while the lab is on. Both places share
-    one field's text for the session. Home's Send feedback picture paints that field over too while
-    it holds text, as it does the dictation result. Off, Home and Keyboard are exactly as before.
+    one field's text for the session. Off, Home and Keyboard are exactly as before.
     Checks: none run; no Android SDK was available, so it is not compiled, and nothing was tried on
     a device or emulator.
+├── Home > Report a problem («Сообщить о проблеме») -> Hex RU's own report page, in the place Home's
+    Send feedback entry held. Nothing leaves the phone by itself: the entry once captured Home's
+    window and POSTed a form to Anomaly's Bellhop inbox (`FeedbackSender`, kept but no longer called
+    from anywhere, and the form page dropped from navigation). The page holds one promise line, Copy
+    technical info (the clipboard, «Скопировано» on Android 12 and older), the whole block under it
+    in monospace so the person sees exactly what they hand over, and Open GitHub, which copies the
+    same text again and opens the fork's bilingual bug form
+    (`https://github.com/pecherskiy-v/hex/issues/new?template=bug.yml`), the block carried in the
+    form's `tech` field while the whole URL stays under 6,000 characters, and pasted by hand over
+    that. The block (`reportInfo`, plain "key: value" lines in English whatever the phone's language)
+    holds the build's own mark (Hex RU's version on the Hex base, build number, commit, build day),
+    the phone's maker, model, Android and API, the shell when HarmonyOS, HyperOS or MIUI answers a
+    system property, the system language and dark theme, whether Hex RU is enabled and the default
+    keyboard, where recognition runs (the phone or the person's network server, its reachability
+    asked live, never its address), Fluid Speech Pro's presence and size, the microphone
+    permission, the keyboard's main choices (layout, theme, Hex key place, space hold, key sound,
+    haptics), and the last crash: its handler (`Thread.setDefaultUncaughtExceptionHandler`, chained
+    onto the one Android had, installed by `HexApp` for the settings and keyboard processes alike)
+    keeps the moment, thread and trace in `files/last_crash.txt`, whose time and first 15 lines the
+    block carries. Never in it: dictation text, the dictionary, the clipboard history, own hold
+    symbols, server addresses and ports, tokens, account names, IMEI or serials. Checks:
+    `ReportInfoTest` (Robolectric) holds the versions, the phone's maker and model, the absence of
+    the server's address, port and scheme even with a server chosen in Settings, the crash block
+    only while `last_crash.txt` exists, and the URL carrying `tech` only under the 6,000 characters;
+    `./gradlew :app:testDebugUnitTest :app:assembleDebug` passed 585 tests on OpenJDK 21 with
+    Android SDK 36 on 2026-11-30. Nothing was tried on a device or emulator; the repo has no
+    Android CI.
 ├── Dictation > Custom vocabulary (off) > Word replacements and Words file -> the Android side of
 │   Hex words files (`.hexwords`, [docs/specs/hex-words.md](../specs/hex-words.md)). Everything sits
 │   behind the existing Custom vocabulary switch: off, dictation, Settings and the keyboard are as
