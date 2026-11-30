@@ -10,7 +10,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use objc2::MainThreadMarker;
 
-use super::{AppMemory, ModifierKey, SwitchKey, Tap, next_source};
+use super::{AppMemory, ModifierKey, Tap, next_source};
 
 /// What the tap, the Caps Lock machinery, and the runtime thread ask the
 /// main thread's pump to do.
@@ -44,21 +44,21 @@ fn request(request: Request) {
     crate::macos_rune::wake_pump();
 }
 
-/// A confirmed Caps Lock press, handed over by the Caps Lock machinery
-/// (`caps_lock_dictation`), which also resets the software lock so Caps Lock
-/// never engages. It only reaches here while the layout key is Caps Lock and
-/// Caps Lock dictation is off: that lab keeps the key for itself.
+/// A confirmed Caps Lock press the Caps Lock machinery (`caps_lock_dictation`)
+/// matched to the recorded chord: switch. The machinery also resets the
+/// software lock so Caps Lock never engages; it only hands a press over
+/// while the chord names Caps Lock and Caps Lock dictation is off, since
+/// that lab keeps every Caps Lock press for itself while it is on.
 pub(crate) fn caps_lock_pressed() {
-    if matches!(crate::labs::layout_switch_key(), Some(SwitchKey::CapsLock)) {
-        request(Request::Switch);
-    }
+    request(Request::Switch);
 }
 
-/// One key event from the session tap: a chord with a key switches on its
-/// press, and any key pressed while a watched modifier chord is held ends
-/// that chord's tap.
+/// One key event from the session tap: a recorded chord with a key switches
+/// on its press, and any key pressed while a recorded modifier chord is held
+/// ends that chord's tap. Caps Lock never arrives here as a key press; the
+/// Caps Lock machinery owns it.
 pub(crate) fn key_event(code: u16, down: bool, repeat: bool, flags: u64) {
-    let Some(key) = crate::labs::layout_switch_key() else {
+    let Some(chord) = crate::labs::layout_switch_chord() else {
         return;
     };
     if crate::app_settings::shortcuts_suspended() {
@@ -69,26 +69,26 @@ pub(crate) fn key_event(code: u16, down: bool, repeat: bool, flags: u64) {
     if !down {
         return;
     }
-    if let Some(pressed) = key.press_chord()
-        && !repeat
-        && pressed.matches_key_press(code, flags)
-    {
+    if chord.key_code.is_some() && !repeat && chord.matches_key_press(code, flags) {
         request(Request::Switch);
     }
-    if key.tap_chord().is_some() {
+    if chord.key_code.is_none() {
         tap().key_down();
     }
 }
 
 /// One modifier edge from the session tap: the changed key's keyCode and the
-/// flags now. A watched chord held alone switches on its release.
+/// flags now. A recorded chord of modifiers alone switches on its release,
+/// tapped alone.
 pub(crate) fn flags_changed(code: u16, flags: u64) {
-    let Some(key) = crate::labs::layout_switch_key() else {
+    let Some(chord) = crate::labs::layout_switch_chord() else {
         return;
     };
-    let Some(chord) = key.tap_chord() else {
+    if chord.key_code.is_some() {
+        // A chord with a key (Caps Lock included) switches on the key, never
+        // on a modifier's release.
         return;
-    };
+    }
     let Some(changed) = super::modifier_key(code) else {
         return;
     };
@@ -169,7 +169,9 @@ pub(crate) fn pump(mtm: MainThreadMarker) {
 }
 
 fn switch_next(mtm: MainThreadMarker) {
-    if crate::labs::layout_switch_key().is_none() {
+    if crate::labs::layout_switch_chord().is_none() {
+        // The lab turned off or its chord was cleared between the request
+        // and the pump's turn.
         return;
     }
     let enabled = enabled_ids(mtm);

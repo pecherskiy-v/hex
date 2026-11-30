@@ -19,7 +19,7 @@ use std::sync::{LazyLock, Mutex, RwLock};
 
 use crate::app_settings::{
     AppSettings, AppearanceTheme, CapsLockLight, DictationStyle, HUD_BOTTOM_GAP_DEFAULT,
-    HUD_BOTTOM_GAP_MAX, HotkeyBinding, LabsSettings, LayoutSwitchKey,
+    HUD_BOTTOM_GAP_MAX, HotkeyBinding, LabsSettings,
 };
 
 mod card;
@@ -175,13 +175,9 @@ static HUD_BOTTOM_GAP: AtomicU64 = AtomicU64::new(HUD_BOTTOM_GAP_DEFAULT as u64)
 /// staying solid.
 static CAPS_LOCK_SLOW_BLINK: AtomicBool = AtomicBool::new(false);
 
-/// The key Labs › Quick layout switch switches on, paired with
-/// `Feature::QuickLayoutSwitch` in [`BANK`].
-static LAYOUT_SWITCH_KEY: LazyLock<RwLock<LayoutSwitchKey>> =
-    LazyLock::new(|| RwLock::new(LayoutSwitchKey::CapsLock));
-
-/// The chord Labs › Quick layout switch switches on while its key choice is
-/// `Chord`.
+/// The one recorded chord Labs › Quick layout switch switches on, paired
+/// with `Feature::QuickLayoutSwitch` in [`BANK`]: `None` while nothing is
+/// recorded, which switches nothing even with the lab on.
 static LAYOUT_SWITCH_CHORD: LazyLock<RwLock<Option<HotkeyBinding>>> =
     LazyLock::new(|| RwLock::new(None));
 
@@ -341,9 +337,6 @@ fn store_all(settings: &LabsSettings) {
         settings.caps_lock_light == CapsLockLight::SlowBlink && reaches(Feature::CapsLockDictation),
         Ordering::Release,
     );
-    *LAYOUT_SWITCH_KEY
-        .write()
-        .unwrap_or_else(|error| error.into_inner()) = settings.layout_switch_key;
     *LAYOUT_SWITCH_CHORD
         .write()
         .unwrap_or_else(|error| error.into_inner()) = settings.layout_switch_chord.clone();

@@ -946,11 +946,16 @@ Labs > Middle mouse dictation (macOS, off)   // labs.md; issue 2838
      app; off, the usual cancel rules apply
 
 Labs > Quick layout switch (macOS, off)   // labs.md
-  -> the chosen key (labs.layout_switch_key: Caps Lock default, Right ⌘ or
-     Right ⌥ alone, or a recorded chord) switches to the next enabled
-     keyboard input source at once
-  -> Caps Lock never turns on; Caps Lock dictation, while on, takes the key
-  -> Right ⌘/⌥ switch on release only when no other key was pressed in between
+  -> the one recorded shortcut (labs.layout_switch_chord, the same recorder
+     as General's dictation shortcut) switches to the next enabled keyboard
+     input source at once; Caps Lock may be its key
+  -> no shortcut recorded (the default, and Clear) -> nothing is intercepted,
+     even with the lab on
+  -> a Caps Lock chord matching press switches and resets Caps Lock; a
+     non-matching press is left completely alone, and Caps Lock dictation,
+     while on, takes the key
+  -> a modifier-only chord switches on release only when no other key was
+     pressed in between
   -> Remember layout per app (default on) restores each app's own source as
      it returns to the front, if still enabled
 

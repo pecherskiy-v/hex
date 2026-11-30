@@ -647,17 +647,12 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "labs.quick_layout_switch",
         Kind::Bool,
-        "Labs: a chosen key switches at once to the next enabled keyboard input source, cycling around, and each app remembers the input source it had (macOS)",
-    ),
-    key(
-        "labs.layout_switch_key",
-        Kind::Choice(&["caps_lock", "right_command", "right_option", "chord"]),
-        "Labs: the key that switches the keyboard input source while labs.quick_layout_switch is on; Caps Lock never engages, Right ⌘ and Right ⌥ switch when tapped alone, and chord switches with labs.layout_switch_chord (macOS)",
+        "Labs: the chord recorded into labs.layout_switch_chord switches at once to the next enabled keyboard input source, cycling around, and each app remembers the input source it had (macOS)",
     ),
     optional(
         "labs.layout_switch_chord",
         Kind::Shortcut(HotkeySlot::LayoutSwitch),
-        "Labs: the chord that switches the keyboard input source while labs.layout_switch_key is chord; none turns the chord choice off until one is recorded (macOS)",
+        "Labs: the one recorded chord that switches the keyboard input source while labs.quick_layout_switch is on; Caps Lock may be its key, matched with its modifiers. None (the default, and Clear) switches nothing, even with the lab on (macOS)",
     ),
     key(
         "labs.layout_switch_remember_per_app",

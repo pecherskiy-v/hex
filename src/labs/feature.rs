@@ -240,7 +240,7 @@ define_features! {
     ConfirmLongCancels => labs(confirm_long_cancels), "confirm-long-cancels", Dictation, Everyone, EVERY, 20261125;
     MiddleMouseDictation => labs(middle_mouse_dictation), "middle-mouse-dictation", Shortcuts, Everyone, MACOS, 20261125;
     QuickLayoutSwitch => labs(quick_layout_switch), "quick-layout-switch", Shortcuts, Everyone, MACOS, 20261130,
-        extra: ["labs.layout_switch_key", "labs.layout_switch_chord", "labs.layout_switch_remember_per_app"];
+        extra: ["labs.layout_switch_chord", "labs.layout_switch_remember_per_app"];
     HomeAssistantCommands => labs(home_assistant_commands), "home-assistant-commands", Dictation, Everyone, MACOS, 20261126, extra: ["home_assistant.url", "home_assistant.short_phrase_words"];
 }
 

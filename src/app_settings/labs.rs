@@ -28,53 +28,6 @@ impl CapsLockLight {
     }
 }
 
-/// The key that switches to the next keyboard input source (Labs › Quick
-/// layout switch, macOS): Caps Lock, one modifier tapped alone, or a chord
-/// recorded into `layout_switch_chord`.
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LayoutSwitchKey {
-    /// A Caps Lock press switches, and Caps Lock never turns on.
-    #[default]
-    CapsLock,
-    /// Right Command pressed and released with no other key between.
-    RightCommand,
-    /// Right Option pressed and released with no other key between.
-    RightOption,
-    /// The recorded chord in `layout_switch_chord`.
-    Chord,
-}
-
-impl LayoutSwitchKey {
-    /// Every choice, in the order the window shows them.
-    pub const ALL: [Self; 4] = [
-        Self::CapsLock,
-        Self::RightCommand,
-        Self::RightOption,
-        Self::Chord,
-    ];
-
-    /// The English label the window shows.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::CapsLock => "Caps Lock",
-            Self::RightCommand => "Right ⌘",
-            Self::RightOption => "Right ⌥",
-            Self::Chord => "A chord",
-        }
-    }
-
-    /// What the choice does, in one line under the label.
-    pub const fn hint(self) -> &'static str {
-        match self {
-            Self::CapsLock => "Press and release; Caps Lock stays off",
-            Self::RightCommand => "Tap it alone, no other key between",
-            Self::RightOption => "Tap it alone, no other key between",
-            Self::Chord => "Any shortcut chord, with or without a key",
-        }
-    }
-}
-
 /// How a normal dictation's text is written (Labs › Dictation style): the
 /// iPhone app's four styles. Every choice is punctuation and case rules
 /// only, with no model.
@@ -266,14 +219,14 @@ pub struct LabsSettings {
     /// dictation and the next long press finishes it; clicks still reach the
     /// app, and Escape cancels any hands-free dictation (macOS).
     pub middle_mouse_dictation: bool,
-    /// The key named by `layout_switch_key` switches at once to the next
-    /// enabled keyboard input source, and each app keeps the source it had
-    /// (macOS).
+    /// The chord recorded into `layout_switch_chord` switches at once to
+    /// the next enabled keyboard input source, and each app keeps the
+    /// source it had (macOS); with no chord recorded, nothing switches.
     pub quick_layout_switch: bool,
-    /// Which key switches while `quick_layout_switch` is on.
-    pub layout_switch_key: LayoutSwitchKey,
-    /// The chord that switches while `layout_switch_key` is `Chord`; none
-    /// keeps the choice from switching.
+    /// The one recorded chord that switches while `quick_layout_switch` is
+    /// on; `None` (the default, and the Clear button) watches nothing, even
+    /// with the lab on. Caps Lock may be the chord's key, matched with its
+    /// modifiers through the Caps Lock machinery.
     pub layout_switch_chord: Option<HotkeyBinding>,
     /// Each app remembers the input source it had and gets it back as it
     /// comes forward, while `quick_layout_switch` is on.
@@ -627,7 +580,6 @@ impl Default for LabsSettings {
             caps_lock_light: CapsLockLight::Steady,
             middle_mouse_dictation: false,
             quick_layout_switch: false,
-            layout_switch_key: LayoutSwitchKey::CapsLock,
             layout_switch_chord: None,
             layout_switch_remember_per_app: true,
             appearance: false,
@@ -705,5 +657,20 @@ mod tests {
         let labs: LabsSettings = serde_json::from_str(r#"{"notch_indicator":true}"#).unwrap();
         assert_eq!(labs.hud_bottom_gap, HUD_BOTTOM_GAP_DEFAULT);
         assert!(!labs.hud_height);
+    }
+
+    /// An older settings file also has a `layout_switch_key` choice, retired
+    /// with the list of keys: it loads fine and the recorded chord alone
+    /// decides, including one whose key is Caps Lock.
+    #[test]
+    fn a_saved_file_with_the_retired_layout_key_choice_loads_its_chord() {
+        let labs: LabsSettings = serde_json::from_str(
+            r#"{"quick_layout_switch":true,"layout_switch_key":"right_command","layout_switch_chord":{"keys":[{"modifier":"shift","side":"any"},{"code":57,"label":"Caps Lock"}]}}"#,
+        )
+        .unwrap();
+        assert!(labs.quick_layout_switch);
+        let chord = labs.layout_switch_chord.expect("the chord loads");
+        assert_eq!(chord.key.expect("Caps Lock is the chord's key").code, 57);
+        assert_eq!(chord.modifiers.shift, Some(super::ModifierSide::Either));
     }
 }

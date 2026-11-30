@@ -1047,7 +1047,7 @@
       "oses": [
         "macos"
       ],
-      "summary": "Press a key you choose to switch to the next keyboard layout, and each app remembers its own",
+      "summary": "Record a shortcut that switches to the next keyboard layout, and each app remembers its own",
       "title": "Quick layout switch"
     },
     {

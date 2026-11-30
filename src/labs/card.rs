@@ -390,7 +390,7 @@ impl Feature {
                 "Hold the middle mouse button for half a second to start dictating hands-free, and again to finish. Escape cancels"
             }
             Self::QuickLayoutSwitch => {
-                "Press a key you choose to switch to the next keyboard layout, and each app remembers its own"
+                "Record a shortcut that switches to the next keyboard layout, and each app remembers its own"
             }
             Self::HomeAssistantCommands => {
                 "Say \"Алёша\" and a command, or just a short phrase, and Hex sends it to Home Assistant instead of pasting"

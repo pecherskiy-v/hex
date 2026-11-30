@@ -1326,7 +1326,7 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
             crate::screenshots::system_takes_shortcut(),
         )),
         #[cfg(target_os = "macos")]
-        Lab::Feature(Feature::QuickLayoutSwitch) => Some(layout_switch::body(ui, p, layer)),
+        Lab::Feature(Feature::QuickLayoutSwitch) => Some(layout_switch::body(ui, p)),
         _ => None,
     }
 }

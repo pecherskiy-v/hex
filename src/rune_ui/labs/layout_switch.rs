@@ -1,6 +1,6 @@
-//! Labs › Quick layout switch's card while on: which key switches to the
-//! next keyboard layout, whether each app remembers its own, and the chord
-//! to record while the key is one.
+//! Labs › Quick layout switch's card while on: the one recorded shortcut
+//! that switches to the next keyboard layout, the Clear beside a saved one,
+//! and whether each app remembers its own.
 
 use rune::{El, col, row, text};
 use rune_kit::{ControlSize, Switch};
@@ -9,24 +9,28 @@ use super::super::ShortcutTarget;
 use super::super::Ui;
 use super::super::controls::{DESCRIPTION, Paint, icon_button, note};
 use super::super::general::keys_button;
-use crate::app_settings::LayoutSwitchKey;
+use crate::app_settings::HotkeyBinding;
 use crate::desktop::i18n::tr;
 
-pub(super) fn body(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
-    let key = ui.settings.labs.layout_switch_key;
+pub(super) fn body(ui: &Ui, p: Paint) -> El {
+    let chord = ui.settings.labs.layout_switch_chord.clone();
     let mut body = col()
         .key("layout-switch")
         .gap(12.0)
         .child(
             col()
-                .key("layout-switch-key")
+                .key("layout-switch-chord")
                 .gap(8.0)
-                .child(fact(p, "row", tr("Switch key"), key_choice(ui, p, layer)))
+                .child(fact(p, "row", tr("Switch shortcut"), chord_control(ui, p)))
                 .child(
-                    text(tr(key.hint()))
-                        .key("hint")
-                        .font(DESCRIPTION)
-                        .color(p.muted()),
+                    text(tr(if chord.is_none() {
+                        "Nothing switches until a shortcut is recorded"
+                    } else {
+                        "Any shortcut chord, with or without a key; Caps Lock may be its key"
+                    }))
+                    .key("hint")
+                    .font(DESCRIPTION)
+                    .color(p.muted()),
                 ),
         )
         .child(fact(
@@ -35,52 +39,20 @@ pub(super) fn body(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
             tr("Remember layout per app"),
             remember_switch(ui, p),
         ));
-    // The chord to record, only while the key is one.
-    if key == LayoutSwitchKey::Chord {
-        body = body.child(fact(
-            p,
-            "layout-switch-chord",
-            tr("Chord"),
-            chord_control(ui, p),
-        ));
-    }
-    // Caps Lock belongs to Caps Lock dictation while that lab is on, so the
-    // choice does nothing until it's turned off.
-    if key == LayoutSwitchKey::CapsLock && ui.settings.labs.caps_lock_dictation {
+    // Caps Lock belongs to Caps Lock dictation while that lab is on, so a
+    // chord on it switches nothing until it's turned off.
+    if chord
+        .as_ref()
+        .is_some_and(HotkeyBinding::uses_caps_lock_key)
+        && ui.settings.labs.caps_lock_dictation
+    {
         body = body.child(note(
             "layout-switch-caps-lock-conflict",
-            tr("Caps Lock dictation is on, so it takes Caps Lock. Choose another key, or turn that lab off"),
+            tr("Caps Lock dictation is on, so it takes Caps Lock. Record another shortcut, or turn that lab off"),
             p.muted(),
         ));
     }
     body
-}
-
-/// The four keys that can switch layouts, in a menu: their labels don't fit
-/// a segmented control on a half-width card in every language.
-fn key_choice(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
-    let labels: Vec<String> = LayoutSwitchKey::ALL
-        .iter()
-        .map(|key| tr(key.name()).to_owned())
-        .collect();
-    let selected = LayoutSwitchKey::ALL
-        .iter()
-        .position(|key| *key == ui.settings.labs.layout_switch_key)
-        .unwrap_or(0);
-    super::super::general::quiet_select(
-        ui,
-        p,
-        super::super::Menu::Pick("layout-switch-key"),
-        "layout-switch-key-choice".to_owned(),
-        tr("Switch key"),
-        labels,
-        selected,
-        |ui, index| {
-            let key = LayoutSwitchKey::ALL[index];
-            ui.update(|settings| settings.labs.layout_switch_key = key);
-        },
-        layer,
-    )
 }
 
 /// Whether each app remembers the input source it had: on until turned off.
@@ -100,7 +72,7 @@ fn remember_switch(ui: &Ui, p: Paint) -> El {
         .key("switch")
 }
 
-/// The chord's recorder, unbound until recorded, with the clear button a
+/// The shortcut's recorder, unbound until recorded, with the clear button a
 /// saved chord gets.
 fn chord_control(ui: &Ui, p: Paint) -> El {
     let mut control = row().key("control").gap(8.0).center_y().child(keys_button(

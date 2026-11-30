@@ -736,11 +736,11 @@ unsafe extern "C" fn event_callback(
         if crate::caps_lock_dictation::alpha_shift_changed(shift) {
             // SAFETY: CoreGraphics supplied a valid event.
             let at = CaptureInstant::from_nanos(unsafe { CGEventGetTimestamp(event) });
-            crate::caps_lock_dictation::alpha_shift(shift, at);
+            crate::caps_lock_dictation::alpha_shift(shift, flags, at);
         }
-        // Labs › Quick layout switch: a watched modifier chord (Right ⌘,
-        // Right ⌥, or a chord of modifiers only) switches on its release,
-        // tapped alone. Caps Lock stays the Caps Lock machinery's, above.
+        // Labs › Quick layout switch: a recorded chord of modifiers only
+        // switches on its release, tapped alone. Caps Lock stays the Caps
+        // Lock machinery's, above, which matches it when the chord names it.
         // SAFETY: CoreGraphics supplied a valid keyboard event.
         let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
         crate::layout_switch::flags_changed(code, flags);

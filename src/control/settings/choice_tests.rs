@@ -8,8 +8,8 @@ use serde_json::Value;
 use super::{Kind, ShortcutRules, apply, get, keys};
 use crate::app_settings::{
     AppSettings, AppearanceTheme, CALENDAR_LEAD_MINUTES, CapsLockLight, DictationStyle, ExportSize,
-    HotkeyKey, HotkeySlot, IndicatorPosition, KEEP_MICROPHONE_OPEN_SECONDS, LayoutSwitchKey,
-    MaxResolution, MeetingIndicatorCorner, MeetingPolicy, MeetingRetention, MeetingSummaries,
+    HotkeyKey, HotkeySlot, IndicatorPosition, KEEP_MICROPHONE_OPEN_SECONDS, MaxResolution,
+    MeetingIndicatorCorner, MeetingPolicy, MeetingRetention, MeetingSummaries,
     RecordingAudioBehavior, RecordingQuality, SCREENSHOT_FRAME_RATES, TranscriptionDevice,
     UNLOAD_IDLE_MINUTES, UpdateChannel,
 };
@@ -117,7 +117,6 @@ fn every_choice_key_matches_its_enum_serde_names() {
             "vocabulary_boost" => serde_names(&crate::dictation::vocabulary::VocabularyBoost::ALL),
             "history_retention" => serde_names(&crate::history::HistoryRetention::ALL),
             "labs.caps_lock_light" => serde_names(&CapsLockLight::ALL),
-            "labs.layout_switch_key" => serde_names(&LayoutSwitchKey::ALL),
             "labs.appearance_theme" => serde_names(&AppearanceTheme::ALL),
             "labs.dictation_style_choice" => serde_names(&DictationStyle::ALL),
             "meetings.summaries" => {
