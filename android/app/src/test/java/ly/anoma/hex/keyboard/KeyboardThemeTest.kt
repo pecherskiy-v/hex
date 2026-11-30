@@ -50,6 +50,11 @@ class KeyboardThemeTest {
         assertEquals(true to true, dark(KeyboardTheme.Day, 0xFF0A0A0A.toInt(), KeyboardBackground.Photo))
         assertEquals(false to false, dark(KeyboardTheme.Day, 0xFFF0F0F0.toInt(), KeyboardBackground.Photo))
         assertEquals(false to true, dark(KeyboardTheme.Night, null, KeyboardBackground.Photo))
+        // Without a colour of one's own («По умолчанию»), the colour choice leaves the board the theme
+        // keeps, as None — the theme's own brightness, the phone's for Системная.
+        assertEquals(true to true, dark(KeyboardTheme.Night, null, KeyboardBackground.Color))
+        assertEquals(false to false, dark(KeyboardTheme.Day, null, KeyboardBackground.Color))
+        assertEquals(false to true, dark(KeyboardTheme.System, null, KeyboardBackground.Color))
     }
 
     @Test fun backgroundColoursParseAsThePreferenceWritesThem() {

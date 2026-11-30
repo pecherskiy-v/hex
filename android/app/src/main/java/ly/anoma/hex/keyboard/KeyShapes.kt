@@ -110,8 +110,10 @@ internal class KeyDesigns(context: Context) {
     companion object {
         /** The typing preferences' own name for the JSON. */
         const val KEY = "keyDesigns"
-        /** The palette the constructor offers: eight colours a label reads on ([Contrast.inkOn] proves). */
-        val palette = intArrayOf(0xDC2626, 0xEA580C, 0xD97706, 0x16A34A, 0x0D9488, 0x2563EB, 0x7C3AED, 0xDB2777)
+        /** The palette the constructor offers: black and white first, then eight colours a label reads on
+         * ([Contrast.inkOn] proves). «По умолчанию» — no colour of one's own — stands ahead of them all,
+         * but only in the palette itself, never among its colours. */
+        val palette = intArrayOf(0x000000, 0xFFFFFF, 0xDC2626, 0xEA580C, 0xD97706, 0x16A34A, 0x0D9488, 0x2563EB, 0x7C3AED, 0xDB2777)
 
         /** The JSON as kept: a group's choice under "groups" by its name, a single key's under "keys"
          * by its own. Anything else the file says is left out, so a hand-edited mess never breaks the

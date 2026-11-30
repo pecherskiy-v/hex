@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1087,11 +1088,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         // Фон клавиатуры › Цвет: the palette as circles of the colours themselves, the ones
-                        // of one's own the phone remembers, and «Свой цвет…» for any colour at all.
+                        // of one's own the phone remembers, and «Свой цвет…» for any colour at all. «По
+                        // умолчанию» takes the colour of one's own away — nothing kept, the theme's board.
                         if (background == KeyboardBackground.Color) Card {
                             val ownColors = remember { OwnColors(context) }
                             val recents = remember(revision) { ownColors.kept() }
-                            ColorHead(R.string.key_color) { BigSwatch(typing.backgroundColor) }
+                            ColorHead(R.string.key_color) {
+                                BigSwatch(typing.backgroundColor ?: typing.theme.board ?: context.getColor(R.color.keyboard))
+                            }
                             ColorPalette(typing.backgroundColor, recents, ownColors) { color ->
                                 typing.backgroundColor = color
                             }
@@ -1787,22 +1791,21 @@ private const val KEY_SCOPE = "key:"
                 kept.alpha ?: 100)
         }
         ColorPalette(kept.fill, recents, ownColors) { color ->
-            put(kept.copy(fill = if (color and 0xFFFFFF == kept.fill?.and(0xFFFFFF)) null else whole(color)))
+            // «По умолчанию» — or the kept colour tapped once more — takes the fill of one's own away.
+            put(kept.copy(fill = if (color == null || color and 0xFFFFFF == kept.fill?.and(0xFFFFFF)) null else whole(color)))
         }
         Rule()
         SlideRow(stringResource(R.string.key_forge_alpha), kept.alpha ?: 100, 0..100, "%") {
             put(kept.copy(alpha = it.takeIf { clear -> clear != 100 }))
         }
         Rule()
-        // The label's ink: Auto as it always was, or a colour of anyone's choosing.
+        // The label's ink: «По умолчанию» leaves it the one that reads against the key, or a colour of
+        // anyone's choosing — the palette's own first circle, as everywhere it is offered.
         ColorHead(R.string.key_forge_ink) {
             BigSwatch(kept.ink ?: if (group == KeyGroup.Space) paints.quiet else paints.ink)
         }
-        Row(Modifier.padding(start = 16.dp, top = 8.dp)) {
-            ForgeChip(stringResource(R.string.key_forge_ink_auto), kept.ink == null) { put(kept.copy(ink = null)) }
-        }
         ColorPalette(kept.ink, recents, ownColors) { color ->
-            put(kept.copy(ink = if (color and 0xFFFFFF == kept.ink?.and(0xFFFFFF)) null else whole(color)))
+            put(kept.copy(ink = if (color == null || color and 0xFFFFFF == kept.ink?.and(0xFFFFFF)) null else whole(color)))
         }
         Rule()
         Action(stringResource(R.string.key_forge_reset)) { put(KeyChoice()) }
@@ -1913,18 +1916,20 @@ private class FigureShape(private val shape: KeyShape) : Shape {
 /** The rainbow the «Свой цвет…» circle wears: the hues once round, red meeting red. */
 private val rainbow = List(7) { Color(hsvToColor(it * 60f, 1f, 1f)) }
 
-/** The palette a colour section offers, as a grid of circles filled with the colours themselves: the
- * ready colours ([KeyDesigns.palette]), the ones of one's own this phone remembers after them, and
+/** The palette a colour section offers, as a grid of circles filled with the colours themselves:
+ * «По умолчанию» first — no colour of one's own, what the section draws without one coming back — then
+ * the ready colours ([KeyDesigns.palette]), the ones of one's own this phone remembers after them, and
  * «Свой цвет…» last — the rainbow circle that stands any colour of anyone's choosing up. */
-@Composable private fun ColorPalette(current: Int?, recents: List<Int>, own: OwnColors, choose: (Int) -> Unit) {
+@Composable private fun ColorPalette(current: Int?, recents: List<Int>, own: OwnColors, choose: (Int?) -> Unit) {
     val ready = KeyDesigns.palette.map { it and 0xFFFFFF }
     val remembered = recents.map { it and 0xFFFFFF }.filter { it !in ready }
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        (ready + remembered).chunked(5).forEach { row ->
+        (listOf<Int?>(null) + ready + remembered).chunked(5).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { color ->
-                    Swatch(color, current != null && current and 0xFFFFFF == color) { choose(color) }
+                    if (color == null) NoColorSwatch(current == null) { choose(null) }
+                    else Swatch(color, current != null && current and 0xFFFFFF == color) { choose(color) }
                 }
             }
         }
@@ -1936,6 +1941,18 @@ private val rainbow = List(7) { Color(hsvToColor(it * 60f, 1f, 1f)) }
         }
     }
     if (picking) OwnColorPicker(current ?: ready.first(), own, choose) { picking = false }
+}
+
+/** The palette's «По умолчанию» circle: no colour of one's own — a slash through the empty circle, the
+ * keys taking the colour of whoever paints them again. */
+@Composable private fun NoColorSwatch(selected: Boolean, side: Int = 36, tap: () -> Unit) {
+    val name = stringResource(R.string.key_forge_default_color)
+    val rim = hexColor(if (selected) R.color.ink else R.color.rule)
+    Box(Modifier.size(side.dp).clip(CircleShape)
+        .drawBehind { drawLine(rim, Offset.Zero, Offset(size.width, size.height), 2.dp.toPx(), StrokeCap.Round) }
+        .border(if (selected) 2.dp else 1.dp, rim, CircleShape)
+        .clickable(role = Role.Button, onClick = tap)
+        .semantics { contentDescription = name })
 }
 
 /** The picker a colour of one's own opens into: a hue–saturation field with a brightness slide under
