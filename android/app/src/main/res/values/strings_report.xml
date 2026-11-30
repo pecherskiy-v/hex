@@ -1,0 +1,10 @@
+<resources>
+    <!-- «Сообщить о проблеме» (src/main/java/ly/anoma/hex/diagnostics): the technical info a person carries into
+         a public GitHub issue of this fork by hand — copied to the clipboard, the issue form opened with it,
+         never sent anywhere by Hex itself. English here and Russian in values-ru, like strings.xml. -->
+    <string name="report_problem">Report a problem</string>
+    <string name="report_copy_info">Copy technical info</string>
+    <string name="report_collecting">Collecting the technical info…</string>
+    <string name="report_open_github">Open GitHub</string>
+    <string name="report_note">The technical info holds no dictation text, dictionary, clipboard or server addresses. Check it before you send — GitHub issues are public.</string>
+</resources>

@@ -22,7 +22,7 @@
     <queries>
         <provider android:authorities="user_dictionary" />
     </queries>
-    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
+    <application android:name=".HexApp" android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:theme="@style/HexApp" android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules" android:networkSecurityConfig="@xml/network_security_config" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true"

@@ -1,0 +1,9 @@
+<resources>
+    <!-- «Сообщить о проблеме»: сведения человек сам несёт в публичный issue на GitHub этого форка —
+         скопированные в буфер, с открытой формой issue; сам Hex ничего никуда не отправляет. -->
+    <string name="report_problem">Сообщить о проблеме</string>
+    <string name="report_copy_info">Скопировать сведения</string>
+    <string name="report_collecting">Собираем сведения…</string>
+    <string name="report_open_github">Открыть GitHub</string>
+    <string name="report_note">Сведения не содержат текст диктовок, словарь, буфер обмена и адреса серверов. Проверьте их перед отправкой — issues на GitHub публичные.</string>
+</resources>

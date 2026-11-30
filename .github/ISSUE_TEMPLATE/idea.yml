@@ -1,0 +1,47 @@
+name: "💡 Предложение / Idea"
+description: "Идея, как сделать Hex RU удобнее / An idea to make Hex RU better"
+title: "[Идея] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Расскажите, чего не хватает. Английский тоже подойдёт.
+        Tell us what's missing. English is fine too.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Где / Platform"
+      options:
+        - "Android — клавиатура / keyboard"
+        - "Android — приложение (настройки) / app settings"
+        - "macOS"
+        - "Windows"
+        - "Везде / Everywhere"
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Что хотите? / What would you like?"
+      placeholder: "Например: тёмная тема клавиатуры включается вместе с системной"
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: "Зачем это вам? / Why do you need it?"
+      description: "В какой ситуации пригодится / When would it help"
+    validations:
+      required: false
+
+  - type: textarea
+    id: example
+    attributes:
+      label: "Где такое видели? / Seen it elsewhere?"
+      description: "Приложение или скриншот для примера / An app or screenshot as an example"
+    validations:
+      required: false

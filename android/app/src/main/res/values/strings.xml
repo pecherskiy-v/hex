@@ -267,7 +267,7 @@
     <string name="settings_privacy_lab_touch">An average of where you tap each key. Delete what Hex learned in Labs removes it.</string>
     <string name="settings_privacy_lab_clipboard">Reads what you copy and keeps the last 20 texts, each for an hour unless you pin it, skipping text an app marks as sensitive and anything copied while a password field is open. Turning it off deletes them.</string>
     <string name="settings_privacy_lab_words">The words from a file you choose to import. Turning it off stops the suggestions; Remove imported words deletes them.</string>
-    <string name="settings_privacy_feedback">Feedback leaves the phone only when you tap Send in Send feedback: then your message, the pictures you keep, your email if you add one and details about Hex and this phone go to Anomaly’s feedback inbox (Bellhop). Your dictations, recordings, vocabulary and corrections are never included.</string>
+    <string name="settings_privacy_feedback">Report a problem sends nothing anywhere: it copies the technical info for you to paste into a public GitHub issue yourself, and opens GitHub in your browser. The info holds the versions, this phone’s model and Android version, the speech model’s state and the keyboard’s main settings — never your dictations, recordings, dictionary, clipboard or server addresses.</string>
     <string name="settings_privacy_updates"></string>
     <!-- Settings › Приватность › the look for a new original Hex (the base Hex RU builds on). -->
     <string name="upstream_check">Tell of a new Hex</string>
