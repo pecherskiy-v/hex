@@ -62,7 +62,9 @@ internal fun reportInfo(context: Context): String {
 /** The issue form's own address, the technical info carried in its tech field when the whole URL stays under
  * the 6000 characters a browser takes — over that the person pastes from the clipboard instead. */
 internal fun issueUrl(info: String): String {
-    val plain = "https://github.com/pecherskiy-v/hex/issues/new?template=bug.yml"
+    // The title starts as the phone itself, so no issue is left as the bare "[Ошибка] " prefix.
+    val title = "[Ошибка] ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}: "
+    val plain = "https://github.com/pecherskiy-v/hex/issues/new?template=bug.yml&title=" + Uri.encode(title)
     val carrying = "$plain&tech=" + Uri.encode(info)
     return if (carrying.length < 6000) carrying else plain
 }

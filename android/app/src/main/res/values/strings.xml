@@ -441,9 +441,9 @@
     <string name="key_forge_fill_bad">A colour reads as #RRGGBB, six hex digits</string>
     <string name="key_forge_alpha">Transparency</string>
     <string name="key_forge_ink">Label colour</string>
-    <string name="key_forge_ink_auto">Auto</string>
     <string name="key_forge_reset">Reset this choice</string>
     <string name="key_forge_own_color">Own colour…</string>
+    <string name="key_forge_default_color">Default</string>
     <string name="color_picker_hue">Hue and saturation</string>
     <string name="color_picker_value">Brightness</string>
     <string name="key_forge_reset_all">Reset everything</string>

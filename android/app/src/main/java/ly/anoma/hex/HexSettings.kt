@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,6 +97,8 @@ import ly.anoma.hex.keyboard.hsvToColor
 import ly.anoma.hex.keyboard.OwnColors
 import ly.anoma.hex.keyboard.shapePath
 import ly.anoma.hex.keyboard.StripTool
+import ly.anoma.hex.keyboard.Tap
+import ly.anoma.hex.keyboard.tap
 import ly.anoma.hex.keyboard.TopRowAlign
 import ly.anoma.hex.keyboard.TopRowTools
 import ly.anoma.hex.keyboard.VoiceOnly
@@ -372,24 +375,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // Tapped while another keyboard is the default: the hint says so, with the chooser a tap away.
     LaunchedEffect(page, setup.chosen) { if (!previewable || setup.chosen) wantedPreview = false }
     val imm = remember { context.getSystemService(InputMethodManager::class.java) }
-    val previewField = remember {
-        EditText(context).apply {
-            alpha = 0f
-            layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
-            isFocusableInTouchMode = true
-            contentDescription = context.getString(ly.anoma.hex.R.string.preview_keyboard)
-        }
-    }
+    val preview = remember { PreviewField(context) }
     fun showPreview() {
         if (!setup.chosen) { wantedPreview = true; return }
         previewing = true
-        previewField.requestFocus()
-        imm.showSoftInput(previewField, InputMethodManager.SHOW_IMPLICIT)
+        preview.field.requestFocus()
+        imm.showSoftInput(preview.field, InputMethodManager.SHOW_IMPLICIT)
     }
     fun hidePreview() {
         previewing = false
-        imm.hideSoftInputFromWindow(previewField.windowToken, 0)
-        previewField.clearFocus()
+        imm.hideSoftInputFromWindow(preview.field.windowToken, 0)
+        preview.field.clearFocus()
     }
     // The preview comes down before the page behind it is left.
     BackHandler(previewing) { hidePreview() }
@@ -1092,11 +1088,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         // Фон клавиатуры › Цвет: the palette as circles of the colours themselves, the ones
-                        // of one's own the phone remembers, and «Свой цвет…» for any colour at all.
+                        // of one's own the phone remembers, and «Свой цвет…» for any colour at all. «По
+                        // умолчанию» takes the colour of one's own away — nothing kept, the theme's board.
                         if (background == KeyboardBackground.Color) Card {
                             val ownColors = remember { OwnColors(context) }
                             val recents = remember(revision) { ownColors.kept() }
-                            ColorHead(R.string.key_color) { BigSwatch(typing.backgroundColor) }
+                            ColorHead(R.string.key_color) {
+                                BigSwatch(typing.backgroundColor ?: typing.theme.board ?: context.getColor(R.color.keyboard))
+                            }
                             ColorPalette(typing.backgroundColor, recents, ownColors) { color ->
                                 typing.backgroundColor = color
                             }
@@ -1111,15 +1110,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     // Settings › Оформление › Звук нажатия › Звук: the click sets. Each is four sounds of
                     // its own — the letters', space's, delete's and enter's (Пишущая машинка's enter the
-                    // bell its carriage returns on) — and choosing one plays its letter click at once.
+                    // bell its carriage returns on) — and choosing one plays its letter click at once. The
+                    // page stays open to try them against each other: a tap of the very keys' own road
+                    // (KeyHaptics' tap, KeyClicks' own pool — nothing the phone's touch sounds gate) and
+                    // the set's letter click, the choice marked ✓ and kept, back alone closing the page.
                     Page.SoundSet -> Card {
                         ClickSet.entries.forEachIndexed { i, it ->
                             if (i != 0) Rule()
                             Entry(stringResource(it.label), value = if (it == soundSet) "✓" else "",
                                 action = {
                                     typing.clickSet = it
+                                    tap(context, typing.hapticLevel, Tap.Press)
                                     KeyClicks.sample(context, it, KeyLooks.volume(soundVolume))
-                                    open(Page.Appearance)
                                 })
                         }
                     }
@@ -1171,9 +1173,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             }
             // The preview's own field: a pixel of an EditText, transparent, that never holds anything — the
             // one thing showSoftInput needs to raise the keyboard over the page.
-            // One field for every page: a page entered before the last one left still holds it, so it moves.
-            AndroidView(factory = { (previewField.parent as? android.view.ViewGroup)?.removeView(previewField); previewField },
-                modifier = Modifier.size(1.dp))
+            // Every page's AndroidView rebinds it: the field moves to the holder just built, or — should
+            // the holder leaving still keep it (an exit animation defers its removal) — a fresh field is
+            // made, for a View never sits in two parents at once.
+            AndroidView(factory = { preview.rebind(it) }, modifier = Modifier.size(1.dp))
         }
     }
 }
@@ -1181,6 +1184,40 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
 /** The pages whose header carries the keyboard preview: Оформление and every nested screen the keyboard's
  * look is chosen on. */
 private val PREVIEW_PAGES = setOf(Page.Appearance, Page.Themes, Page.KeyColors, Page.KeyForge, Page.Background, Page.TopRow)
+
+/** The hidden field the keyboard preview is raised over, one alive at a time however the pages rebuild
+ * its [androidx.compose.ui.viewinterop.AndroidView] holder (each page change builds another). The holder
+ * built next takes the same field — but only once the last holder has let it go: its removal can be
+ * deferred by an exit transition, and a View cannot be given a parent while it has one (the holder would
+ * crash its own addView). Held on to here, so the preview raises and lowers whatever field is showing. */
+private class PreviewField(private val context: Context) {
+    private var made: EditText? = null
+
+    val field: EditText get() = made ?: make(context).also { made = it }
+
+    /** The field a rebuilt AndroidView is to hold: the one before if it has no parent left, a fresh one
+     * if the old one is still held — never one belonging to two holders at once. */
+    internal fun rebind(context: Context): EditText {
+        val old = made
+        if (old != null) {
+            // A disappearing-view transition keeps a removed View attached: end it, and only then take
+            // the field with a plain removal, which is immediate.
+            (old.parent as? android.view.ViewGroup)?.let { holder ->
+                holder.endViewTransition(old)
+                if (old.parent === holder) holder.removeView(old)
+            }
+            if (old.parent == null) return old
+        }
+        return make(context).also { made = it }
+    }
+
+    private fun make(context: Context) = EditText(context).apply {
+        alpha = 0f
+        layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
+        isFocusableInTouchMode = true
+        contentDescription = context.getString(R.string.preview_keyboard)
+    }
+}
 
 @Composable internal fun Label(text: String, size: Int = 16, weight: FontWeight = FontWeight.Normal,
                               muted: Boolean = false, inverted: Boolean = false, lines: Int = 1, mod: Modifier = Modifier) {
@@ -1754,22 +1791,21 @@ private const val KEY_SCOPE = "key:"
                 kept.alpha ?: 100)
         }
         ColorPalette(kept.fill, recents, ownColors) { color ->
-            put(kept.copy(fill = if (color and 0xFFFFFF == kept.fill?.and(0xFFFFFF)) null else whole(color)))
+            // «По умолчанию» — or the kept colour tapped once more — takes the fill of one's own away.
+            put(kept.copy(fill = if (color == null || color and 0xFFFFFF == kept.fill?.and(0xFFFFFF)) null else whole(color)))
         }
         Rule()
         SlideRow(stringResource(R.string.key_forge_alpha), kept.alpha ?: 100, 0..100, "%") {
             put(kept.copy(alpha = it.takeIf { clear -> clear != 100 }))
         }
         Rule()
-        // The label's ink: Auto as it always was, or a colour of anyone's choosing.
+        // The label's ink: «По умолчанию» leaves it the one that reads against the key, or a colour of
+        // anyone's choosing — the palette's own first circle, as everywhere it is offered.
         ColorHead(R.string.key_forge_ink) {
             BigSwatch(kept.ink ?: if (group == KeyGroup.Space) paints.quiet else paints.ink)
         }
-        Row(Modifier.padding(start = 16.dp, top = 8.dp)) {
-            ForgeChip(stringResource(R.string.key_forge_ink_auto), kept.ink == null) { put(kept.copy(ink = null)) }
-        }
         ColorPalette(kept.ink, recents, ownColors) { color ->
-            put(kept.copy(ink = if (color and 0xFFFFFF == kept.ink?.and(0xFFFFFF)) null else whole(color)))
+            put(kept.copy(ink = if (color == null || color and 0xFFFFFF == kept.ink?.and(0xFFFFFF)) null else whole(color)))
         }
         Rule()
         Action(stringResource(R.string.key_forge_reset)) { put(KeyChoice()) }
@@ -1880,18 +1916,20 @@ private class FigureShape(private val shape: KeyShape) : Shape {
 /** The rainbow the «Свой цвет…» circle wears: the hues once round, red meeting red. */
 private val rainbow = List(7) { Color(hsvToColor(it * 60f, 1f, 1f)) }
 
-/** The palette a colour section offers, as a grid of circles filled with the colours themselves: the
- * ready colours ([KeyDesigns.palette]), the ones of one's own this phone remembers after them, and
+/** The palette a colour section offers, as a grid of circles filled with the colours themselves:
+ * «По умолчанию» first — no colour of one's own, what the section draws without one coming back — then
+ * the ready colours ([KeyDesigns.palette]), the ones of one's own this phone remembers after them, and
  * «Свой цвет…» last — the rainbow circle that stands any colour of anyone's choosing up. */
-@Composable private fun ColorPalette(current: Int?, recents: List<Int>, own: OwnColors, choose: (Int) -> Unit) {
+@Composable private fun ColorPalette(current: Int?, recents: List<Int>, own: OwnColors, choose: (Int?) -> Unit) {
     val ready = KeyDesigns.palette.map { it and 0xFFFFFF }
     val remembered = recents.map { it and 0xFFFFFF }.filter { it !in ready }
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        (ready + remembered).chunked(5).forEach { row ->
+        (listOf<Int?>(null) + ready + remembered).chunked(5).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { color ->
-                    Swatch(color, current != null && current and 0xFFFFFF == color) { choose(color) }
+                    if (color == null) NoColorSwatch(current == null) { choose(null) }
+                    else Swatch(color, current != null && current and 0xFFFFFF == color) { choose(color) }
                 }
             }
         }
@@ -1903,6 +1941,18 @@ private val rainbow = List(7) { Color(hsvToColor(it * 60f, 1f, 1f)) }
         }
     }
     if (picking) OwnColorPicker(current ?: ready.first(), own, choose) { picking = false }
+}
+
+/** The palette's «По умолчанию» circle: no colour of one's own — a slash through the empty circle, the
+ * keys taking the colour of whoever paints them again. */
+@Composable private fun NoColorSwatch(selected: Boolean, side: Int = 36, tap: () -> Unit) {
+    val name = stringResource(R.string.key_forge_default_color)
+    val rim = hexColor(if (selected) R.color.ink else R.color.rule)
+    Box(Modifier.size(side.dp).clip(CircleShape)
+        .drawBehind { drawLine(rim, Offset.Zero, Offset(size.width, size.height), 2.dp.toPx(), StrokeCap.Round) }
+        .border(if (selected) 2.dp else 1.dp, rim, CircleShape)
+        .clickable(role = Role.Button, onClick = tap)
+        .semantics { contentDescription = name })
 }
 
 /** The picker a colour of one's own opens into: a hue–saturation field with a brightness slide under
