@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- Send feedback (src/main/java/ly/anoma/hex/feedback), worded as iPhone Hex's form. Like strings.xml, English and
-         Simplified Chinese (values-zh-rCN) only; every string here has a Chinese one. -->
+    <!-- Send feedback (src/main/java/ly/anoma/hex/feedback), worded as iPhone Hex's form. Like strings.xml, English,
+         Simplified Chinese (values-zh-rCN) and Russian (values-ru); every string here has a Chinese and a Russian one. -->
     <string name="feedback_send_feedback">Send feedback</string>
     <string name="feedback_problem">Problem</string>
     <string name="feedback_idea">Idea</string>

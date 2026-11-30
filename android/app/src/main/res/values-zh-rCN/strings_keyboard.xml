@@ -14,10 +14,18 @@
     <string name="keyboard_note_transcribe">无法转录，请再试一次。</string>
     <string name="keyboard_note_no_speech">没有听到说话</string>
     <string name="keyboard_note_model">语音模型不可用</string>
-    <string name="keyboard_note_minute">已录满 1 分钟，录音停止</string>
+    <plurals name="keyboard_note_minutes">
+        <item quantity="other">已录满 %1$d 分钟，录音停止</item>
+    </plurals>
+    <plurals name="keyboard_note_remaining">
+        <item quantity="other">还剩 %1$d 秒</item>
+    </plurals>
     <string name="keyboard_note_swipe">%1$s 暂不支持滑行输入</string>
     <string name="keyboard_note_dismiss">关闭</string>
-    <string name="keyboard_note_low_memory">手机内存不足，本次使用了标准听写。</string>
+    <string name="keyboard_note_server">服务器无法连接，本次使用了手机上的模型。</string>
+    <string name="keyboard_note_model_missing">听写模型未加载。请在“设置 › 听写”中添加其文件</string>
+    <string name="keyboard_note_model_failed">听写模型未能加载，请再试一次。</string>
+    <string name="keyboard_note_language">此语言需要网络服务器（设置 › 听写）。</string>
     <string name="keyboard_cancel_dictation">取消听写</string>
     <string name="keyboard_finish_dictation">完成听写</string>
     <string name="keyboard_undo_dictation">撤销听写</string>
@@ -28,7 +36,6 @@
     <string name="keyboard_caps_lock_on">已启用大写锁定</string>
     <string name="keyboard_more_characters">显示更多字符</string>
     <string name="keyboard_type_held">输入 %1$s</string>
-    <string name="keyboard_space_language_action">听写语言，%1$s</string>
     <string name="keyboard_transcribing">正在转录</string>
     <string name="keyboard_recording">正在录音</string>
     <string name="keyboard_keep">保留 %1$s</string>
@@ -70,7 +77,6 @@
     <string name="keyboard_action_send">发送</string>
     <string name="keyboard_menu_style">风格</string>
     <string name="keyboard_menu_language">语言</string>
-    <string name="keyboard_menu_next_dictation">下次听写</string>
     <string name="keyboard_menu_feedback">打字反馈</string>
     <string name="keyboard_menu_accents">更多字符</string>
     <string name="keyboard_menu_clipboard">剪贴板</string>
@@ -87,10 +93,7 @@
     <string name="keyboard_clipboard_cancel">取消</string>
     <string name="keyboard_clipboard_clear">清除</string>
     <string name="keyboard_menu_automatic">自动</string>
-    <string name="keyboard_paste_english">以英语粘贴</string>
-    <string name="keyboard_paste_spoken">按原话粘贴</string>
     <string name="keyboard_menu_clean">整理我说的话</string>
-    <string name="keyboard_menu_translate">翻译我说的话</string>
     <string name="keyboard_menu_popups">字符预览</string>
     <string name="keyboard_menu_haptics">按键触感</string>
     <string name="keyboard_on">开</string>

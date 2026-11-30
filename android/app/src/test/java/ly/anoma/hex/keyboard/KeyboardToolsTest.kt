@@ -6,14 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardToolsTest {
-    private fun tools(enabled: Boolean = true, secure: Boolean = false, busy: Boolean = false,
-                      emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false) =
-        KeyboardTools.tools(enabled = enabled, busy = busy, secure = { secure }, emoji = { emoji },
-            canUndo = { canUndo }, clipboard = { hasClip }, history = { history })
+    /** The row's five own buttons, as the strip lays them out before Settings › Keyboard › Top row's order. */
+    private val five = listOf(StripTool.Emoji, StripTool.Paste, StripTool.Clipboard, StripTool.Settings, StripTool.Undo)
 
-    @Test fun withTheLabOffThereAreNoTools() {
-        assertEquals(emptyList<StripTool>(), tools(enabled = false))
-    }
+    private fun tools(secure: Boolean = false, busy: Boolean = false,
+                      emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false,
+                      order: List<StripTool> = five) =
+        KeyboardTools.tools(busy = busy, secure = { secure }, emoji = { emoji },
+            canUndo = { canUndo }, clipboard = { hasClip }, history = { history }, order = order)
 
     @Test fun theStripShowsAllFourWithAClipAndAnAutocorrection() {
         assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo), tools())
@@ -45,41 +45,37 @@ class KeyboardToolsTest {
         assertEquals(emptyList<StripTool>(), tools(busy = true))
     }
 
-    @Test fun nothingIsReadWithTheLabOffOrWhileTheStripIsBusy() {
+    @Test fun nothingIsReadWhileTheStripIsBusy() {
         var asked = 0
         val secure = { asked++; false }
         val emoji = { asked++; true }
         val clipboard = { asked++; true }
         val canUndo = { asked++; true }
         val history = { asked++; true }
-        KeyboardTools.tools(enabled = false, busy = false, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
-            history = history)
-        KeyboardTools.tools(enabled = true, busy = true, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
+        KeyboardTools.tools(busy = true, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
             history = history)
         assertEquals(0, asked)
         // A password field needs only the field, not its page, the clipboard or the editor.
-        KeyboardTools.tools(enabled = true, busy = false, secure = { asked++; true }, emoji = emoji, canUndo = canUndo,
+        KeyboardTools.tools(busy = false, secure = { asked++; true }, emoji = emoji, canUndo = canUndo,
             clipboard = clipboard, history = history)
         assertEquals(1, asked)
-        KeyboardTools.tools(enabled = true, busy = false, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
+        KeyboardTools.tools(busy = false, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
             history = history)
         assertEquals(6, asked)
     }
 
     @Test fun anEmptyFieldKeepsItsLineForTheTools() {
-        assertTrue(KeyboardTools.showsInEmptyField(enabled = true, before = "") { "" })
-        assertTrue(KeyboardTools.showsInEmptyField(enabled = true, before = "") { null })
-        assertFalse(KeyboardTools.showsInEmptyField(enabled = false, before = "") { "" })
-        assertFalse(KeyboardTools.showsInEmptyField(enabled = true, before = "I") { "" })
-        assertFalse(KeyboardTools.showsInEmptyField(enabled = true, before = "") { "rest" })
+        assertTrue(KeyboardTools.showsInEmptyField(before = "") { "" })
+        assertTrue(KeyboardTools.showsInEmptyField(before = "") { null })
+        assertFalse(KeyboardTools.showsInEmptyField(before = "I") { "" })
+        assertFalse(KeyboardTools.showsInEmptyField(before = "") { "rest" })
     }
 
     @Test fun theTextAfterTheCursorIsReadOnlyForAnEmptyField() {
         var asked = 0
-        KeyboardTools.showsInEmptyField(enabled = false, before = "") { asked++; "" }
-        KeyboardTools.showsInEmptyField(enabled = true, before = "word") { asked++; "" }
+        KeyboardTools.showsInEmptyField(before = "word") { asked++; "" }
         assertEquals(0, asked)
-        KeyboardTools.showsInEmptyField(enabled = true, before = "") { asked++; "" }
+        KeyboardTools.showsInEmptyField(before = "") { asked++; "" }
         assertEquals(1, asked)
     }
 
@@ -88,5 +84,22 @@ class KeyboardToolsTest {
             tools(history = true))
         assertTrue(StripTool.Clipboard !in tools(history = false))
         assertEquals(emptyList<StripTool>(), tools(history = true, secure = true))
+    }
+
+    @Test fun theCursorArrowsAndTheEmptyPlaceAskForNothingButAPlaceInTheOrder() {
+        // Clipboard waits for its history lab, as before; the rest ask for nothing.
+        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo,
+            StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap), tools(order = StripTool.entries.toList()))
+        assertEquals(listOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap),
+            tools(order = listOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap)))
+        assertEquals(listOf(StripTool.ArrowsSide), tools(order = listOf(StripTool.ArrowsSide, StripTool.Clipboard),
+            history = false))
+    }
+
+    @Test fun theButtonsComeInTheirScreensOrder() {
+        val order = listOf(StripTool.Undo, StripTool.Paste, StripTool.ArrowsSide, StripTool.Emoji, StripTool.Settings)
+        assertEquals(order, tools(order = order))
+        assertEquals(listOf(StripTool.Paste, StripTool.ArrowsSide, StripTool.Settings),
+            tools(order = order, canUndo = false, emoji = false))
     }
 }

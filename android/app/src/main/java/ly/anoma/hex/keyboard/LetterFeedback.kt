@@ -23,7 +23,7 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
     // While a held key's list is open the keys behind it fade, as Gboard's do, so the list's edges never
     // sit against half a key.
     private val scrim = View(context).apply {
-        setBackgroundColor(context.getColor(R.color.keyboard)); alpha = 0.67f
+        setBackgroundColor(paints.board ?: context.getColor(R.color.keyboard)); alpha = 0.67f
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private var dimmed = false
@@ -138,6 +138,10 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
                     'a' -> "aáãàâäåæª"; 'e' -> "eéêèęėēë"; 'i' -> "iíîìïįī"; 'o' -> "oôóõòöœøōº"; 'u' -> "uúüùûū"
                     'c' -> "cç"; 'n' -> "nñ"; else -> null
                 }
+                // Russian holds the two letters its rows leave without keys of their own: Ё on е and Ъ on ь.
+                "ru" -> when (lower) {
+                    'е' -> "её"; 'ь' -> "ьъ"; else -> null
+                }
                 else -> accents[lower]
             }
             return raw.orEmpty().map { (if (c.isUpperCase()) (if (it == 'ß') 'ẞ' else it.uppercaseChar()) else it).toString() }
@@ -167,8 +171,19 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
         // layouts draw them lower.
         private val topRowSymbols = mapOf('q' to '%', 'w' to '\\', 'e' to '|', 'r' to '=', 't' to '[',
             'y' to ']', 'u' to '<', 'i' to '>', 'o' to '{', 'p' to '}')
+        // Russian's ЙЦУКЕН keys keep the Latin key's symbols at the same row and place (й q's, ф a's @,
+        // ь m's ?), reading them by place out of the maps above; past the Latin rows' end (х, ж, э, б, ю)
+        // there is no Latin key to keep.
+        private val russianSpots by lazy {
+            val latin = KeyboardLetters.rows("en")
+            KeyboardLetters.rows("ru").flatMapIndexed { row, line ->
+                line.mapIndexedNotNull { place, c -> latin.getOrNull(row)?.getOrNull(place)?.let { c to it } }
+            }.toMap()
+        }
         fun letterSymbol(c: Char, topRow: Boolean = false, currency: Char? = null): Char? {
-            val lower = c.lowercaseChar()
+            // A letter of the Russian keys keeps its place's Latin key ([russianSpots]); every other
+            // letter keeps its own.
+            val lower = russianSpots[c.lowercaseChar()] ?: c.lowercaseChar()
             // A local currency replaces Gboard's $ on d, as it does on the ?123 page's own key.
             if (lower == 'd' && currency != null) return currency
             return letterSymbols[lower] ?: (if (topRow) topRowSymbols[lower] else null)
@@ -188,6 +203,13 @@ internal class LetterFeedback(private val host: ViewGroup, private val paints: K
             val held = if (currency != null && c == currency) "\$" + symbols.getValue('$') else symbols[c].orEmpty()
             return held.filter { it != currency }.map { it.toString() }
         }
+
+        /** A symbol page key's corner hint, as the letters' keys have theirs: its first own option
+         * (Settings › Оформление › Own hold symbols), else the first of the symbols its hold offers that
+         * isn't the key's own character — a hint repeating its key would say nothing. None while the key
+         * holds nothing beyond itself. */
+        fun symbolCornerHint(own: List<String>, c: Char, currency: Char? = null): String? =
+            own.firstOrNull() ?: symbolHolds(c, currency).firstOrNull { it != c.toString() }
 
         /** The period key's held punctuation on the letters page, as Gboard's three rows (nearest the key
          * first), with the comma under the finger. */

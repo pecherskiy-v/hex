@@ -9,11 +9,10 @@ internal object SpokenText {
      * for the same heard words), custom vocabulary, spoken symbols and counts, cleanup, the style,
      * the vocabulary's spellings again (a style can capitalize "iPhone"), then Lowercase, the same wherever Hex
      * dictates. Fixes go first, on the raw transcript, so a learned spelling reaches every later stage unchanged.
-     * Translation already happened in Whisper, so a translated dictation is English. */
+     */
     fun format(raw: String, options: SpeechOptions): String {
-        val language = if (options.translate) "en" else options.spoken.code
-        // A translated dictation is the model's English: none of this phone's Word replacements or learned fixes touch it.
-        val fixed = if (options.translate) raw else DictationFixes.apply(
+        val language = options.spoken.code
+        val fixed = DictationFixes.apply(
             WordReplacements.without(options.fixes, options.replacements), WordReplacements.apply(options.replacements, raw))
         val spelled = VocabularySpelling.apply(options.vocabulary, fixed)
         if (options.style == Style.Verbatim || raw.isBlank()) return finished(style(spelled, options.style, language), options)
@@ -402,7 +401,7 @@ internal object SpokenText {
         return first.lowercase() + text.substring(1)
     }
 
-    /** Words that are never names, so a capital on them only came from Whisper starting a segment.
+    /** Words that are never names, so a capital on them only came from the recognizer starting a segment.
      * Android has no synchronous system dictionary and the typing models are case-folded. */
     fun commonWord(word: String, language: String?) = word in (commonWords[code(language)] ?: emptySet())
 

@@ -1,11 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The speech model download, Send feedback, Hex Preview's update check, and — only with Settings › Dictation ›
+         Network server on — dictation through the person's own server (see network_security_config.xml). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Whether the phone's network charges for data (unmetered Wi-Fi or not), so the speech model waits for Wi-Fi
          unless the person chooses mobile data. Hex asks for nothing else about the network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The speech model download's foreground service (dataSync: it moves the model's files onto the phone), and
+         the progress notification it shows so leaving the screen neither stops nor hides it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Hex registers no non-exported dynamic receivers through ContextCompat. -->
     <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
     <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
@@ -17,7 +24,7 @@
     </queries>
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:theme="@style/HexApp" android:allowBackup="false"
-        android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:supportsRtl="true">
+        android:dataExtractionRules="@xml/data_extraction_rules" android:networkSecurityConfig="@xml/network_security_config" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -57,6 +64,11 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method" />
         </service>
+        <!-- Settings › Dictation › Fluid Speech Pro's download (speech/FluidModelService.kt): the model's files,
+             fetched into models/fluid-speech-pro.download/ and renamed in only once every file's SHA-256 has
+             verified. Not exported — Hex's own Settings starts it. -->
+        <service android:name=".speech.FluidModelService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Labs › Dictate from Quick Settings. Off in the manifest: the Labs switch enables the tile service, so with the
              lab off Android offers no Hex tile. The sheet is Hex's own (not exported), in a task of its own so it opens
              over the app in front rather than bringing Hex forward, and kept out of Recents. -->

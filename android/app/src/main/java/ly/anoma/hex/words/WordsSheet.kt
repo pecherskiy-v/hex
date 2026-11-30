@@ -23,7 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,7 +46,7 @@ private const val shownExamples = 3
  * text, no links), shortened and in its own direction-isolated run ([WordsText.shown]). */
 @Composable
 internal fun WordsSheet(model: WordsModel, done: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(colorResource(R.color.page)).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(hexColor(R.color.page)).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val state = model.state
@@ -173,7 +173,7 @@ private fun Review(model: WordsModel, review: WordsModel.State.Review, cancel: (
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically) {
         if (secondary != null) Action(secondary, onSecondary)
-        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
+        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.ink))
             .clickable(role = Role.Button, onClick = onPrimary).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             Label(primary, inverted = true, weight = FontWeight.SemiBold)
         }

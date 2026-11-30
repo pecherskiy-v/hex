@@ -1,5 +1,5 @@
 Hex for Android
-Last updated November 25, 2026
+Last updated November 28, 2026
 
 Anomaly Innovations, Inc. makes Hex and Hex Keyboard for Android. We do not collect or share your personal data, except feedback you choose to send. Hex has no accounts, ads, tracking or analytics.
 
@@ -8,6 +8,9 @@ In ordinary text fields, Hex uses nearby text and your taps to suggest words and
 
 Dictation
 Hex uses the microphone only when you start dictating. It processes the audio in memory, without saving a recording, and turns speech into text on your device. Translation and cleanup also run on your device. Hex keeps no transcript history. The app where you insert text may save or send it according to its own policy.
+
+Network server (off by default)
+If you turn on Network server in Settings, Dictation and give it an address, each dictation's audio is sent to that server — one you run or choose yourself — to be transcribed there, with nothing else added to the request and no recording kept. If it can't be reached, your phone's own model transcribes the same audio, as it does when the setting is off, and the keyboard says so. A plain-http address must name a host on your own network (a private address such as 192.168.x.x, or a .lan or .local name); an https address may name any host, the request being encrypted. The server you choose handles your audio according to your own arrangement with it; Anomaly has no access to it.
 
 Model downloads
 During setup, Hex asks Hugging Face and its delivery network for one public speech model (190 MB) over HTTPS. If you turn on Faster English dictation in Labs and tap Download, or turn on Pick the English model for this phone in Labs and it finds English dictation slow on your phone, Hex asks them the same way for a second public model (135 MB) that it uses for English. The host sees the IP address needed to deliver each file. Hex does not send your words, audio, account information or device identifier with either request. After a download, no connection is needed to use the model. If the first is interrupted, you can retry or use the smaller model included in Hex.

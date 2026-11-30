@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Эксперименты › Диагностика (только Hex Preview и отладочные сборки). Сам отчёт остаётся на английском. -->
+    <string name="labs_troubleshooting">Диагностика неполадок</string>
+    <string name="diagnostics">Диагностика</string>
+    <string name="diagnostics_detail">Отчёт о том, как Hex работает на этом телефоне</string>
+    <string name="diagnostics_contents">В отчёте — модель телефона, версия Android, память, процессор и поддержка вибрации, а также версия Hex, настройки и сколько длилась последняя диктовка. Ничего напечатанного или сказанного, и ничего не отправляется.</string>
+    <string name="diagnostics_check">Проверить этот телефон</string>
+    <string name="diagnostics_none">Нажмите «Проверить этот телефон», чтобы составить отчёт.</string>
+    <string name="diagnostics_copy">Скопировать отчёт</string>
+    <string name="diagnostics_haptics">Вибрация</string>
+    <string name="diagnostics_haptics_detail">Наберите несколько букв в другом приложении, например в Сообщениях, и вернитесь сюда.</string>
+    <string name="diagnostics_tick">Проверить вибромотор</string>
+    <string name="diagnostics_tick_detail">То, что проигрывается при нажатии клавиши, с настройками Hex</string>
+    <string name="diagnostics_android_tap">Тап, каким его делает Android для клавиатур</string>
+    <string name="diagnostics_android_tap_detail">Собственный тап Android для клавиатур — им управляют настройки Android</string>
+    <string name="diagnostics_tap_press">Нажатие клавиши</string>
+    <string name="diagnostics_tap_release">Отпускание удерживаемой клавиши</string>
+    <string name="diagnostics_tap_start">Начало диктовки</string>
+    <string name="diagnostics_tap_end">Конец диктовки</string>
+    <string name="diagnostics_tap_click">клик</string>
+    <string name="diagnostics_tap_tick">тик</string>
+    <string name="diagnostics_tap_predefined" formatted="false">%1$s: %2$s от Android</string>
+    <string name="diagnostics_tap_pulse" formatted="false">%1$s: импульс %2$d мс %3$s, потому что этот телефон не предлагает %4$s Android</string>
+    <string name="diagnostics_tap_default_strength">с силой телефона по умолчанию</string>
+    <string name="diagnostics_tap_strength" formatted="false">с силой %1$d%%</string>
+    <string name="diagnostics_pulse">Более сильный импульс</string>
+    <string name="diagnostics_pulse_detail">Длинный импульс на полную силу, какими бы ни были переключатели</string>
+</resources>

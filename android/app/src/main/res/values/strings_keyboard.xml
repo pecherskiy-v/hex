@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- The keyboard's own strings, apart from the app's so each can change without the other. Translated into
-         Simplified Chinese (values-zh-rCN); see strings.xml for the other languages. -->
+         Simplified Chinese (values-zh-rCN) and Russian (values-ru); see strings.xml for the other languages. -->
     <string name="keyboard_hint_hold">Hold Hex to talk</string>
     <string name="keyboard_hint_password">Dictation off in password fields</string>
     <string name="keyboard_hint_microphone">Allow the microphone in Hex</string>
@@ -18,15 +18,32 @@
     <string name="keyboard_note_transcribe">Couldn’t transcribe. Try again.</string>
     <string name="keyboard_note_no_speech">No speech heard</string>
     <string name="keyboard_note_model">Speech model unavailable</string>
-    <!-- A recording reached its 1-minute limit: its text is inserted with this note. -->
-    <string name="keyboard_note_minute">Stopped at 1 minute</string>
+    <!-- A recording reached its length limit: its text is inserted with this note. -->
+    <plurals name="keyboard_note_minutes">
+        <item quantity="one">Stopped at %1$d minute</item>
+        <item quantity="other">Stopped at %1$d minutes</item>
+    </plurals>
+    <!-- The countdown in the recording bar through its last half minute: TalkBack reads this; the bar itself shows the digits. -->
+    <plurals name="keyboard_note_remaining">
+        <item quantity="one">%1$d second left</item>
+        <item quantity="other">%1$d seconds left</item>
+    </plurals>
     <!-- A swipe while a dictation language without a typing model is dictated (no layout pinned) types nothing: the
          strip says so, once per field. %1$s is the language as the space bar names it (Nederlands, Polski…). -->
     <string name="keyboard_note_swipe">Swipe typing isn’t available in %1$s yet</string>
     <string name="keyboard_note_dismiss">Dismiss</string>
-    <!-- Labs › Faster English dictation: a shortage of memory sent an English dictation to the standard model. At most
-         once a day. -->
-    <string name="keyboard_note_low_memory">Low on memory: used standard dictation.</string>
+    <!-- Settings › Dictation › Network server: the server couldn’t be reached, so the phone’s model answered. At
+         most once a day. -->
+    <string name="keyboard_note_server">Server unreachable: used this phone’s model.</string>
+    <!-- Fluid Speech Pro, the phone’s only model: its files aren’t there, or it wouldn’t load. The missing
+         line is the strip’s offer in the keyboard — its live percent while a download runs, a tap opens the
+         screen that starts it — and the plain note everywhere the offer can’t be tapped. -->
+    <string name="keyboard_note_model_missing">Dictation model not loaded. Add its files in Settings › Dictation</string>
+    <string name="keyboard_note_model_offer">Model not loaded — open the download</string>
+    <string name="keyboard_note_model_progress">Downloading model… %1$d%%</string>
+    <string name="keyboard_note_model_failed">The dictation model didn’t load. Try again.</string>
+    <!-- A language Fluid Speech Pro doesn’t know, with no server to send it to. -->
+    <string name="keyboard_note_language">This language needs the network server (Settings › Dictation).</string>
     <string name="keyboard_cancel_dictation">Cancel dictation</string>
     <string name="keyboard_finish_dictation">Finish dictation</string>
     <string name="keyboard_undo_dictation">Undo dictation</string>
@@ -39,7 +56,19 @@
     <string name="keyboard_caps_lock_on">Caps lock enabled</string>
     <string name="keyboard_more_characters">Show more characters</string>
     <string name="keyboard_type_held">Type %1$s</string>
-    <string name="keyboard_space_language_action">Dictation language, %1$s</string>
+    <!-- Settings › Keyboard › Russian layout's language key, beside space. %1$s is the layout it switches to. -->
+    <string name="keyboard_language_key">Switch to %1$s</string>
+    <!-- Settings › Keyboard › Space hold: the space bar's long press, as TalkBack names it. -->
+    <string name="keyboard_space_hold">Hold to dictate</string>
+    <!-- A held Enter's small menu (keyboard settings, dictation language, next keyboard), and the key's own
+         long press as TalkBack names it. -->
+    <string name="keyboard_menu_extras">More</string>
+    <string name="keyboard_menu_dictation_language">Dictation language</string>
+    <!-- Settings › Keyboard › Top row's cursor arrows, as TalkBack names them. -->
+    <string name="keyboard_arrow_left">Cursor left</string>
+    <string name="keyboard_arrow_right">Cursor right</string>
+    <string name="keyboard_arrow_up">Cursor up</string>
+    <string name="keyboard_arrow_down">Cursor down</string>
     <string name="keyboard_transcribing">Transcribing</string>
     <string name="keyboard_recording">Recording</string>
     <string name="keyboard_literal" translatable="false">“%1$s”</string>
@@ -61,7 +90,6 @@
     <string name="keyboard_next">Next keyboard</string>
     <string name="keyboard_hex">Hex dictation</string>
     <string name="keyboard_space">Space</string>
-    <string name="keyboard_space_translate" translatable="false">%1$s → English</string>
     <string name="keyboard_period">Period</string>
     <string name="keyboard_comma">Comma</string>
     <string name="keyboard_at">At sign</string>
@@ -90,7 +118,6 @@
     <string name="keyboard_action_send">Send</string>
     <string name="keyboard_menu_style">Style</string>
     <string name="keyboard_menu_language">Language</string>
-    <string name="keyboard_menu_next_dictation">Next dictation</string>
     <string name="keyboard_menu_feedback">Typing feedback</string>
     <string name="keyboard_menu_accents">More characters</string>
     <string name="keyboard_menu_clipboard">Clipboard</string>
@@ -108,10 +135,7 @@
     <string name="keyboard_clipboard_cancel">Cancel</string>
     <string name="keyboard_clipboard_clear">Clear</string>
     <string name="keyboard_menu_automatic">Automatic</string>
-    <string name="keyboard_paste_english">Paste in English</string>
-    <string name="keyboard_paste_spoken">Paste as spoken</string>
     <string name="keyboard_menu_clean">Clean up what I say</string>
-    <string name="keyboard_menu_translate">Translate what I say</string>
     <string name="keyboard_menu_popups">Key pop-ups</string>
     <string name="keyboard_menu_haptics">Key haptics</string>
     <string name="keyboard_on">On</string>
@@ -122,4 +146,11 @@
     <!-- Hex's settings › Keyboard. -->
     <string name="settings_auto_capitalisation">Auto-capitalisation</string>
     <string name="settings_auto_capitalisation_detail">Capitalises the start of sentences</string>
+    <string name="settings_russian_layout">Russian layout</string>
+    <string name="settings_russian_layout_detail">A language key beside space switches between Russian and the Latin keys</string>
+    <!-- Settings › Keyboard › Remember the language in each app. -->
+    <string name="settings_remember_language">Remember the language in each app</string>
+    <string name="settings_remember_language_detail">Each app opens on the language last typed in it; kept only on this phone</string>
+    <string name="settings_forget_languages">Forget the remembered languages</string>
+    <string name="settings_forget_languages_detail">Every app starts on the language the keyboard was left in</string>
 </resources>

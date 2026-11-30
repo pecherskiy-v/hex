@@ -28,7 +28,7 @@ App activity › **Other user-generated content** (“Any other user-generated c
 
 Not collected: audio, typed text in other apps, transcripts, vocabulary, corrections, location, contacts, `user` (Hex has no accounts) and `logs`. Without an email, feedback is anonymous (`"anonymous": true`: no email, install ID or user).
 
-**Network:** Get started downloads one fixed, public 190 MB Whisper model from Hugging Face and its delivery network, with a generic user agent and no identifier, audio, text or usage events. Send feedback makes one `POST https://api.blhp.app/v1/feedback` when Send is tapped. The IME does not initiate network requests.
+**Network:** Get started downloads one fixed, public 190 MB Whisper model from Hugging Face and its delivery network, with a generic user agent and no identifier, audio, text or usage events. Send feedback makes one `POST https://api.blhp.app/v1/feedback` when Send is tapped. The IME makes no network request of its own; with Settings › Dictation › Network server turned on by the person and given an address, each dictation's audio goes to that server (one the person runs or chooses themselves, plain http limited to private network addresses) and the phone's model answers when it can't be reached.
 
 The microphone is used only when the person starts dictation. Audio is processed in memory and is never saved as a recording. Suggestions and corrections run on-device. Choosing to insert text into another app gives it the text; that app’s handling of it is separate.
 

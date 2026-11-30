@@ -1,30 +1,152 @@
 package ly.anoma.hex.keyboard
 
-/** A button the strip shows in its empty line (Labs › Keyboard › Keyboard tools), left to right. */
-internal enum class StripTool { Emoji, Paste, Clipboard, Settings, Undo }
+/** A button the strip shows in its empty line (Labs › Keyboard › Keyboard tools), left to right.
+ * [key] is its name as Settings › Keyboard › Top row keeps it. The four cursor arrows are kept as the two
+ * pairs that screen shows them in — [ArrowsSide] lays ← and →, [ArrowsUpDown] ↑ and ↓ — and [Gap] is the
+ * empty place: no button of its own, the stretch of the row between the buttons above it (its left end) and
+ * those below (its right). */
+internal enum class StripTool(val key: String) {
+    Emoji("emoji"), Paste("paste"), Clipboard("clipboard"), Settings("settings"), Undo("undo"),
+    ArrowsSide("arrowsSide"), ArrowsUpDown("arrowsUpDown"), Gap("gap");
+
+    /** How many buttons the tool lays in the strip's line. */
+    val buttons get() = when (this) { ArrowsSide, ArrowsUpDown -> 2; Gap -> 0; else -> 1 }
+
+    companion object { fun of(key: String) = entries.firstOrNull { it.key == key } }
+}
+
+/** Settings › Keyboard › Emoji key: where the emoji key shows. [Both] is what the keyboard always had —
+ * the key in the layout, and the strip's Emoji button with its tool row. */
+internal enum class EmojiKeyPlace(val key: String) {
+    Layout("layout"), Strip("strip"), Both("both");
+
+    /** Whether the bottom row keeps its emoji key (off the symbol pages, where that key is the number pad's). */
+    val inLayout get() = this != Strip
+    /** Whether the strip's tool row may show its Emoji button. */
+    val inStrip get() = this != Layout
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Both }
+}
+
+/** Settings › Keyboard › Top row › Alignment: where the row's buttons sit in their line — left (what the
+ * row always was), centred, or right. The empty place between them is the alignment itself when it shows:
+ * it stretches to fill what's left, so the buttons then keep their left and right groups whatever this is. */
+internal enum class TopRowAlign(val key: String) {
+    Start("start"), Center("center"), End("end");
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Start }
+}
+
+/** Settings › Keyboard › Top row › Hex button: where the strip's Hex key sits — its usual place at the
+ * strip's right end, the same end at the left for the other hand, exactly between the arrows ← and →, or
+ * nowhere at all (dictation then starts from the space bar's hold or Enter's menu, as Settings notes). */
+internal enum class HexKeyPlace(val key: String) {
+    Right("right"), Left("left"), Between("between"), Hidden("hidden");
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Right }
+}
+
+/** What [TopRowTools.carried] read out of an older save: the row's order and its hidden buttons now. */
+internal data class Carried(val order: List<StripTool>, val hidden: Set<StripTool>)
+
+/** Settings › Keyboard › Top row: the strip's tool buttons, which of them show and in what order, kept
+ * as their comma-separated names. The arrows and the empty place are hidden until shown; a saved list never
+ * loses a button: names it doesn't know are dropped and ones missing from it are appended at the end. */
+internal object TopRowTools {
+    /** The buttons hidden until the person shows them: the cursor arrows and the empty place. */
+    val hiddenByDefault: Set<StripTool> = setOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap)
+
+    fun order(saved: String?): List<StripTool> {
+        val known = saved?.split(',')?.mapNotNull(StripTool::of)?.distinct() ?: emptyList()
+        return known + StripTool.entries.filter { it !in known }
+    }
+
+    fun hidden(saved: String?): Set<StripTool> =
+        saved?.split(',')?.mapNotNull(StripTool::of)?.toSet() ?: hiddenByDefault
+
+    /** The saved form of [tools], in the order they are given. */
+    fun kept(tools: Iterable<StripTool>) = tools.joinToString(",") { it.key }
+
+    /** [order] with [from] and [to] traded places: what a drag passing one row does. Either missing, or
+     * one and the same, changes nothing. */
+    fun moved(order: List<StripTool>, from: StripTool, to: StripTool): List<StripTool> {
+        if (from == to || from !in order || to !in order) return order
+        return order.toMutableList().also { list ->
+            val fromAt = list.indexOf(from)
+            val toAt = list.indexOf(to)
+            list[fromAt] = to; list[toAt] = from
+        }
+    }
+
+    /** An older install's save, carried into what the row is now: its four arrow buttons became the two
+     * pairs — a pair taking the place of its first button, shown when either of its buttons was — and its
+     * Alignment became the empty place, Right the place at the row's head (everything after it at its right
+     * end), Left the place at its end. Null where the save names nothing of the row's old kind. */
+    fun carried(order: String?, hidden: String?, right: Boolean?): Carried? {
+        val names = order.orEmpty().split(',').map(String::trim)
+        val kept = hidden?.split(',')?.map(String::trim)?.toSet()
+        if (names.none { it in ARROWS } && kept.orEmpty().none { it in ARROWS } && right == null) return null
+        val row = ArrayList<StripTool>()
+        names.forEach { name -> when (name) {
+            "left", "right" -> if (StripTool.ArrowsSide !in row) row.add(StripTool.ArrowsSide)
+            "up", "down" -> if (StripTool.ArrowsUpDown !in row) row.add(StripTool.ArrowsUpDown)
+            else -> StripTool.of(name)?.takeIf { it != StripTool.Gap && it !in row }?.let(row::add)
+        } }
+        StripTool.entries.forEach { if (it != StripTool.Gap && it !in row) row.add(it) }
+        if (right == true) row.add(0, StripTool.Gap) else row.add(StripTool.Gap)
+        // The old default hid all four arrows; a pair hides now only where both of its buttons did, or its
+        // own name already says so. The empty place hides until Alignment's Right asked for it.
+        val wasHidden = kept ?: ARROWS.toSet()
+        return Carried(row, buildSet {
+            kept?.let { saved -> StripTool.entries.forEach { if (it.key in saved) add(it) } }
+            if ("left" in wasHidden && "right" in wasHidden) add(StripTool.ArrowsSide)
+            if ("up" in wasHidden && "down" in wasHidden) add(StripTool.ArrowsUpDown)
+            if (right == null) add(StripTool.Gap)
+        })
+    }
+
+    /** The names the four arrow buttons were kept as, before they became the two pairs. */
+    private val ARROWS = setOf("left", "right", "up", "down")
+}
+
+/** How the strip's free line lays its tool buttons beside the menu key, so every button always fits
+ * whole: the key keeps its words while the buttons fit beside them, gives the words up for its Hex
+ * mark alone once they don't, and only while even that is not enough do the buttons take the line
+ * and scroll. All widths in dp: [button] one button, [menuWords] the key with its words,
+ * [menuMark] the key as its mark alone, [free] the line's own width. */
+internal fun topRowFit(buttons: Int, free: Float, button: Float, menuWords: Float, menuMark: Float): TopRowFit {
+    if (buttons <= 0) return TopRowFit(menuWords = true, scrolls = false)
+    val line = buttons * button
+    return TopRowFit(menuWords = line + menuWords <= free, scrolls = line + menuMark > free)
+}
+
+/** The menu key's look and the buttons' scrolling [topRowFit] chose for a line. */
+internal class TopRowFit(internal val menuWords: Boolean, internal val scrolls: Boolean)
 
 /** Which tools the strip shows: none in a password field, while it has suggestions, Undo dictation, a
- * notice, the menu or a dictation to show instead, or with the lab off. Emoji needs the letters page,
- * where the keys' own emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
- * autocorrection still to revert. The field, the page, the clipboard and the editor are asked only once the lab is on
- * and the strip is free, so off, nothing but the setting is read. */
+ * notice, the menu or a dictation to show instead. Emoji needs the letters page, where the keys' own
+ * emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
+ * autocorrection still to revert. The arrows ask for nothing. The buttons come in [order], which Settings ›
+ * Keyboard › Top row keeps; the field, the page, the clipboard and the editor are asked only once the
+ * strip is free. */
 internal object KeyboardTools {
-    fun tools(enabled: Boolean, busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
-              canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean): List<StripTool> {
-        if (!enabled || busy || secure()) return emptyList()
+    fun tools(busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
+              canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean,
+              order: List<StripTool> = StripTool.entries.toList()): List<StripTool> {
+        if (busy || secure()) return emptyList()
         val letters = emoji()
         val clip = clipboard()
         val kept = history()
         val undo = canUndo()
-        return StripTool.entries.filter {
+        return order.filter {
             (it != StripTool.Emoji || letters) && (it != StripTool.Paste || clip) && (it != StripTool.Clipboard || kept) &&
                 (it != StripTool.Undo || undo)
         }
     }
 
     /** Whether an empty field's line goes to the tools instead of the sentence starters it would
-     * otherwise offer: the lab is on and the field has no text before the cursor or after it. The
-     * text after the cursor is read only once the lab is on and nothing comes before. */
-    fun showsInEmptyField(enabled: Boolean, before: String, after: () -> String?): Boolean =
-        enabled && before.isEmpty() && after().isNullOrEmpty()
+     * otherwise offer: the field has no text before the cursor or after it. The text after the
+     * cursor is read only once nothing comes before. */
+    fun showsInEmptyField(before: String, after: () -> String?): Boolean =
+        before.isEmpty() && after().isNullOrEmpty()
 }

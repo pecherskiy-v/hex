@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the dictation benchmark (speech/BenchReceiver.kt and speech/BenchActivity.kt say how it is
+     called), never shipped in the Play or Preview builds, which register none of it. The activity is what runs where
+     EMUI blocks the receiver's broadcast, with Hex itself in front. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name="ly.anoma.hex.speech.BenchReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="${applicationId}.BENCH" />
+            </intent-filter>
+        </receiver>
+        <activity android:name="ly.anoma.hex.speech.BenchActivity" android:exported="true"
+            android:label="Bench" android:excludeFromRecents="true" android:noHistory="true" />
+    </application>
+</manifest>

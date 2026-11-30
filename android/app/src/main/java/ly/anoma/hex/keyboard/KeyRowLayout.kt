@@ -15,6 +15,13 @@ internal class KeyRowLayout(context: Context, private val cells: Float, private 
 
     fun add(view: View, start: Float, width: Float) = addView(view, Span(start, width))
 
+    /** A key that stays takes new cells (Settings › Keyboard › Emoji key takes the emoji key out and space
+     * grows into them): its span again, without touching the keys around it. */
+    fun place(view: View, start: Float, width: Float) {
+        view.layoutParams = Span(start, width)
+        requestLayout()
+    }
+
     private fun capLeft(i: Int, cell: Float): Int = (getChildAt(i).layoutParams as Span).let { (side + it.start * cell + gap / 2).roundToInt() }
     private fun capRight(i: Int, cell: Float): Int = (getChildAt(i).layoutParams as Span).let { (side + (it.start + it.width) * cell - gap / 2).roundToInt() }
     private fun hitLeft(i: Int, cell: Float) = if (i == 0) 0 else (capRight(i - 1, cell) + capLeft(i, cell)) / 2

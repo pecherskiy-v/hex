@@ -32,7 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.colorResource
+import ly.anoma.hex.hexColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -40,12 +40,12 @@ import androidx.compose.ui.unit.dp
 import ly.anoma.hex.keyboard.hexClip
 import ly.anoma.hex.keyboard.speechNote
 import ly.anoma.hex.speech.DictationPlace
-import ly.anoma.hex.speech.LocalSpeech
+import ly.anoma.hex.speech.speechRecognizer
 import ly.anoma.hex.speech.MicCapture
-import ly.anoma.hex.speech.OfflineScreen
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.keepAwake
+import ly.anoma.hex.typing.TypingPreferences
 
 /** Labs › Dictate from Quick Settings: a Quick Settings tile that opens [QuickDictationActivity], a small sheet over the
  * app in front that dictates as the keyboard does and copies the text to paste, for apps where Hex can't be the
@@ -106,9 +106,10 @@ class QuickDictationTile : TileService() {
 
 /** The sheet: it starts listening as it opens, with the keyboard's dictation (the same language, style, model, notes
  * and 1-minute stop), and copies the text. ✕, Back or a tap outside it discard the dictation: nothing is copied. It
- * makes no network request: it neither resumes the model download ([OfflineScreen]) nor checks for updates. */
-class QuickDictationActivity : ComponentActivity(), OfflineScreen {
+ * makes no network request. */
+class QuickDictationActivity : ComponentActivity() {
     private val speech by lazy { SpeechPreferences(this) }
+    private val typing by lazy { TypingPreferences(this) }
     private val setupPrefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private lateinit var capture: MicCapture
     private var phase by mutableStateOf(SpeechPhase.Idle)
@@ -133,12 +134,16 @@ class QuickDictationActivity : ComponentActivity(), OfflineScreen {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0.32f)
-        capture = MicCapture(LocalSpeech(applicationContext), DictationPlace.QuickSettings,
+        capture = MicCapture(speechRecognizer(applicationContext), DictationPlace.QuickSettings,
             update = { next, reason -> phase = next; note = speechNote(reason); window.keepAwake(next) },
             meter = {}, insert = { text, _, _, _ -> copy(text) })
         setContent {
-            QuickSheet(phase, note, copied, micNeedsSettings, dismiss = ::close, primary = ::primary,
-                settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
+            // The sheet follows the keyboard's theme as the app does.
+            val dark by keyboardDark(typing)
+            HexTheme(dark) {
+                QuickSheet(phase, note, copied, micNeedsSettings, dismiss = ::close, primary = ::primary,
+                    settings = { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
+            }
         }
         if (savedInstanceState == null) begin()
     }
@@ -153,7 +158,7 @@ class QuickDictationActivity : ComponentActivity(), OfflineScreen {
         note = null; copied = false; micNeedsSettings = false
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         when {
-            granted -> capture.start(speech.options(null))
+            granted -> capture.start(speech.options())
             // Setup's own record of having asked: refused for good, Android won't ask again.
             setupPrefs.getBoolean("asked", false) && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) -> {
                 micNeedsSettings = true
@@ -215,7 +220,7 @@ private fun QuickSheet(phase: SpeechPhase, note: String?, copied: Boolean, micNe
                 if (copied && note != null) Label(stringResource(R.string.quick_copied), muted = true, size = 14,
                     lines = 2, mod = Modifier.padding(horizontal = 4.dp))
                 // Home's Dictate bar: the main action, and ✕ beside it.
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colorResource(R.color.ink))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.ink))
                     .height(52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).fillMaxHeight().clickable(phase != SpeechPhase.Transcribing, role = Role.Button,
                         onClick = primary), contentAlignment = Alignment.Center) {

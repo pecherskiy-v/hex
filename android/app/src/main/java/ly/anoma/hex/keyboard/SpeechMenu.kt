@@ -15,17 +15,17 @@ import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
 /** Stays inside the IME window; opening a choice never changes the active editor. */
-internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
+internal class SpeechMenu(context: Context, private val ime: HexKeyboard, private val paints: KeyPaints,
                           private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
-        NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
-        Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
+        Feedback(R.string.keyboard_menu_feedback), Accents(R.string.keyboard_menu_accents),
+        Clipboard(R.string.keyboard_menu_clipboard), More(R.string.keyboard_menu_extras),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
-    private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
+    private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     private var direct = false
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
@@ -34,23 +34,25 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private fun more(value: String) = context.getString(R.string.keyboard_menu_more_value, value)
     private fun onOff(on: Boolean) = s(if (on) R.string.keyboard_on else R.string.keyboard_off)
     private val chosen get() = s(R.string.keyboard_menu_chosen)
-    fun home() = show(Page.Home)
+    /** The Language page opened from the More menu (a held Enter), so going back returns there. */
+    private var fromMore = false
+    fun home() { fromMore = false; show(Page.Home) }
     fun language() = show(Page.Language)
+    /** A held Enter's small menu: the keyboard's own settings, the dictation language and the next keyboard. */
+    fun more() { fromMore = true; show(Page.More) }
     fun accents(values: List<String>, pick: (String) -> Unit) {
         page = Page.Accents; title(s(page.title)); body.removeAllViews(); scrollTo(0, 0)
         values.forEach { v -> row(v, "") { pick(v) } }
     }
     /** Automatic with the language it dictates in now, in that language's own name ("Automatic · English"): it
-     * follows the keyboard layout or the phone, never the speech, so the menu says which one it is. With Labs › Automatic
-     * listens for the language choosing among several, it names none ("Automatic"), and its entry in the list names
-     * them all ([choices]: "Automatic · English, Español"). */
-    private fun automatic(choices: Boolean = false): String {
-        val among = prefs.automaticCandidates
-        if (among.size <= 1) return s(R.string.keyboard_menu_automatic) + " · " + among.first().label
-        return s(R.string.keyboard_menu_automatic) + if (choices) " · " + among.joinToString(s(R.string.language_list_separator)) { it.label } else ""
-    }
+     * follows the keyboard layout or the phone, never the speech, so the menu says which one it is. */
+    private fun automatic(): String =
+        s(R.string.keyboard_menu_automatic) + " · " + prefs.spoken.label
     /** More characters came from a key, so going back leaves the menu. */
-    fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct) close() else home() }
+    fun back() {
+        if (page == Page.Home || page == Page.More || page == Page.Accents || page == Page.Clipboard && direct) close()
+        else if (page == Page.Language && fromMore) show(Page.More) else home()
+    }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
@@ -66,16 +68,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
-                if (prefs.translation && prefs.translatable)
-                    row(s(R.string.keyboard_menu_next_dictation),
-                        more(s(if (ime.nextEnglish != false) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken))) {
-                        show(Page.NextDictation)
-                    }
                 row(s(R.string.keyboard_menu_feedback), s(R.string.keyboard_menu_arrow)) { show(Page.Feedback) }
                 row(s(R.string.keyboard_menu_clean), onOff(prefs.clean)) { prefs.clean = !prefs.clean; home() }
-                row(s(R.string.keyboard_menu_translate), onOff(prefs.translation)) {
-                    prefs.translation = !prefs.translation; ime.nextEnglish = null; home()
-                }
                 // Labs › Keyboard › Volume in the Hex menu: Android's own volume panel, as a volume key shows it. The
                 // volume stays as it is until the person moves a slider; the keyboard and its field stay open.
                 if (ime.feedback.volumeInMenu) row(s(R.string.keyboard_menu_volume), "") { close(); showVolumePanel() }
@@ -94,18 +88,19 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 prefs.style = value; home()
             } }
             Page.Language -> (listOf(null) + DictationLanguage.entries).forEach { value ->
-                row(value?.label ?: automatic(choices = true), if (prefs.language == value) chosen else "") {
-                    prefs.language = value; ime.nextEnglish = null; close()
-                }
-            }
-            Page.NextDictation -> listOf(true, false).forEach { english ->
-                row(s(if (english) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken),
-                    if ((ime.nextEnglish ?: true) == english) chosen else "") {
-                    ime.nextEnglish = english; close()
+                row(value?.label ?: automatic(), if (prefs.language == value) chosen else "") {
+                    prefs.language = value; close()
                 }
             }
             Page.Accents -> Unit
             Page.Clipboard -> clipboard.fill()
+            // A held Enter's menu: what the keys themselves can reach without the strip.
+            Page.More -> {
+                row(s(R.string.keyboard_tool_settings), s(R.string.keyboard_menu_arrow)) { close(); ime.openKeyboardSettings() }
+                row(s(R.string.keyboard_menu_dictation_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
+                // The system's own switcher sits in the navigation bar; this reaches the next keyboard without it.
+                row(s(R.string.keyboard_next), "") { close(); ime.nextIme() }
+            }
         }
     }
 
@@ -125,10 +120,12 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         }
         fun text(s: String, weight: Int, color: Int) = TextView(context).apply {
             text = s; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f); useInter(weight); includeFontPadding = false
-            setTextColor(context.getColor(color)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            setTextColor(color); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        line.addView(text(label, 500, R.color.ink), LinearLayout.LayoutParams(0, -2, 1f))
-        line.addView(text(value, 450, R.color.quiet))
+        // The rows sit on the board, not on a key: their ink follows the board (dark on a light one,
+        // light on a dark one) whatever colour the keys' own labels take.
+        line.addView(text(label, 500, paints.boardInk), LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(text(value, 450, paints.boardQuiet))
         body.addView(line)
     }
 }

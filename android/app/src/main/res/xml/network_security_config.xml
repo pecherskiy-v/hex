@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext is permitted only for Settings › Dictation's Network server and Fluid Speech Pro's Model source,
+     whose plain-http addresses name hosts on the phone's own network (an RFC 1918 IP, loopback, link-local, or a
+     .lan/.local name): Android's network security config cannot scope cleartext by address range, so
+     NetworkAsr.hostIsPrivate refuses every other plain-http host in code — for the manifest's file addresses too
+     (FluidModelService) — and https to any host stays encrypted. Nothing else in Hex speaks plain http (feedback
+     and update checks are all https). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import ly.anoma.hex.HexTheme
+import ly.anoma.hex.keyboardDark
+import ly.anoma.hex.typing.TypingPreferences
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -25,12 +27,14 @@ import kotlin.concurrent.thread
  * Add. No persistable permission is taken, and only a content address is read, never a file path, which could
  * name Hex's own files. */
 class WordsActivity : ComponentActivity() {
+    private val typing by lazy { TypingPreferences(this) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val model = ViewModelProvider(this)[WordsModel::class.java]
         model.open(applicationContext, source(intent))
-        setContent { HexTheme { WordsSheet(model, done = ::finish) } }
+        // The sheet follows the keyboard's theme as the app does.
+        setContent { val dark by keyboardDark(typing); HexTheme(dark) { WordsSheet(model, done = ::finish) } }
     }
 
     private fun source(intent: Intent): Uri? {

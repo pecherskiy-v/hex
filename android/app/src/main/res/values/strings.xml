@@ -1,11 +1,17 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <!-- Hex's interface is in English and Simplified Chinese (values-zh-rCN), as iPhone Hex's is. German, Spanish,
-         French, Italian and Norwegian have only the emoji picker's titles, so lint is told not to expect the rest
-         there (MissingTranslation); every string here has a Chinese one. -->
-    <string name="app_name" translatable="false">Hex</string>
+    <!-- Hex's interface is in English, Simplified Chinese (values-zh-rCN) and Russian (values-ru); iPhone Hex's is
+         English and Simplified Chinese. German, Spanish, French, Italian and Norwegian have only the emoji picker's
+         titles, so lint is told not to expect the rest there (MissingTranslation); every string here has a Chinese
+         and a Russian one, which TranslationsTest checks. -->
+    <!-- The public fork's own name. A proper noun, the same in every language; Russian spells it out too, the rest
+         fall back to this one. -->
+    <string name="app_name">Hex RU</string>
     <string name="full_keyboard">Full keyboard</string>
     <string name="voice_only">Voice only</string>
     <string name="back">Back</string>
+    <!-- A settings row's note: three lines whole, and where more waits, two and this link for the rest. -->
+    <string name="note_more">More</string>
+    <string name="note_less">Collapse</string>
 
     <!-- Setup -->
     <string name="setup_on_device" formatted="false">100% on device</string>
@@ -18,7 +24,6 @@
     <string name="setup_keyboard_enabled">Choose Hex in the list</string>
     <string name="setup_keyboard_off">Turn it on in Android’s list, then come back</string>
     <string name="setup_keyboard_warning">Android warns about every keyboard you turn on. Hex keeps what you type on this phone.</string>
-    <string name="setup_model_size">190 MB, the only download Hex needs</string>
     <string name="setup_language">Language</string>
     <string name="setup_language_phone">%1$s, your phone’s language</string>
     <!-- Automatic dictates in the phone's first language Hex has; the others are a hold of the space bar away. -->
@@ -37,32 +42,71 @@
     <string name="setup_try_title">Try the keyboard</string>
     <string name="setup_try_detail">Hold the Hex key, say a few words, then let go.</string>
     <string name="setup_try_hint">Your words appear here</string>
-    <string name="setup_try_model_loading">Speech model %1$d%%. Until it’s done, Hex uses the smaller built-in one.</string>
     <string name="setup_try_done">That’s Hex. Hold the Hex key in any app.</string>
-    <string name="setup_try_built_in">This try used the smaller built-in model.</string>
-    <string name="setup_try_built_in_loading">This try used the smaller built-in model. The full one is %1$d%% downloaded.</string>
-    <string name="setup_try_built_in_ready">This try used the smaller built-in model. The full one is ready, so try once more.</string>
     <string name="setup_choose_hex">Choose Hex keyboard</string>
     <string name="setup_skip">Skip for now</string>
     <string name="setup_done">Done</string>
+    <!-- Setup's model step, after the microphone and the keyboard: the model's files come down by themselves —
+         no extra tap on Wi-Fi, one question on mobile data — with the Hex mark breathing over one friendly line
+         and a thin bar. Nothing technical reaches the step; a failure is one short sentence, its precise reason
+         behind Details. -->
+    <string name="setup_model_step">Download the speech model</string>
+    <string name="setup_model_next">Downloads in the next step, about 800 MB</string>
+    <string name="setup_model_continue">Continue</string>
+    <string name="setup_model_ask">About 800 MB. Download over mobile data?</string>
+    <string name="setup_model_download">Download</string>
+    <string name="setup_model_later">Not now</string>
+    <string name="setup_model_downloading">Downloading model… %1$d of %2$d MB</string>
+    <string name="setup_model_preparing">Preparing the download…</string>
+    <string name="setup_model_waiting_wifi">Waiting for Wi-Fi…</string>
+    <string name="setup_model_verifying">Checking the model…</string>
+    <string name="setup_model_done">Model downloaded</string>
+    <!-- The three short lines a download failure is said with, whichever precise reason sits behind Details. -->
+    <string name="setup_model_failed_connection">No internet connection</string>
+    <string name="setup_model_failed_space">Not enough free space</string>
+    <string name="setup_model_failed_source">Model source unavailable</string>
+    <string name="setup_model_retry">Retry</string>
+    <string name="setup_model_details">Details</string>
+    <string name="setup_model_hide">Hide</string>
 
-    <!-- The speech model, in setup and in Dictation -->
-    <string name="model_title">Speech model</string>
-    <string name="model_ready">Runs on this phone, even offline</string>
-    <string name="model_available">Using the smaller built-in model</string>
-    <string name="model_stopped">Download stopped. Using the smaller built-in model.</string>
-    <string name="model_no_connection">No connection. Using the smaller built-in model.</string>
-    <string name="model_no_space">Not enough storage. Using the smaller built-in model.</string>
-    <string name="model_loading">Downloading 190 MB · %1$d%%</string>
-    <!-- On mobile data or a metered Wi-Fi: the download waits for Wi-Fi unless the person taps model_use_mobile_data. -->
-    <string name="model_waiting_wifi">190 MB. Starts by itself on Wi-Fi.</string>
-    <string name="model_use_mobile_data">Use mobile data</string>
-    <string name="model_download">Download</string>
-    <string name="model_try_again">Try again</string>
+    <!-- Settings › Dictation › Fluid Speech Pro: the on-device model, downloaded from a manifest of the person's
+         choosing or copied to the phone by hand, never bundled in the APK. The missing-files line is what setup and
+         the keyboard's note both point at. -->
+    <string name="dictation_model_fluid">Fluid Speech Pro</string>
+    <string name="dictation_model_fluid_detail">Russian and English, on this phone.</string>
+    <string name="dictation_model_present">Files found · %1$s · /sdcard/Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro</string>
+    <string name="dictation_model_missing">Model not loaded. Download it below, or copy its files to Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro</string>
+    <!-- The download: its button and its live lines (the same text the notification shows), why one failed, the
+         Wi-Fi-only switch, the manifest address (Model source) and the channel the notification lives in. -->
+    <string name="dictation_model_download">Download model</string>
+    <string name="dictation_model_download_note">About 850 MB, over Wi-Fi by default</string>
+    <string name="dictation_model_progress">Downloading · %1$s · %2$d%%</string>
+    <string name="dictation_model_checking">Reading the manifest…</string>
+    <string name="dictation_model_waiting_wifi">Waiting for Wi-Fi…</string>
+    <string name="dictation_model_verifying">Verifying…</string>
+    <string name="dictation_model_failed">Download didn’t finish — %1$s.</string>
+    <string name="dictation_model_failed_manifest">the manifest couldn’t be read</string>
+    <string name="dictation_model_failed_space">not enough free space, about %1$s needed</string>
+    <string name="dictation_model_failed_http">the server answered HTTP %1$d</string>
+    <string name="dictation_model_failed_hash">%1$s didn’t match its checksum</string>
+    <string name="dictation_model_failed_connection">the connection was lost</string>
+    <string name="dictation_model_failed_storage">this phone has no storage to write to</string>
+    <string name="dictation_model_failed_move">the files couldn’t be moved into place</string>
+    <string name="dictation_model_failed_private">plain http only to a private address</string>
+    <string name="dictation_model_delete">Delete model</string>
+    <string name="dictation_model_delete_confirm">Delete the model’s files from this phone?</string>
+    <string name="dictation_model_wifi_only">Download over Wi-Fi only</string>
+    <string name="dictation_model_wifi_only_detail">The download waits for Wi-Fi and resumes by itself after a drop</string>
+    <string name="dictation_model_source">Model source</string>
+    <string name="dictation_model_source_hint">Manifest address, like https://example.com/models/manifest.json — empty for the default</string>
+    <string name="dictation_model_source_default">Using %1$s</string>
+    <string name="dictation_model_notification_channel">Model download</string>
 
     <!-- Home -->
     <string name="home_ready">Ready</string>
-    <string name="home_ready_downloading">Ready · speech model %1$d%%</string>
+    <!-- The card on top of Home while the model's files are missing and nothing is downloading them: one
+         button, and the download's friendly line and bar once it runs. -->
+    <string name="home_model_card">Download the speech model</string>
     <plurals name="home_finish_setup">
         <item quantity="one">Finish setup · %d step</item>
         <item quantity="other">Finish setup · %d steps</item>
@@ -73,6 +117,8 @@
     <string name="home_cancel">Cancel</string>
     <string name="home_copy">Copy</string>
     <string name="home_copied">Copied</string>
+    <!-- The build's own mark at the foot of Home: the name, the version, its build number, the commit and the day. -->
+    <string name="home_version">%1$s %2$s (on Hex %3$s, build %4$d) · %5$s · %6$s</string>
     <string name="home_clear">Clear</string>
     <string name="home_keyboard_settings">Keyboard settings</string>
     <string name="home_run_setup">Run setup again</string>
@@ -80,6 +126,7 @@
     <!-- Settings -->
     <string name="settings_dictation">Dictation</string>
     <string name="settings_keyboard">Keyboard</string>
+    <string name="settings_appearance">Appearance</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_style">Style</string>
     <string name="style_polished">Polished</string>
@@ -89,8 +136,6 @@
     <string name="settings_automatic">Automatic</string>
     <string name="settings_dictation_language">Dictation language</string>
     <string name="dictation_language_automatic_detail">Follows the keyboard layout, else the phone’s language</string>
-    <!-- Between language names in a list, each in its own language: "English, Español". -->
-    <string name="language_list_separator">", "</string>
     <string name="dictation_lowercase">Lowercase</string>
     <string name="dictation_lowercase_detail">Lowercases everything</string>
     <string name="dictation_format_lists">Format lists</string>
@@ -99,26 +144,83 @@
     <string name="dictation_spoken_punctuation_detail">Say “comma” or “question mark” for the mark</string>
     <string name="dictation_end_with_period">End with a period</string>
     <string name="dictation_end_with_period_detail">Off drops the final period, keeps ? and !</string>
-    <string name="settings_translate">Translate what I say</string>
-    <string name="settings_translate_detail">Speak Spanish, Hex writes English</string>
-    <string name="settings_translate_heard">Spanish Hex hears is written in English; other languages as spoken</string>
-    <string name="settings_translate_needs_spanish">Spanish to English only. Set Dictation language to Español to use it</string>
+    <!-- Settings › Dictation › Maximum recording length: the choices, and what the value column shows. -->
+    <string name="dictation_limit">Maximum recording length</string>
+    <string name="dictation_limit_detail">A dictation stops itself at this length and transcribes what it heard</string>
+    <plurals name="dictation_limit_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
     <string name="settings_clean">Clean up what I say</string>
     <string name="settings_clean_detail">Drops ums, repeats and corrected words</string>
     <string name="dictation_vocabulary">Custom vocabulary</string>
     <string name="dictation_vocabulary_detail">Spell names and terms your way</string>
     <string name="dictation_vocabulary_hint">One name or term per line</string>
+    <!-- Settings › Dictation › Network server (desktop Hex's network_asr.url): an OpenAI-compatible transcriber the
+         person runs themselves; the phone's model answers whenever the server can't be reached. -->
+    <string name="network_server">Network server</string>
+    <string name="network_server_detail">Dictate through your own speech server; this phone’s model answers when it can’t be reached</string>
+    <string name="network_server_hint">Server address, like 192.168.1.74</string>
+    <string name="network_server_address_help">The server’s address on your network — a name or an IP</string>
+    <string name="network_server_scheme">Only the host or IP — no http://, no port, no password</string>
+    <string name="network_server_bad_port">Port is a number from 1 to 65535</string>
+    <string name="network_server_private">Plain http only to a private address: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, localhost, or a .lan or .local name</string>
+    <!-- Under the address, from a probe of the server's /v1/models. -->
+    <string name="network_server_setup">Server</string>
+    <string name="network_protocol">Protocol</string>
+    <string name="network_protocol_http">HTTP (home network)</string>
+    <string name="network_protocol_https">HTTPS</string>
+    <string name="network_protocol_wyoming">Wyoming (as Home Assistant)</string>
+    <string name="network_port">Port</string>
+    <string name="network_server_check">Check</string>
+    <string name="network_server_checking">Checking…</string>
+    <string name="network_server_answers">Server answers</string>
+    <string name="network_server_no_answer">No answer from %1$s</string>
+    <string name="network_server_answers_model">Server answers · model %1$s</string>
     <string name="settings_keyboard_layout">Keyboard layout</string>
     <string name="settings_layout_follows">Follows dictation · %1$s</string>
     <string name="settings_layout_automatic_detail">Follows your dictation language</string>
     <string name="settings_keyboard_height">Height</string>
-    <string name="keyboard_height_extra_short">Extra short</string>
-    <string name="keyboard_height_short">Short</string>
-    <string name="keyboard_height_mid_short">Mid-short</string>
-    <string name="keyboard_height_normal">Normal</string>
-    <string name="keyboard_height_mid_tall">Mid-tall</string>
-    <string name="keyboard_height_tall">Tall</string>
-    <string name="keyboard_height_extra_tall">Extra tall</string>
+    <!-- Settings › Keyboard: the space bar's hold and swipe, the emoji key's place, the strip's top row. -->
+    <string name="settings_space_hold">Hold space to dictate</string>
+    <string name="settings_space_hold_detail">Hold the space bar, speak, let go: the hold records and the lift finishes</string>
+    <string name="settings_space_swipe">Swipe on space switches language</string>
+    <string name="settings_space_swipe_on">A slide left or right switches the language</string>
+    <string name="settings_space_swipe_off">A slide moves the cursor along the line</string>
+    <string name="settings_emoji_key">Emoji key</string>
+    <string name="settings_emoji_key_detail">Where the emoji key shows</string>
+    <string name="emoji_key_layout">In the layout</string>
+    <string name="emoji_key_strip">In the top row</string>
+    <string name="emoji_key_both">Both</string>
+    <!-- The emoji panel's favourites: the row above the picker, held emoji gathered. -->
+    <string name="emoji_favorites">Favorites</string>
+    <string name="settings_top_row">Top row</string>
+    <string name="settings_top_row_detail">The buttons above the keys: show, hide and order them</string>
+    <string name="top_row_note">The buttons show in the suggestion strip while it has nothing else to show</string>
+    <string name="top_row_menu_key">Hex menu button</string>
+    <string name="top_row_menu_key_note">The “Hex menu ›” button in the top row. Hidden, the menu opens by holding Enter</string>
+    <string name="top_row_menu_icon">Icon only</string>
+    <string name="top_row_menu_with_label">Icon with label</string>
+    <string name="top_row_arrows_side">Arrows ← →</string>
+    <string name="top_row_arrows_up_down">Arrows ↑ ↓</string>
+    <string name="top_row_gap">Empty space</string>
+    <string name="top_row_gap_note">Stretches across the row: the buttons above it sit at its left end, those below at its right</string>
+    <string name="top_row_drag">Drag to reorder</string>
+    <!-- Settings › Keyboard › Top row › Alignment: where the buttons sit with no empty space between them. -->
+    <string name="top_row_alignment">Alignment</string>
+    <string name="top_row_alignment_detail">Where the buttons sit while the empty space isn’t there to stretch between them</string>
+    <string name="top_row_align_start">Left</string>
+    <string name="top_row_align_center">Center</string>
+    <string name="top_row_align_end">Right</string>
+    <!-- Settings › Keyboard › Top row › Hex button: the strip's own key. -->
+    <string name="hex_key_place">Hex button</string>
+    <string name="hex_key_place_detail">Where the Hex key sits; hidden, dictation starts from the space bar’s hold or the menu Enter holds</string>
+    <string name="hex_key_place_right">Right</string>
+    <string name="hex_key_place_left">Left</string>
+    <string name="hex_key_place_between">Between the arrows</string>
+    <string name="hex_key_place_needs_arrows">Turn on the arrows ← → above</string>
+    <string name="hex_key_place_hidden">Hidden</string>
+    <string name="hex_key_place_only_menu">Dictation will be available only from Enter’s menu</string>
     <string name="settings_autocorrect">Autocorrect</string>
     <string name="settings_autocorrect_detail">Fixes typos when you press space</string>
     <string name="settings_spatial">Spatial autocorrect</string>
@@ -129,6 +231,27 @@
     <string name="settings_swear_words_detail">Slurs are never suggested</string>
     <string name="settings_personal_dictionary">Personal dictionary</string>
     <string name="settings_personal_dictionary_detail">Words autocorrect keeps and suggests</string>
+    <!-- Settings › Keyboard › Личный словарь's own screen: the search, the word form and its parts. -->
+    <string name="dictionary_search">Search</string>
+    <string name="dictionary_add">Add a word</string>
+    <string name="dictionary_word">Word</string>
+    <string name="dictionary_shortcut">Shortcut (optional)</string>
+    <string name="dictionary_shortcut_help">Type the shortcut and the keyboard offers the whole word. For example, “thx” → “thanks”.</string>
+    <string name="dictionary_language">Language</string>
+    <string name="dictionary_language_all">All languages</string>
+    <string name="dictionary_language_ru">Русский</string>
+    <string name="dictionary_language_en">English</string>
+    <string name="dictionary_save">Save</string>
+    <string name="dictionary_delete">Delete</string>
+    <string name="dictionary_delete_confirm">Delete this word?</string>
+    <string name="dictionary_empty">No words here yet</string>
+    <string name="dictionary_duplicate">The dictionary already keeps that word</string>
+    <string name="dictionary_too_long">Up to 48 characters</string>
+    <string name="dictionary_denied">Android won’t let Hex read the personal dictionary here. Add the word in the phone’s own screen instead.</string>
+    <string name="dictionary_open_system">Open in Android’s settings</string>
+    <!-- Leaving a form with changes unsaved, here and at the network server. -->
+    <string name="changes_unsaved">Save changes?</string>
+    <string name="changes_discard">Discard</string>
     <string name="settings_popups">Key pop-ups</string>
     <string name="settings_popups_detail">Shows the letter above your finger</string>
     <string name="settings_haptics">Haptics</string>
@@ -138,45 +261,30 @@
     <!-- Hex Preview has its own copy, with its update check (src/preview/res/values): edit both. -->
     <string name="settings_privacy_detail">Hex turns speech into text on this phone and never uploads your voice or what you type with its keyboard. It keeps no keystrokes or transcripts.</string>
     <string name="settings_privacy_labs">Some labs keep something on this phone, only once you turn them on, and never send it:</string>
+    <!-- Shown while Settings › Dictation › Network server is on, beside the promise above, which holds without it. -->
+    <string name="settings_privacy_network">With Dictation’s Network server on, each dictation’s audio goes to the server you named while it can be reached; the phone’s model answers when it can’t. Nothing else is sent with it.</string>
     <string name="settings_privacy_lab_fixes">The word pairs you corrected after dictating. Delete what Hex learned in Labs removes them.</string>
     <string name="settings_privacy_lab_touch">An average of where you tap each key. Delete what Hex learned in Labs removes it.</string>
-    <string name="settings_privacy_lab_model">Only how long your recent dictations took to transcribe against how long you spoke, and a few counts, never words or audio. Turning it off deletes them.</string>
     <string name="settings_privacy_lab_clipboard">Reads what you copy and keeps the last 20 texts, each for an hour unless you pin it, skipping text an app marks as sensitive and anything copied while a password field is open. Turning it off deletes them.</string>
     <string name="settings_privacy_lab_words">The words from a file you choose to import. Turning it off stops the suggestions; Remove imported words deletes them.</string>
     <string name="settings_privacy_feedback">Feedback leaves the phone only when you tap Send in Send feedback: then your message, the pictures you keep, your email if you add one and details about Hex and this phone go to Anomaly’s feedback inbox (Bellhop). Your dictations, recordings, vocabulary and corrections are never included.</string>
     <string name="settings_privacy_updates"></string>
+    <!-- Settings › Приватность › the look for a new original Hex (the base Hex RU builds on). -->
+    <string name="upstream_check">Tell of a new Hex</string>
+    <string name="upstream_check_detail">Once a day, asks GitHub for the latest version number of the original Hex and sends nothing else</string>
+    <string name="upstream_check_now">Check now</string>
+    <string name="upstream_checking">Checking…</string>
+    <string name="upstream_current">Hex %1$s is still the newest</string>
+    <string name="upstream_available">A new Hex %1$s is out</string>
+    <string name="upstream_check_failed">The check failed; try again</string>
+    <string name="upstream_base">This Hex RU is built on Hex %1$s</string>
+    <string name="upstream_channel">New Hex</string>
+    <string name="upstream_notice_title">Hex %1$s is out</string>
+    <string name="upstream_notice_text">The base of Hex RU: %1$s</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_licences">Open-source licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
-    <!-- Labs › Dictation › Faster English dictation. Never name a speech engine or model in these. %1$d: the download's
-         size in MB (ModelStore.english). -->
-    <string name="fast_english">Faster English dictation</string>
-    <string name="fast_english_detail">Several times faster after a one-time %1$d MB download. Other languages are unchanged.</string>
-    <string name="fast_english_download">Download %1$d MB</string>
-    <string name="fast_english_loading">Downloading %1$d MB · %2$d%%</string>
-    <string name="fast_english_ready">Ready · %1$d MB</string>
-    <string name="fast_english_delete">Delete download</string>
-    <string name="fast_english_stopped">Download stopped</string>
-    <string name="fast_english_no_connection">No connection</string>
-    <string name="fast_english_no_space">Not enough storage</string>
-    <!-- Dictation › Speech model, while Faster English dictation is on and downloaded. -->
-    <string name="fast_english_in_use">English uses faster dictation (Labs).</string>
-    <!-- On mobile data or a metered Wi-Fi, as model_waiting_wifi: the download waits for Wi-Fi unless the person taps
-         model_use_mobile_data, whether a tap or Labs › Pick the English model for this phone asked for it. -->
-    <string name="fast_english_waiting_wifi">%1$d MB. Starts by itself on Wi-Fi.</string>
-    <!-- Dictation › Speech model, when Labs › Pick the English model for this phone chose faster English dictation: what is
-         true now. Proposals for Ryan's wording. -->
-    <string name="fast_english_chosen">English uses faster dictation, chosen for this phone.</string>
-    <string name="fast_english_chosen_waiting">Faster English dictation chosen for this phone: %1$d MB, starts by itself on Wi-Fi.</string>
-    <string name="fast_english_chosen_loading">Faster English dictation chosen for this phone: downloading %1$d MB · %2$d%%</string>
-    <!-- %1$s: fast_english_stopped, fast_english_no_connection or fast_english_no_space. -->
-    <string name="fast_english_chosen_problem">Faster English dictation chosen for this phone: %1$s</string>
-    <!-- Labs › Dictation › Pick the English model for this phone, off by default. %1$d: the download's size in MB. -->
-    <string name="pick_model">Pick the English model for this phone</string>
-    <string name="pick_model_detail">If English dictation is slow here, Hex downloads its faster English model (%1$d MB) on Wi-Fi and uses it.</string>
-    <string name="listen_for_language">Automatic listens for the language</string>
-    <string name="listen_for_language_detail">Dictates in the language you speak, out of your keyboard’s and phone’s languages.</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never
          the dictation. -->
     <string name="learn_fixes">Learn from my fixes</string>
@@ -192,7 +300,11 @@
     <string name="emoji_suggestions">Emoji suggestions</string>
     <string name="emoji_suggestions_detail">Show an emoji for the English word you type, such as 😊 for “smile”</string>
     <string name="signature">Signature</string>
-    <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex”</string>
+    <string name="signature_detail">Add a line to the end of each dictation, such as “Sent from Hex RU”</string>
+    <string name="preview_keyboard">Preview the keyboard</string>
+    <string name="preview_choose_hex">Choose Hex RU as the default keyboard to see it here</string>
+    <string name="preview_choose">Choose</string>
+    <string name="signature_default">Sent from Hex RU</string>
     <string name="signature_one_line">Use one line</string>
     <string name="signature_too_long">Use 200 characters or fewer</string>
     <string name="letter_symbols">Symbols on letter keys</string>
@@ -201,8 +313,6 @@
     <string name="number_row_detail">Shows 1–0 above the letters</string>
     <string name="local_currency">Local currency</string>
     <string name="local_currency_detail">Uses your region’s currency on the ?123 page and d’s held symbol instead of $</string>
-    <string name="keyboard_tools">Keyboard tools</string>
-    <string name="keyboard_tools_detail">Emoji, paste, settings and undo in the suggestion strip</string>
     <string name="smart_quotes">Smart quotes</string>
     <string name="smart_quotes_detail">Types ’ ‘ “ ” for \' and \"</string>
     <string name="swipe_delete_letters">Delete swiped words letter by letter</string>
@@ -248,19 +358,106 @@
     <string name="voice_only_detail">Lets you switch to Hex just to dictate from another keyboard, then switches back</string>
     <string name="voice_bar_from_menu">Voice bar from the Hex menu</string>
     <string name="voice_bar_from_menu_detail">Adds Voice only to the Hex menu, which folds the keys into a small dictation bar in the same field</string>
-    <string name="hex_key_left">Hex key on the left</string>
-    <string name="hex_key_left_detail">Moves the Hex key you hold to talk to the left end of the suggestion strip</string>
     <string name="volume_in_menu">Volume in the Hex menu</string>
     <string name="volume_in_menu_detail">Adds Volume to the Hex menu, which opens the phone’s volume controls</string>
-    <!-- Labs › Keyboard › Key colors, iPhone Hex's words. -->
+    <!-- Settings › Оформление › Theme: ready themes for the whole board — the keys and the background — and Own photo. -->
+    <string name="theme">Theme</string>
+    <string name="theme_note">Colours the keys and the board together</string>
+    <string name="theme_system">System</string>
+    <string name="theme_night">Night</string>
+    <string name="theme_day">Day</string>
+    <string name="theme_ocean">Ocean</string>
+    <string name="theme_forest">Forest</string>
+    <string name="theme_sunset">Sunset</string>
+    <!-- Settings › Оформление › Keyboard background: what sits under the keys, apart from any theme. -->
+    <string name="background">Keyboard background</string>
+    <string name="background_none">None</string>
+    <string name="background_color">Colour</string>
+    <string name="background_photo">Own photo</string>
+    <string name="background_pick">Choose photo</string>
+    <string name="background_pick_note">The system picker hands the picture over with no permission, and a copy stays on this phone</string>
+    <string name="background_kept">The picture stays on this phone; choose another to replace it</string>
+    <string name="background_dim">Dimming</string>
+    <string name="background_blur">Blur</string>
+    <!-- Settings › Оформление › Key colors and the keys' look, iPhone Hex's words where it has them. -->
     <string name="key_colors">Key colors</string>
+    <string name="key_colors_replace">The chosen colors replace the theme’s key colors; Automatic keeps the theme’s</string>
     <string name="key_color">Color</string>
+    <string name="key_borders">Key borders</string>
+    <string name="key_borders_detail">Draws a rim around each key</string>
+    <string name="key_corner">Corner rounding</string>
+    <string name="letter_size">Letter size</string>
+    <string name="letter_size_detail">Letters, symbols on ?123 and =\\&lt;, service keys and corner hints</string>
+    <string name="digit_size">Digit size</string>
+    <string name="digit_size_detail">The 1–0 row above the letters and the phone and PIN pads</string>
+    <string name="key_hints">Corner hints</string>
+    <string name="key_hints_detail">The small digits and symbols in the keys’ corners</string>
+    <!-- The keys' sound and taps. -->
+    <string name="key_sound">Sound on key press</string>
+    <string name="key_sound_detail">Hex’s own key click, at the volume below</string>
+    <string name="key_sound_vibrate">Click in vibrate mode</string>
+    <string name="key_sound_vibrate_detail">The click sounds while the phone vibrates for calls, too; a fully silent phone, and Do Not Disturb without sounds, stay quiet</string>
+    <string name="sound_set">Sound</string>
+    <string name="sound_set_click">Click</string>
+    <string name="sound_set_soft">Soft</string>
+    <string name="sound_set_mechanical">Mechanical keyboard</string>
+    <string name="sound_set_typewriter">Typewriter</string>
+    <string name="sound_set_bubble">Bubble</string>
+    <string name="sound_set_drop">Drop</string>
+    <string name="sound_volume">Sound volume</string>
+    <string name="haptic_strength">Vibration strength</string>
+    <!-- Settings › Оформление › One-handed keyboard: its choices, and the arrow that gives the keys their width back. -->
+    <string name="one_handed">One-handed keyboard</string>
+    <string name="one_handed_detail">Narrows the keys to one side of the screen; the arrow beside them brings them back</string>
+    <string name="one_hand_off">Off</string>
+    <string name="one_hand_left">Left</string>
+    <string name="one_hand_right">Right</string>
+    <string name="one_hand_restore">Full-width keyboard</string>
     <string name="key_color_black">Black</string>
     <string name="key_color_white">White</string>
     <string name="key_color_navy">Navy</string>
     <string name="key_color_forest">Forest</string>
     <string name="key_color_ember">Ember</string>
     <string name="key_color_burgundy">Burgundy</string>
+    <!-- Settings › Оформление › Kids' style: the keys' figures, one kind or the four taking turns. -->
+    <string name="key_shape_plain">Plain</string>
+    <string name="key_shape_circle">Circle</string>
+    <string name="key_shape_square">Rounded square</string>
+    <string name="key_shape_cloud">Cloud</string>
+    <string name="key_shape_heart">Heart</string>
+    <string name="key_shape_star">Star</string>
+    <string name="key_shape_drop">Drop</string>
+    <string name="key_group_letters">Letters</string>
+    <string name="key_group_digits">Digits</string>
+    <string name="key_group_service">Service keys</string>
+    <string name="key_group_space">Space</string>
+    <string name="key_group_enter">Enter</string>
+    <string name="key_forge">Key constructor</string>
+    <string name="key_forge_detail">Shape, colour and transparency of any key or group of keys</string>
+    <string name="key_forge_intro">Tap a key in the preview to set it by itself, or choose a group of keys below. A tap still lands on the whole key, whatever shape it wears</string>
+    <string name="key_forge_this_key">Key “%s”</string>
+    <string name="key_forge_shape">Shape</string>
+    <string name="key_forge_fill">Key colour</string>
+    <string name="key_forge_fill_bad">A colour reads as #RRGGBB, six hex digits</string>
+    <string name="key_forge_alpha">Transparency</string>
+    <string name="key_forge_ink">Label colour</string>
+    <string name="key_forge_ink_auto">Auto</string>
+    <string name="key_forge_reset">Reset this choice</string>
+    <string name="key_forge_own_color">Own colour…</string>
+    <string name="color_picker_hue">Hue and saturation</string>
+    <string name="color_picker_value">Brightness</string>
+    <string name="key_forge_reset_all">Reset everything</string>
+    <!-- Settings › Оформление › Own hold symbols: a held key's own options. -->
+    <string name="own_holds">Own hold symbols</string>
+    <string name="own_holds_detail">Your own symbols and strings a held key offers, before the standard ones</string>
+    <string name="own_holds_intro">For any letter, digit or symbol key: hold options of your own, one a line. A held key offers them first, before its standard ones, and the first sits in the key’s corner.</string>
+    <string name="own_holds_key_hint">Key: a letter, digit or symbol</string>
+    <string name="own_holds_options_hint">Options, one a line</string>
+    <string name="own_holds_problem_letter">Type one letter</string>
+    <string name="own_holds_problem_key">No key of the rows, digits or symbol pages shows that</string>
+    <string name="own_holds_problem_options">Type at least one option</string>
+    <string name="own_holds_problem_many">At most %1$d options</string>
+    <string name="own_holds_problem_long">Each option up to %1$d characters</string>
     <string name="test_keyboard_on_home">Test keyboard on Home</string>
     <string name="test_keyboard_on_home_detail">Puts the Test keyboard field on Home instead of the Keyboard page</string>
     <!-- Hex words files and Custom vocabulary's Word replacements (docs/specs/hex-words.md). -->

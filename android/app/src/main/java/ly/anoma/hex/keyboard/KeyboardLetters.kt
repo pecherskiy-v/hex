@@ -13,6 +13,9 @@ internal object KeyboardLetters {
         "fr" to listOf("azertyuiop", "qsdfghjklm", "wxcvbn'"),
         "it" to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
         "pt" to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+        // Russian's ЙЦУКЕН, as Gboard draws it: eleven keys on rows 1 and 2, nine between shift and
+        // delete. Ъ and Ё are not keys of their own: ь and е hold them (LetterFeedback).
+        "ru" to listOf("йцукенгшщзх", "фывапролджэ", "ячсмитьбю"),
     )
 
     /** The number row's digits, in the order Gboard's row 1 holds them. */
