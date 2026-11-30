@@ -140,6 +140,85 @@ final class SwipeDecoderTests: XCTestCase {
         XCTAssertTrue(en.decode([h, CGPoint(x: h.x + 4, y: h.y)], keys: keys).isEmpty)
         XCTAssertTrue(en.decode([h], keys: keys).isEmpty)
     }
+
+    func testDoubleLetterMicroLoopsAndKeyHoldsDisambiguateSharedPaths() throws {
+        let (en, keys) = try decoder(.english)
+        let loopRadius = keys.pitch.width * 0.28
+
+        func looped(_ word: String, repeating index: Int) -> [CGPoint] {
+            var centres: [CGPoint] = []
+            for ch in word {
+                if let c = keys.centres[ch], centres.last != c { centres.append(c) }
+            }
+            var pts = [centres[0]]
+            for (segIdx, (a, b)) in zip(centres, centres.dropFirst()).enumerated() {
+                let steps = max(1, Int((hypot(b.x - a.x, b.y - a.y) / 6).rounded(.up)))
+                for s in 1...steps {
+                    let t = CGFloat(s) / CGFloat(steps)
+                    pts.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+                }
+                if segIdx + 1 == index {
+                    for s in 1...14 {
+                        let theta = (2 * .pi * CGFloat(s)) / 14
+                        pts.append(CGPoint(x: b.x + loopRadius * (cos(theta) - 1), y: b.y + loopRadius * sin(theta)))
+                    }
+                }
+            }
+            return pts
+        }
+
+        // Micro-loops select the doubled-letter reading without disturbing plain straight swipes.
+        XCTAssertEqual(en.decode(looped("to", repeating: 1), keys: keys).first?.text, "too")
+        XCTAssertEqual(en.decode(looped("of", repeating: 1), keys: keys).first?.text, "off")
+        XCTAssertEqual(en.decode(looped("pol", repeating: 2), keys: keys).first?.text, "poll")
+        XCTAssertEqual(en.decode(looped("pol", repeating: 1), keys: keys).first?.text, "pool")
+        XCTAssertEqual(en.decode(looped("red", repeating: 1), keys: keys).first?.text, "reed")
+        XCTAssertEqual(en.decode(looped("fed", repeating: 1), keys: keys).first?.text, "feed")
+        XCTAssertEqual(en.decode(looped("hel", repeating: 1), keys: keys).first?.text, "heel")
+        XCTAssertEqual(en.decode(looped("tre", repeating: 2), keys: keys).first?.text, "tree")
+
+        // Stationary final-key hold before lift selects "too" and "off".
+        let (toPts, toTimes) = SwipePath.timed("to", keys: keys, pausingOn: [])
+        var heldPts = toPts
+        var heldTimes = toTimes
+        heldPts.append(toPts[toPts.count - 1])
+        heldTimes.append(toTimes[toTimes.count - 1] + 0.14)
+        XCTAssertEqual(en.decode(heldPts, times: heldTimes, keys: keys).first?.text, "too")
+        XCTAssertEqual(en.decode(toPts, times: toTimes, keys: keys).first?.text, "to")
+    }
+
+    func testElevenColumnSwipePitchMatchesDrawnCharacterKeys() {
+        let german = KeyboardLayout(width: 402, language: .german)
+        XCTAssertEqual(german.swipePitch, german.characterWidth + german.metrics.gap, accuracy: 0.01)
+        XCTAssertLessThan(german.swipePitch, german.letterWidth + german.metrics.gap - 2.0)
+    }
+
+    func testCoalescedSubFrameSamplesReachSwipeTypingStroke() throws {
+        let target = FixtureTextTarget()
+        let defaults = UserDefaults(suiteName: "SwipeCoalesced-\(UUID().uuidString)")!
+        let engine = FullKeyboardEngine(
+            target: target,
+            autocorrect: AutocorrectEngine(learnedWords: LearnedWordsStore(defaults: defaults))
+        )
+        engine.width = 390
+        engine.configureForField()
+        let swipe = SwipeTyping(engine: engine, model: try XCTUnwrap(TypingDecoderModel.bundled("en")))
+        let pts = SwipePath.through("tired", keys: engine.swipeKeys)
+        engine.touchBegan(id: 1, at: pts[0])
+        swipe.began(id: 1, at: pts[0], time: 10.0)
+        // Feed intermediate points as 240 Hz coalesced samples with a dwell on 'r', and only the end point as frame move.
+        let rCentre = try XCTUnwrap(engine.swipeKeys.centres["r"])
+        var t = 10.0
+        for p in pts.dropFirst().dropLast() {
+            let nearR = hypot(p.x - rCentre.x, p.y - rCentre.y) < 4
+            t += nearR ? 0.16 : 0.008
+            swipe.recordCoalesced(id: 1, point: p, time: t)
+        }
+        t += 0.008
+        _ = swipe.moved(id: 1, to: pts[pts.count - 1], time: t)
+        swipe.ended(id: 1, at: pts[pts.count - 1], time: t + 0.008)
+        XCTAssertEqual(target.text.lowercased(), "tired")
+    }
 }
 
 /// Swipes for tests: straight strokes through the centres of a word's keys.
