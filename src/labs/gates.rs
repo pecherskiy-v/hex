@@ -462,6 +462,40 @@ pub fn middle_mouse_dictation() -> bool {
     feature_on(Feature::MiddleMouseDictation)
 }
 
+/// Labs › Quick layout switch: the recorded chord switches at once to the
+/// next enabled keyboard input source (macOS; read by the event tap on each
+/// key and flags edge, by the Caps Lock machinery on each press, and where
+/// the frontmost app is observed).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn quick_layout_switch() -> bool {
+    feature_on(Feature::QuickLayoutSwitch)
+}
+
+/// The one recorded chord Labs › Quick layout switch switches on, or `None`
+/// while the lab is off or nothing is recorded (macOS; read by the event tap
+/// on each key and flags edge and by the Caps Lock machinery on each press).
+/// While it is `None` nothing is intercepted at all, even with the lab on.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn layout_switch_chord() -> Option<crate::app_settings::RuntimeHotkey> {
+    feature_on(Feature::QuickLayoutSwitch)
+        .then(|| {
+            LAYOUT_SWITCH_CHORD
+                .read()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+        })
+        .flatten()
+        .map(|binding| binding.runtime())
+}
+
+/// Whether each app keeps the input source it had while Labs › Quick layout
+/// switch is on (macOS; read where the frontmost app is observed).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn layout_switch_remember_per_app() -> bool {
+    ensure_loaded();
+    LAYOUT_SWITCH_REMEMBER.load(Ordering::Acquire)
+}
+
 /// A spoken trigger phrase inside a dictation turns what follows it into a
 /// one-off instruction for the mode's OpenCode model (read as each
 /// dictation's processing starts). An organization's

@@ -314,6 +314,16 @@ pub fn listen(
         paste_lab.sync(crate::paste::recent::enabled());
         let caps_lock_on = crate::labs::caps_lock_dictation();
         caps_lock.set_enabled(caps_lock_on);
+        // Labs › Quick layout switch, its recorded chord naming Caps Lock as
+        // its key, borrows the Caps Lock machinery: a press matching the
+        // chord switches and resets the lock, every other press is left
+        // alone, and Caps Lock dictation keeps the key while it is on. With
+        // no chord recorded, nothing is intercepted at all.
+        caps_lock.set_intercept(
+            crate::labs::layout_switch_chord().is_some_and(|chord| {
+                chord.key_code == Some(crate::app_settings::CAPS_LOCK_KEY_CODE)
+            }),
+        );
         // Turning the lab off mid-capture cancels it, as unbinding the
         // second shortcut does.
         if !caps_lock_on && hotkeys.stop_caps_lock() {

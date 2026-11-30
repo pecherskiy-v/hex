@@ -19,6 +19,16 @@
 //! macOS's control. The system Caps Lock state is reset off through the
 //! `IOHIDSystem` parameter connection on every AlphaShift change, so a press
 //! never uppercases what follows.
+//!
+//! Labs › Quick layout switch borrows the same machinery while its recorded
+//! chord names Caps Lock as its key and Caps Lock dictation is off: a
+//! confirmed press whose event flags match the chord switches the layout and
+//! resets the lock, and every other Caps Lock press (plain Caps Lock against
+//! a Shift+Caps Lock chord, say) is left completely alone — no switch, no
+//! reset, nothing swallowed — so another utility may keep plain Caps Lock.
+//! While Caps Lock dictation is on it keeps every Caps Lock press for
+//! itself, matching presses whatever modifiers are held, and the layout
+//! switch ignores the key until it's turned off.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -28,7 +38,7 @@ use std::sync::LazyLock;
 #[cfg(target_os = "macos")]
 use std::sync::Mutex;
 #[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 #[cfg(target_os = "macos")]
 use std::sync::mpsc::Sender;
 
@@ -264,6 +274,53 @@ impl PressGate {
 #[cfg(target_os = "macos")]
 pub(crate) static ENABLED: AtomicBool = AtomicBool::new(false);
 
+/// Whether another consumer wants Caps Lock intercepted: Labs › Quick layout
+/// switch, while its recorded chord names Caps Lock as its key. Caps Lock
+/// dictation keeps every press for itself while it is on, so the intercept
+/// only decides presses while that lab is off.
+#[cfg(target_os = "macos")]
+static INTERCEPT: AtomicBool = AtomicBool::new(false);
+
+/// The modifier flags of the AlphaShift edge last seen by the tap: what a
+/// confirmed Caps Lock press is matched against, since the HID side of the
+/// confirmation carries no flags.
+#[cfg(target_os = "macos")]
+static EDGE_FLAGS: AtomicU64 = AtomicU64::new(0);
+
+/// Records whether Labs › Quick layout switch wants the Caps Lock machinery,
+/// as the listener's pass reconciles it with its own switch.
+#[cfg(target_os = "macos")]
+pub(crate) fn set_intercept(on: bool) {
+    INTERCEPT.store(on, Ordering::Release);
+}
+
+/// Whether any consumer wants Caps Lock: dictation, or the layout switch.
+#[cfg(target_os = "macos")]
+fn active() -> bool {
+    ENABLED.load(Ordering::Acquire) || INTERCEPT.load(Ordering::Acquire)
+}
+
+/// A confirmed Caps Lock press goes to whichever consumer takes it: Caps Lock
+/// dictation while it is on, else the layout switch, whose recorded chord
+/// decides from the press event's flags whether the press is its. Returns
+/// whether the consumer wants the software lock reset afterwards: always for
+/// dictation, and for the layout switch only a press it took.
+#[cfg(target_os = "macos")]
+fn confirmed(pressed: CaptureInstant) -> bool {
+    let flags = EDGE_FLAGS.load(Ordering::Acquire);
+    if ENABLED.load(Ordering::Acquire) {
+        send_press(pressed);
+        return true;
+    }
+    match crate::layout_switch::caps_lock_press(crate::labs::layout_switch_chord(), flags) {
+        crate::layout_switch::CapsLockPress::Switch => {
+            crate::layout_switch::caps_lock_pressed();
+            true
+        }
+        crate::layout_switch::CapsLockPress::LeaveAlone => false,
+    }
+}
+
 /// The AlphaShift bit last observed by the tap, seeded when the lab turns on.
 #[cfg(target_os = "macos")]
 static LAST_ALPHA_SHIFT: AtomicBool = AtomicBool::new(false);
@@ -284,7 +341,7 @@ pub(crate) fn seed_alpha_shift(shift: bool) {
 /// Records an AlphaShift observation and says whether it actually changed.
 #[cfg(target_os = "macos")]
 pub(crate) fn alpha_shift_changed(shift: bool) -> bool {
-    ENABLED.load(Ordering::Acquire) && LAST_ALPHA_SHIFT.swap(shift, Ordering::AcqRel) != shift
+    active() && LAST_ALPHA_SHIFT.swap(shift, Ordering::AcqRel) != shift
 }
 
 /// The light pattern the listener wants, read by the worker.
@@ -332,26 +389,28 @@ fn wake_worker(command: macos::WorkerCommand) {
 /// key is only Caps Lock.
 #[cfg(target_os = "macos")]
 pub(crate) fn physical_press(at: CaptureInstant) {
-    if !ENABLED.load(Ordering::Acquire) || crate::app_settings::shortcuts_suspended() {
+    if !active() || crate::app_settings::shortcuts_suspended() {
         return;
     }
     let matched = HID_GATE
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .hid_press(at);
-    if let Some(pressed) = matched {
-        send_press(pressed);
+    if let Some(pressed) = matched
+        && confirmed(pressed)
+    {
+        wake_worker(macos::WorkerCommand::LockOff);
     }
 }
 
 /// An AlphaShift change observed by the event tap, with the event's own
-/// timestamp. The press is forwarded to the listener before the worker is
-/// asked to touch IOKit. Suspended shortcuts mean no dictation: the edge
-/// neither presses nor resets the lock, so a pause never forces Caps Lock off
-/// or treats the key as a dictation key.
+/// modifier flags and timestamp. The press is forwarded to the listener
+/// before the worker is asked to touch IOKit. Suspended shortcuts mean no
+/// dictation: the edge neither presses nor resets the lock, so a pause never
+/// forces Caps Lock off or treats the key as a dictation key.
 #[cfg(target_os = "macos")]
-pub(crate) fn alpha_shift(shift: bool, at: CaptureInstant) {
-    if !ENABLED.load(Ordering::Acquire) || crate::app_settings::shortcuts_suspended() {
+pub(crate) fn alpha_shift(shift: bool, flags: u64, at: CaptureInstant) {
+    if !active() || crate::app_settings::shortcuts_suspended() {
         return;
     }
     // Hex's own lock reset produces an off edge; it must never become a
@@ -362,15 +421,24 @@ pub(crate) fn alpha_shift(shift: bool, at: CaptureInstant) {
     if !shift && was_resetting {
         return;
     }
+    // The edge's flags outlive it only as the confirmation's evidence: the
+    // HID side of a press carries no flags of its own.
+    EDGE_FLAGS.store(flags, Ordering::Release);
     let tracker_active = crate::suppression::physical_keys::snapshot().is_some();
     let pressed = HID_GATE
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .alpha_shift(tracker_active, shift, at);
-    if let Some(pressed) = pressed {
-        send_press(pressed);
+    if let Some(pressed) = pressed
+        && confirmed(pressed)
+    {
+        wake_worker(macos::WorkerCommand::LockOff);
+    } else if ENABLED.load(Ordering::Acquire) {
+        // Dictation keeps Caps Lock off after every edge it observes,
+        // confirmed or not; the layout switch resets only a press it took,
+        // so a press its chord refuses is left completely alone.
+        wake_worker(macos::WorkerCommand::LockOff);
     }
-    wake_worker(macos::WorkerCommand::LockOff);
 }
 
 #[cfg(target_os = "macos")]

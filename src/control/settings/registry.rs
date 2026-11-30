@@ -645,6 +645,21 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: holding the middle mouse button for half a second starts a hands-free dictation and the next long press finishes it; clicks still reach the app, and Escape cancels a hands-free dictation and stays out of the app (macOS)",
     ),
     key(
+        "labs.quick_layout_switch",
+        Kind::Bool,
+        "Labs: the chord recorded into labs.layout_switch_chord switches at once to the next enabled keyboard input source, cycling around, and each app remembers the input source it had (macOS)",
+    ),
+    optional(
+        "labs.layout_switch_chord",
+        Kind::Shortcut(HotkeySlot::LayoutSwitch),
+        "Labs: the one recorded chord that switches the keyboard input source while labs.quick_layout_switch is on; Caps Lock may be its key, matched with its modifiers. None (the default, and Clear) switches nothing, even with the lab on (macOS)",
+    ),
+    key(
+        "labs.layout_switch_remember_per_app",
+        Kind::Bool,
+        "Labs: each application keeps the keyboard input source it had and gets it back as it comes forward, while labs.quick_layout_switch is on",
+    ),
+    key(
         "labs.home_assistant_commands",
         Kind::Bool,
         "Labs: a dictation that starts with the wake word \"Алёша\", or a short one of at most \

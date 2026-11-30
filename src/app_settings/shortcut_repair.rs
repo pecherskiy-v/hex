@@ -6,7 +6,7 @@
 //! shortcuts without a key (Labs › Double-tap Option, Command, or
 //! Globe, macOS), and the persisted double-tap mode those need.
 
-use super::hotkeys::{ISO_SECTION_KEY_CODE, MICROPHONE_KEY_CODE};
+use super::hotkeys::{CAPS_LOCK_KEY_CODE, ISO_SECTION_KEY_CODE, MICROPHONE_KEY_CODE};
 use super::{AppSettings, HotkeyBinding, HotkeyKey, MAX_EXTRA_DICTATION_SHORTCUTS};
 
 impl HotkeyKey {
@@ -43,6 +43,13 @@ impl HotkeyKey {
     /// has no character, so the code is the only name it has.
     pub fn is_microphone(&self) -> bool {
         cfg!(target_os = "macos") && !self.is_mouse() && self.code == MICROPHONE_KEY_CODE
+    }
+
+    /// Caps Lock, which only Labs › Quick layout switch's chord may hold:
+    /// the key never arrives as a key press, so no other shortcut could
+    /// ever fire on it.
+    pub fn is_caps_lock(&self) -> bool {
+        cfg!(target_os = "macos") && !self.is_mouse() && self.code == CAPS_LOCK_KEY_CODE
     }
 
     /// Insert, Home, End, Page Up, or Page Down: keys that type nothing,
@@ -89,6 +96,12 @@ impl HotkeyBinding {
     /// with or without modifiers.
     pub fn uses_microphone_key(&self) -> bool {
         self.key.as_ref().is_some_and(HotkeyKey::is_microphone)
+    }
+
+    /// A binding whose key is Caps Lock (`HotkeyKey::is_caps_lock`), with or
+    /// without modifiers: the layout switch's chord alone.
+    pub fn uses_caps_lock_key(&self) -> bool {
+        self.key.as_ref().is_some_and(HotkeyKey::is_caps_lock)
     }
 }
 

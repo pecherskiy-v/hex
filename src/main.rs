@@ -52,6 +52,8 @@ mod keyboard;
 #[cfg_attr(target_os = "linux", path = "keyboard_input_sources/x11.rs")]
 mod keyboard_input_sources;
 mod labs;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod layout_switch;
 #[cfg(target_os = "linux")]
 mod linux;
 mod local_api;

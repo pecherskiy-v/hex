@@ -10,6 +10,8 @@ mod clipboard_phrase;
 mod group;
 #[cfg(target_os = "macos")]
 mod hud_height;
+#[cfg(target_os = "macos")]
+mod layout_switch;
 #[cfg(all(target_os = "macos", hex_capture))]
 pub(super) mod screenshots;
 mod signature;
@@ -1156,6 +1158,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::MeetingIndicatorDisplay => "lab-meeting-indicator-display",
         Feature::MeetingAudioSource => "lab-meeting-audio-source",
         Feature::MiddleMouseDictation => "lab-middle-mouse-dictation",
+        Feature::QuickLayoutSwitch => "lab-quick-layout-switch",
         Feature::HomeAssistantCommands => "lab-home-assistant-commands",
     }
 }
@@ -1322,6 +1325,8 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
             p,
             crate::screenshots::system_takes_shortcut(),
         )),
+        #[cfg(target_os = "macos")]
+        Lab::Feature(Feature::QuickLayoutSwitch) => Some(layout_switch::body(ui, p)),
         _ => None,
     }
 }

@@ -380,6 +380,12 @@ pub const ISO_SECTION_KEY_CODE: u16 = 10;
 /// SecondaryFn set, and it types nothing.
 pub const MICROPHONE_KEY_CODE: u16 = 176;
 
+/// macOS's virtual key code for Caps Lock (`kVK_CapsLock`): the one key a
+/// chord may hold that never arrives as a key press, only as the AlphaShift
+/// flag changing, which is why the layout switch's chord matches it through
+/// the Caps Lock machinery rather than the key tap.
+pub const CAPS_LOCK_KEY_CODE: u16 = 57;
+
 impl HotkeyKey {
     /// macOS mouse buttons occupy a separate input-code range, beyond every
     /// native keyboard code used by macOS. A shared trigger code lets keyboard

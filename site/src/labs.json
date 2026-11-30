@@ -1040,6 +1040,17 @@
       "title": "Middle mouse dictation"
     },
     {
+      "added": "2026-11-30",
+      "group": "shortcuts",
+      "groupTitle": "Shortcuts",
+      "id": "quick-layout-switch",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Record a shortcut that switches to the next keyboard layout, and each app remembers its own",
+      "title": "Quick layout switch"
+    },
+    {
       "added": "2026-11-26",
       "group": "dictation",
       "groupTitle": "Dictation",

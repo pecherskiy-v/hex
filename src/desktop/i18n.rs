@@ -24,6 +24,7 @@ mod home_commands;
 mod hud_height;
 mod hungarian;
 mod labs;
+mod layout_switch;
 mod meeting_audio_source;
 mod meeting_mute;
 mod meetings;
@@ -409,6 +410,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .iter()
         .chain(meetings::TRANSLATIONS)
         .chain(labs::TRANSLATIONS)
+        .chain(layout_switch::TRANSLATIONS)
         .chain(meeting_audio_source::TRANSLATIONS)
         .chain(meeting_mute::TRANSLATIONS)
         .chain(confirm_cancel::TRANSLATIONS)
@@ -649,6 +651,7 @@ mod tests {
         include_str!("../rune_ui/labs/group.rs"),
         include_str!("../rune_ui/labs/clipboard_phrase.rs"),
         include_str!("../rune_ui/labs/hud_height.rs"),
+        include_str!("../rune_ui/labs/layout_switch.rs"),
         include_str!("../rune_ui/labs/screenshots.rs"),
         include_str!("../rune_ui/labs/signature.rs"),
         include_str!("../rune_ui/labs/store.rs"),
