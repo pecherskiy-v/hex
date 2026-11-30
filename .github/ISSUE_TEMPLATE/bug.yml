@@ -1,0 +1,85 @@
+name: "🐞 Ошибка / Bug"
+description: "Что-то работает не так / Something doesn't work as expected"
+title: "[Ошибка] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо, что помогаете сделать Hex RU лучше! Заполните поля ниже — это займёт пару минут.
+        Thanks for helping! Fill in the fields below — English is fine too.
+
+        **Не вставляйте** личный текст диктовок, пароли и записи голоса.
+        **Do not paste** private dictation text, passwords or voice recordings.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Где / Platform"
+      options:
+        - "Android — клавиатура / keyboard"
+        - "Android — приложение (настройки) / app settings"
+        - "macOS"
+        - "Windows"
+        - "Другое / Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: "Что случилось? / What happened?"
+      description: "Опишите проблему своими словами / Describe the problem in your own words"
+      placeholder: "Например: клавиатура закрывается, когда я нажимаю ?123"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Как повторить? / How to reproduce?"
+      description: "По шагам, если знаете / Step by step, if you know"
+      placeholder: |
+        1. Открыть Telegram
+        2. Нажать на поле ввода
+        3. Удерживать пробел
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "Что ожидали? / What did you expect?"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: often
+    attributes:
+      label: "Как часто? / How often?"
+      options:
+        - "Каждый раз / Every time"
+        - "Иногда / Sometimes"
+        - "Один раз / Once"
+    validations:
+      required: true
+
+  - type: textarea
+    id: tech
+    attributes:
+      label: "Технические сведения / Technical info"
+      description: |
+        **Android:** Hex RU → «Сообщить о проблеме» → «Скопировать сведения», затем вставьте сюда.
+        **Android:** Hex RU → "Report a problem" → "Copy technical info", then paste here.
+        **macOS / Windows:** версия из «О программе» и версия системы / app version and OS version.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: media
+    attributes:
+      label: "Скриншот или видео / Screenshot or video"
+      description: "Перетащите файл сюда, если есть / Drag a file here if you have one"
+    validations:
+      required: false

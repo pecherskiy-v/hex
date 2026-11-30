@@ -1,11 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Installation and troubleshooting
-    url: https://anoma.ly/hex/
-    about: Download the macOS app, check permissions, and find troubleshooting steps.
-  - name: Linux beta requirements
-    url: https://github.com/anomalyco/hex/blob/dev/docs/linux.md
-    about: Check supported X11/Wayland environments and installation requirements.
-  - name: Security vulnerabilities
-    url: https://github.com/anomalyco/hex/blob/dev/SECURITY.md
-    about: Follow the security reporting instructions rather than opening a public issue.
+  - name: "📖 Описание Hex RU и сборка / About Hex RU and building"
+    url: https://github.com/pecherskiy-v/hex/tree/hexru#hex-ru-по-русски
+    about: "Что умеет Hex RU и как собрать версию для macOS / What Hex RU does and how to build it for macOS"
+  - name: "📦 Скачать APK / Download the APK"
+    url: https://github.com/pecherskiy-v/hex/releases
+    about: "Последние сборки клавиатуры для Android / Latest Android keyboard builds"
+  - name: "Исходный Hex / Upstream Hex"
+    url: https://github.com/anomalyco/hex/issues
+    about: "Проблемы оригинального Hex (не Hex RU) — туда / Issues with the original Hex (not Hex RU) go there"
