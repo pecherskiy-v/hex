@@ -138,6 +138,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private var hexKeyLeft = false
     private var hexBetween = false
     private var reveal: ValueAnimator? = null
+    /** The strip's look as [showIdle] last drew it: the idle row, or the recording bar. [status] tells the
+     * change from this, not from [idle] itself — [prepare] has set that to the coming phase by then, so a
+     * dictation that started would find nothing changed and never draw its bar. */
+    private var drawnIdle = true
     private val holdHint = context.getString(R.string.keyboard_hint_hold)
     var hint = holdHint
         private set
@@ -578,9 +582,10 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     fun status(phase: SpeechPhase, hint: String, menuVisible: Boolean, note: Boolean = false) {
         this.hint = hint
         noting = note && phase == SpeechPhase.Idle
-        // The idle row itself stays up while recording when the Hex key sits between the arrows, so the
-        // strip's own state says what changed, not the row's visibility.
-        val wasIdle = idle
+        // The strip's drawn look says what changed: not the phase's own [idle], which [prepare] has set to
+        // the coming phase already, and not the idle row's visibility, which stays up while recording when
+        // the Hex key sits between the arrows.
+        val wasIdle = drawnIdle
         idle = phase == SpeechPhase.Idle
         val processing = phase == SpeechPhase.Transcribing
         if (!menuVisible) { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_open); statusText.text = hint }
@@ -628,6 +633,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
      * (or rightwards with the Hex key at the left end, from the middle when it sits between the arrows); a
      * hidden key comes back for the dictation itself, its ✓ the only way to finish it there. */
     private fun showIdle(idle: Boolean) {
+        drawnIdle = idle
         reveal?.cancel(); reveal = null
         // The Hex key's mark sits on the board while idle; while recording its face is a key of the
         // theme, so the mark, its ✓ and the spinner take that key's own ink.

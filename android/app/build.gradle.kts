@@ -121,6 +121,9 @@ android {
     packaging.resources.excludes += "DebugProbesKt.bin"
     buildFeatures { compose = true; buildConfig = true }
     androidResources { noCompress += listOf("hextm", "valid", "capitals") }
+    // The strip's own tests draw it as the phone would: Robolectric runs the view code against the app's
+    // real resources, where a plain unit test can neither lay a view out nor ask what it shows.
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     // The same plain-text Android policy ships in Settings and in the Play listing drafts.
     sourceSets["main"].assets.srcDir(rootProject.file("play/policy"))
     // The Hex words file's shared cases, read by path rather than copied (docs/specs/hex-words.md).
@@ -203,6 +206,8 @@ dependencies {
     // The daily look for a new original Hex (Settings › Приватность), one WorkManager day on a network.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     testImplementation("junit:junit:4.13.2")
+    // Runs the keyboard's views in unit tests (the strip's recording bar), reading the app's own resources.
+    testImplementation("org.robolectric:robolectric:4.14.1")
     // The decode paths run on the JVM in tests, against the same model files the phone will have: the desktop
     // package's classes are the Android package's, so main's onnxruntime code resolves against them in tests.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
