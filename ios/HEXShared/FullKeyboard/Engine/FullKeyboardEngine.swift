@@ -93,7 +93,7 @@ final class FullKeyboardEngine {
         didSet { syncLearning() }
     }
 
-    private var learning: TypingJournal? {
+    var learning: TypingJournal? {
         guard let journal, TypingJournal.allows(field: field, target: target) else { return nil }
         return journal
     }
@@ -114,7 +114,7 @@ final class FullKeyboardEngine {
     }
 
     /// Adaptive touch where this field lets it learn (text or web search allowing autocorrect).
-    private var adaptiveLearning: AdaptiveTouch?
+    var adaptiveLearning: AdaptiveTouch?
 
     private func syncAdaptiveField() {
         adaptiveLearning = adaptiveTouch.flatMap { AdaptiveTouch.allows(field: field, target: target) ? $0 : nil }
@@ -892,6 +892,7 @@ final class FullKeyboardEngine {
             tokenTaps.removeAll()
         }
         target.deleteBackward()
+        autocorrect.noteDeleteAcrossCorrection(beforeDelete: before, afterDelete: textBefore)
         lastSpaceAt = nil
         didEdit()
     }
@@ -924,6 +925,7 @@ final class FullKeyboardEngine {
         for _ in 0..<max(1, count) {
             target.deleteBackward()
         }
+        autocorrect.noteDeleteAcrossCorrection(beforeDelete: before, afterDelete: textBefore)
         lastSpaceAt = nil
         didEdit()
         typingLog?.context("delete_word")
@@ -1021,7 +1023,7 @@ final class FullKeyboardEngine {
     /// The word a space finished, while the next one is typed: that word's space or mark may
     /// still revise it ("well see" becomes "we'll see"), as Apple's keyboard decides some
     /// words at the next one.
-    private struct FinishedWord {
+    struct FinishedWord {
         /// The word as it reads now.
         var text: String
         /// As you typed it: one you gave an apostrophe yourself is never revised.
@@ -1034,7 +1036,7 @@ final class FullKeyboardEngine {
         var space: CGPoint?
     }
 
-    private var finishedWord: FinishedWord?
+    var finishedWord: FinishedWord?
 
     /// Corrects the word before the cursor as `ending` (a space or a closing mark) finishes
     /// it, and revises the word before it now that this one follows (`AutocorrectEngine.
@@ -1071,6 +1073,7 @@ final class FullKeyboardEngine {
             return true
         }
         let fix = autocorrect.replacementOnSpace(beforeInput: before, field: field, autocorrectionType: target.autocorrectionType)
+        recordRetypedUndoIfNeeded()
         let fixLanguage = autocorrect.lastFixLanguage
         let word = fix?.replacement ?? token
         var revised: (from: String, to: String)?
@@ -1122,39 +1125,6 @@ final class FullKeyboardEngine {
         autocorrect.recordAppliedCorrection(original: original, corrected: corrected, anchor: anchor, changes: changes)
     }
 
-    /// The strip's revert: what you typed back in place of the latest autocorrection, without
-    /// the space or mark delete took, as Apple's bubble puts it back; space then keeps it.
-    /// Learn how I type and Adaptive touch take it as an undone autocorrection.
-    private func revertCorrection() {
-        guard let correction = autocorrect.revertibleCorrection(before: textBefore) else {
-            return refreshSuggestions()
-        }
-        autocorrect.forgetCorrection()
-        typingLog?.edit("autocorrect_undo", [
-            TypingLogField("deleted", .string(correction.corrected)),
-            TypingLogField("inserted", .string(correction.original)),
-            TypingLogField("src", .string("strip")),
-        ])
-        rememberTypingContext(
-            before: textBefore.map { String($0.dropLast(correction.corrected.count)) },
-            inserted: correction.original
-        )
-        for _ in 0..<correction.corrected.count {
-            target.deleteBackward()
-        }
-        tokenTaps.removeAll()
-        finishedWord = nil
-        adaptiveLearning?.undone(original: correction.original)
-        target.insertText(smartened(correction.original))
-        for change in correction.changes {
-            autocorrect.suppressAndKeep(change.from)
-            learning?.record(.undone, typed: change.to, final: change.from, language: change.language?.rawValue)
-        }
-        lastSpaceAt = nil
-        didEdit()
-        typingLog?.context("revert")
-    }
-
     /// The taps of the word being typed when every letter came from a key, else nil.
     private var currentTokenTaps: [CGPoint]? {
         let taps = tokenTaps.compactMap { $0 }
@@ -1192,7 +1162,7 @@ final class FullKeyboardEngine {
                 return
             }
         }
-        if DoubleSpacePeriod.shouldReplace(before: textBefore, lastSpaceAt: lastSpaceAt, now: now) {
+        if DoubleSpacePeriod.shouldReplace(before: textBefore, lastSpaceAt: lastSpaceAt, now: now, field: field) {
             typingLog?.edit("double_space_period", [
                 TypingLogField("deleted", .string(" ")),
                 TypingLogField("inserted", .string(". ")),
@@ -1288,9 +1258,13 @@ final class FullKeyboardEngine {
     /// Hands what the journal learned (typos, rejected corrections) to autocorrect;
     /// nothing while Learn how I type is off.
     private func syncLearning() {
+        let mainFixes = journal?.dictationCorrections(language: autocorrect.language.rawValue) ?? []
+        let partnerFixes = journal?.dictationCorrections(language: autocorrect.partner?.language.rawValue) ?? []
         autocorrect.applyLearning(
             journal?.typingLearning(for: autocorrect.language) ?? TypingLearning(),
-            partner: journal?.typingLearning(for: autocorrect.partner?.language) ?? TypingLearning()
+            partner: journal?.typingLearning(for: autocorrect.partner?.language) ?? TypingLearning(),
+            dictationWords: Self.singleDictationWords(from: mainFixes),
+            partnerDictationWords: Self.singleDictationWords(from: partnerFixes)
         )
     }
 
