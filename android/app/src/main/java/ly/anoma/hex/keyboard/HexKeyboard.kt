@@ -232,9 +232,13 @@ class HexKeyboard : InputMethodService() {
     private fun awaitExpiry(await: Boolean) {
         if (await == awaitingExpiry) return
         awaitingExpiry = await
-        if (await) ContextCompat.registerReceiver(this, wakeOrClock,
-            IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_TIME_CHANGED) }, ContextCompat.RECEIVER_NOT_EXPORTED)
-        else unregisterReceiver(wakeOrClock)
+        // Protected system broadcasts only. ContextCompat would need its DYNAMIC_RECEIVER permission below
+        // API 33, which the manifest removes — so the plain call there, the platform flag from 33 on.
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_TIME_CHANGED) }
+        if (await) {
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(wakeOrClock, filter, RECEIVER_NOT_EXPORTED)
+            else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(wakeOrClock, filter)
+        } else unregisterReceiver(wakeOrClock)
     }
     /** A text from the Hex menu's Clipboard page goes in as typed; never in a password field. */
     internal fun pasteCopied(text: String) {

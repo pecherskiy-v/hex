@@ -296,10 +296,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         hexBetween = between
         if (between) {
             // The key sits exactly between ← and →, with room of its own either side; the pair's order in
-            // Settings keeps it in the middle wherever the pair itself sits.
-            if (hexKey.parent !== toolsRow || toolsRow.indexOfChild(hexKey) != toolsRow.indexOfChild(toolRight) - 1) {
+            // Settings keeps it in the middle wherever the pair itself sits. The arrows themselves hidden,
+            // there is no pair to sit inside of, so the key takes the line's end — once, and stays there.
+            val besideRight = toolRight.parent === toolsRow
+            val placed = hexKey.parent === toolsRow &&
+                (!besideRight || toolsRow.indexOfChild(hexKey) == toolsRow.indexOfChild(toolRight) - 1)
+            if (!placed) {
                 (hexKey.parent as? ViewGroup)?.removeView(hexKey)
-                toolsRow.addView(hexKey, toolsRow.indexOfChild(toolRight), LinearLayout.LayoutParams(hexWidth, -1).apply {
+                val at = if (besideRight) toolsRow.indexOfChild(toolRight) else toolsRow.childCount
+                toolsRow.addView(hexKey, at, LinearLayout.LayoutParams(hexWidth, -1).apply {
                     marginStart = dp(8); marginEnd = dp(8) })
             }
         } else if (hexKey.parent !== this) {
@@ -434,6 +439,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private fun fillInline(row: LinearLayout, views: List<View>) {
         row.removeAllViews()
         for (view in views) {
+            // The service hands its own views over already parented at times; a view is never added
+            // where it still has one (a second parent once crashed the keyboard).
+            (view.parent as? ViewGroup)?.removeView(view)
             val params = LinearLayout.LayoutParams(view.layoutParams
                 ?: ViewGroup.LayoutParams(dp(56), dp(30)))
             params.marginEnd = dp(6)
