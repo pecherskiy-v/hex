@@ -1,3 +1,9 @@
+> **Hex RU** — a Russian build of [Hex](https://github.com/anomalyco/hex) by [pecherskiy-v](https://github.com/pecherskiy-v).
+> The fork's changes live in the [`hexru`](https://github.com/pecherskiy-v/hex/tree/hexru) branch, described below.
+>
+> **Hex RU** — русская сборка [Hex](https://github.com/anomalyco/hex) от [pecherskiy-v](https://github.com/pecherskiy-v).
+> Изменения этого форка лежат в ветке [`hexru`](https://github.com/pecherskiy-v/hex/tree/hexru), описание ниже.
+
 # Hex
 
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-g-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-g-light-20.svg" height="20" /></picture></a>
@@ -104,6 +110,98 @@ ln -s /Applications/Hex.app/Contents/MacOS/hex ~/.local/bin/hex
 Linux and Windows installs put `hex` on your `PATH`.
 
 More docs are in [`docs/`](docs/README.md).
+
+## Hex RU
+
+Hex RU is a Russian-first fork of Hex. What it adds:
+
+**Android keyboard (APK in Releases)**
+- Russian ЙЦУКЕН layout with long-press symbols, Russian interface.
+- On-device dictation with Fluid Speech Pro (Russian + English, punctuation),
+  downloaded on first launch; or a network server on your LAN.
+- Appearance: themes, key constructor (shape, colour, transparency), photo background,
+  key sounds and vibration, separate letter and number sizes.
+- Top row you arrange yourself, space-hold to dictate, space-swipe to switch language,
+  Enter-hold menu, custom long-press symbols, own dictionary,
+  last language remembered per app, dictation up to 10 minutes.
+
+**macOS (build it yourself, no binaries published)**
+- Home Assistant voice commands: say "Алёша, …" or a short command-shaped phrase;
+  ordinary short phrases are typed as text.
+- Fast keyboard layout switch on a shortcut you record (e.g. Shift+Caps Lock),
+  remembering the layout per app (Labs).
+- Network ASR on a home PC (Fluid Speech Pro), local fallback when away.
+
+### Build on macOS
+
+    git clone -b hexru https://github.com/pecherskiy-v/hex
+    cd hex
+    sh scripts/setup.sh
+    HEX_TEST_BUILD=1 sh scripts/build-app.sh   # → target/app/Hex Test.app
+
+Sign it with your own Apple Development certificate if you want macOS to keep
+its microphone and Accessibility permissions across rebuilds.
+
+### Credits
+- Speech model: [Fluid Speech Pro](https://huggingface.co/FluidVoice-Labs/fluid-speech-pro)
+  by FluidVoice Labs, CC BY 4.0; ONNX int8 package:
+  [Valeriy-P/fluid-speech-pro-onnx](https://huggingface.co/Valeriy-P/fluid-speech-pro-onnx).
+- Hex by [Anomaly](https://github.com/anomalyco/hex), MIT.
+- Honest note: the fork's author wrote no code himself — he gave the ideas and tasks
+  and tested everything on his own devices. All the code was written by AI models:
+  - **GLM-5.3 (Z.ai)**, run through Claude Code — wrote by far the most of it:
+    the Android keyboard, its appearance and settings, the macOS and Windows features;
+  - **GLM-5.3-Flash (Z.ai)** — smaller fixes and investigations;
+  - **Codex (OpenAI, GPT-6.1)** — a few tasks;
+  - **Claude Opus 5.5 (Anthropic)** in Claude Code — split the work into tasks,
+    reviewed every change, ran builds and tests on the devices, and made a handful
+    of small fixes itself.
+
+## Hex RU (по-русски)
+
+Hex RU — русская версия Hex. Что добавлено:
+
+**Клавиатура для Android (APK в Releases)**
+- Русская раскладка ЙЦУКЕН с символами по удержанию, интерфейс на русском.
+- Диктовка прямо на телефоне моделью Fluid Speech Pro (русский и английский, с пунктуацией),
+  модель скачивается при первом запуске; или сервер распознавания в домашней сети.
+- Оформление: темы, конструктор клавиш (форма, цвет, прозрачность), фото на фоне,
+  звук и вибрация, отдельные размеры букв и цифр.
+- Верхняя строка настраивается, удержание пробела — диктовка, свайп по пробелу — смена языка,
+  меню по удержанию Enter, свои символы на удержание, свой словарь,
+  язык запоминается для каждого приложения, диктовка до 10 минут.
+
+**macOS (собирается самостоятельно, готовых сборок нет)**
+- Команды умного дома Home Assistant: «Алёша, …» или короткая фраза, похожая на команду;
+  обычные короткие фразы вставляются как текст.
+- Быстрое переключение раскладки по записанному сочетанию (например Shift+Caps Lock)
+  с памятью раскладки по приложениям (Лаборатория).
+- Распознавание на домашнем ПК (Fluid Speech Pro), вне дома — на самом Mac.
+
+### Сборка на macOS
+
+    git clone -b hexru https://github.com/pecherskiy-v/hex
+    cd hex
+    sh scripts/setup.sh
+    HEX_TEST_BUILD=1 sh scripts/build-app.sh   # → target/app/Hex Test.app
+
+Чтобы macOS не спрашивала разрешения на микрофон и универсальный доступ после каждой
+пересборки, подпишите приложение своим сертификатом Apple Development.
+
+### Благодарности
+- Модель: [Fluid Speech Pro](https://huggingface.co/FluidVoice-Labs/fluid-speech-pro),
+  FluidVoice Labs, CC BY 4.0; пакет ONNX int8:
+  [Valeriy-P/fluid-speech-pro-onnx](https://huggingface.co/Valeriy-P/fluid-speech-pro-onnx).
+- Hex — [Anomaly](https://github.com/anomalyco/hex), MIT.
+- Честно: автор форка не написал ни строчки кода — от него идеи, задачи и проверка на
+  своих устройствах. Весь код написали ИИ-модели:
+  - **GLM-5.3 (Z.ai)** через Claude Code — написала подавляющую часть: клавиатуру для
+    Android, оформление и настройки, функции для macOS и Windows;
+  - **GLM-5.3-Flash (Z.ai)** — мелкие исправления и разведка;
+  - **Codex (OpenAI, GPT-6.1)** — несколько задач;
+  - **Claude Opus 5.5 (Anthropic)** в Claude Code — разбивал работу на задачи, проверял
+    каждое изменение, собирал и тестировал на устройствах, несколько мелких
+    исправлений сделал сам.
 
 ## Contributing
 

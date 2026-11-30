@@ -3,7 +3,7 @@
 ## Fork
 
 Hex RU is a public fork of [Hex for Android](https://github.com/anomalyco/hex) (upstream:
-`github.com/anomalyco/hex`) by **pecherskiy-v** <me@pecherskiy-v.ru>. The licence stays the upstream one —
+`github.com/anomalyco/hex`) by [pecherskiy-v](https://github.com/pecherskiy-v). The licence stays the upstream one —
 MIT, © Christopher Langton (see the repository's [LICENSE](../LICENSE)) — and this README's rest describes the
 fork as it stands.
 
