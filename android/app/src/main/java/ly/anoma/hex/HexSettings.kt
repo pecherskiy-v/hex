@@ -372,24 +372,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // Tapped while another keyboard is the default: the hint says so, with the chooser a tap away.
     LaunchedEffect(page, setup.chosen) { if (!previewable || setup.chosen) wantedPreview = false }
     val imm = remember { context.getSystemService(InputMethodManager::class.java) }
-    val previewField = remember {
-        EditText(context).apply {
-            alpha = 0f
-            layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
-            isFocusableInTouchMode = true
-            contentDescription = context.getString(ly.anoma.hex.R.string.preview_keyboard)
-        }
-    }
+    val preview = remember { PreviewField(context) }
     fun showPreview() {
         if (!setup.chosen) { wantedPreview = true; return }
         previewing = true
-        previewField.requestFocus()
-        imm.showSoftInput(previewField, InputMethodManager.SHOW_IMPLICIT)
+        preview.field.requestFocus()
+        imm.showSoftInput(preview.field, InputMethodManager.SHOW_IMPLICIT)
     }
     fun hidePreview() {
         previewing = false
-        imm.hideSoftInputFromWindow(previewField.windowToken, 0)
-        previewField.clearFocus()
+        imm.hideSoftInputFromWindow(preview.field.windowToken, 0)
+        preview.field.clearFocus()
     }
     // The preview comes down before the page behind it is left.
     BackHandler(previewing) { hidePreview() }
@@ -1171,9 +1164,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             }
             // The preview's own field: a pixel of an EditText, transparent, that never holds anything — the
             // one thing showSoftInput needs to raise the keyboard over the page.
-            // One field for every page: a page entered before the last one left still holds it, so it moves.
-            AndroidView(factory = { (previewField.parent as? android.view.ViewGroup)?.removeView(previewField); previewField },
-                modifier = Modifier.size(1.dp))
+            // Every page's AndroidView rebinds it: the field moves to the holder just built, or — should
+            // the holder leaving still keep it (an exit animation defers its removal) — a fresh field is
+            // made, for a View never sits in two parents at once.
+            AndroidView(factory = { preview.rebind(it) }, modifier = Modifier.size(1.dp))
         }
     }
 }
@@ -1181,6 +1175,40 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
 /** The pages whose header carries the keyboard preview: Оформление and every nested screen the keyboard's
  * look is chosen on. */
 private val PREVIEW_PAGES = setOf(Page.Appearance, Page.Themes, Page.KeyColors, Page.KeyForge, Page.Background, Page.TopRow)
+
+/** The hidden field the keyboard preview is raised over, one alive at a time however the pages rebuild
+ * its [androidx.compose.ui.viewinterop.AndroidView] holder (each page change builds another). The holder
+ * built next takes the same field — but only once the last holder has let it go: its removal can be
+ * deferred by an exit transition, and a View cannot be given a parent while it has one (the holder would
+ * crash its own addView). Held on to here, so the preview raises and lowers whatever field is showing. */
+private class PreviewField(private val context: Context) {
+    private var made: EditText? = null
+
+    val field: EditText get() = made ?: make(context).also { made = it }
+
+    /** The field a rebuilt AndroidView is to hold: the one before if it has no parent left, a fresh one
+     * if the old one is still held — never one belonging to two holders at once. */
+    internal fun rebind(context: Context): EditText {
+        val old = made
+        if (old != null) {
+            // A disappearing-view transition keeps a removed View attached: end it, and only then take
+            // the field with a plain removal, which is immediate.
+            (old.parent as? android.view.ViewGroup)?.let { holder ->
+                holder.endViewTransition(old)
+                if (old.parent === holder) holder.removeView(old)
+            }
+            if (old.parent == null) return old
+        }
+        return make(context).also { made = it }
+    }
+
+    private fun make(context: Context) = EditText(context).apply {
+        alpha = 0f
+        layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
+        isFocusableInTouchMode = true
+        contentDescription = context.getString(R.string.preview_keyboard)
+    }
+}
 
 @Composable internal fun Label(text: String, size: Int = 16, weight: FontWeight = FontWeight.Normal,
                               muted: Boolean = false, inverted: Boolean = false, lines: Int = 1, mod: Modifier = Modifier) {
