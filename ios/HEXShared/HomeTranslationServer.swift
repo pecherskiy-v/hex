@@ -2,18 +2,18 @@ import Foundation
 
 /// Hex RU: translation on the person's own home server — the Ollama beside the dictation server
 /// (`ministral-3:3b`, port 11434), reached only on the iPhone's own network over plain http.
-/// The host is `translation.serverHost` in the shared defaults; unset, it is the home PC.
+/// The host is `translation.serverHost` in the shared defaults, set by the person; unset, nothing
+/// leaves the iPhone (no built-in address: another network may have the same one).
 /// Nil whenever it can't answer in time, so Apple's on-iPhone translation takes over.
 enum HomeTranslationServer {
     static let hostKey = "translation.serverHost"
-    static let defaultHost = "192.168.1.74"
     static let port = 11434
     static let model = "ministral-3:3b"
 
     static var host: String? {
         let saved = UserDefaults(suiteName: KeyboardBridge.appGroup)?.string(forKey: hostKey)
             ?? UserDefaults.standard.string(forKey: hostKey)
-        let host = (saved ?? defaultHost).trimmingCharacters(in: .whitespaces)
+        guard let host = saved?.trimmingCharacters(in: .whitespaces), !host.isEmpty else { return nil }
         return isPrivate(host) ? host : nil
     }
 
