@@ -182,3 +182,72 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
 
     @Synchronized override fun unload() { model?.close(); model = null; failed = false }
 }
+
+/** GigaAM v3 CTC (istupakov/gigaam-v3-onnx, int8): Russian only, ported from onnx-asr's GigaamV2Ctc. Loads lazily
+ * once, on the transcription thread, and stays warm until Android asks for memory or another model is chosen. */
+internal object GigaAm : OnnxAsrRecognizer {
+    private const val LOG_TAG = "HexSpeech"
+    override val label = "GigaAM"
+    const val DIR = "gigaam"
+    private val files = listOf("gigaam_v3.onnx", "v3_ctc.int8.onnx", "v3_vocab.txt", "config.json")
+
+    override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, DIR), files)
+
+    /** Its files for Settings' line: whether they are all there, and their combined size. */
+    fun status(app: Context) =
+        OnnxModelFiles.dir(app, DIR).let { FluidSpeechPro.Status(OnnxModelFiles.present(it, files), OnnxModelFiles.footprint(it, files)) }
+
+    /** Russian is all it writes. */
+    override fun applies(options: SpeechOptions) = options.spoken == DictationLanguage.Russian
+
+    private class Model(dir: File, threads: Int) {
+        val vocab = AsrVocab(File(dir, "v3_vocab.txt").readText())
+        private val config = AsrConfig(File(dir, "config.json").readText())
+        private val preprocessor = OnnxAsr.session(File(dir, "gigaam_v3.onnx"), threads)
+        private val model = OnnxAsr.session(File(dir, "v3_ctc.int8.onnx"), threads)
+
+        fun close() { preprocessor.close(); model.close() }
+
+        fun decode(pcm: ShortArray, count: Int): String? =
+            OnnxAsrDecode.ctc(OnnxAsr.environment, preprocessor, model, vocab, config, pcm, count)
+    }
+
+    private var model: Model? = null
+    private var failed = false
+    @Volatile private var discarded = 0L
+    private var spent: Spent? = null
+
+    @Synchronized override fun prepare(app: Context): Boolean {
+        if (model != null || failed) return false
+        return try {
+            model = Model(OnnxModelFiles.dir(app, DIR), SpeechThreads.threads.coerceAtLeast(1))
+            true
+        } catch (t: Throwable) {
+            Log.w(LOG_TAG, "GigaAM didn't load", t)
+            failed = true
+            false
+        }
+    }
+
+    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, job: Long): OnnxRun {
+        val started = System.nanoTime()
+        val loaded = prepare(app)
+        val before = cpuMs()
+        val text = model?.let { m ->
+            try { m.decode(pcm, count) } catch (t: Throwable) { Log.w(LOG_TAG, "GigaAM decode failed", t); null }
+        }?.takeIf { discarded != job } // One encoder run can't stop halfway; an aborted job is simply not delivered.
+        val after = cpuMs()
+        spent = Spent(job, started, System.nanoTime(), if (before < 0 || after < 0) -1L else after - before, loaded,
+            RanOn.GigaAm, SpeechThreads.threads)
+        return when {
+            model == null -> OnnxRun.LoadFailed
+            text == null -> OnnxRun.Failed
+            else -> OnnxRun.Text(text)
+        }
+    }
+
+    override fun abort(job: Long) { discarded = job }
+    override fun abandoned(job: Long) = discarded == job
+    override fun spent(job: Long) = spent?.takeIf { it.job == job }
+    @Synchronized override fun unload() { model?.close(); model = null; failed = false }
+}
