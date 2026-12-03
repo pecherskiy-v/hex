@@ -20,6 +20,16 @@ struct TranslateDictationRow: View {
     @State private var status: LanguageAvailability.Status?
     @State private var checked: Pair?
     @State private var download: TranslationSession.Configuration?
+    @State private var serverHost = UserDefaults(suiteName: KeyboardBridge.appGroup)?
+        .string(forKey: HomeTranslationServer.hostKey) ?? ""
+
+    private func setServerHost(_ value: String) {
+        serverHost = value
+        let trimmed = value.trimmingCharacters(in: .whitespaces)
+        let defaults = UserDefaults(suiteName: KeyboardBridge.appGroup)
+        if trimmed.isEmpty { defaults?.removeObject(forKey: HomeTranslationServer.hostKey) }
+        else { defaults?.set(trimmed, forKey: HomeTranslationServer.hostKey) }
+    }
 
     private struct Pair: Equatable {
         let source: Locale.Language
@@ -67,6 +77,14 @@ struct TranslateDictationRow: View {
             .tint(HexTheme.success)
 
             if enabled {
+                // Hex RU: the home server translates first (its Ollama), Apple on the iPhone when it doesn't answer.
+                VStack(alignment: .leading, spacing: 2) {
+                    TextField("Home server (e.g. 192.168.1.74)", text: Binding(get: { serverHost }, set: setServerHost))
+                        .font(.system(size: 13)).keyboardType(.numbersAndPunctuation)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Text("Translates on your home server first, on this iPhone when it doesn't answer")
+                        .font(.system(size: 12)).foregroundStyle(HexTheme.textMuted)
+                }
                 HStack {
                     Text("Insert in")
                         .font(.system(size: 13))
