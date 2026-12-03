@@ -205,6 +205,8 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     // The daily look for a new original Hex (Settings › Приватность), one WorkManager day on a network.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Translator mode's fallback when the home server doesn't answer: on-device translation, packs downloaded once.
+    implementation("com.google.mlkit:translate:17.0.3")
     testImplementation("junit:junit:4.13.2")
     // Runs the keyboard's views in unit tests (the strip's recording bar), reading the app's own resources.
     testImplementation("org.robolectric:robolectric:4.14.1")

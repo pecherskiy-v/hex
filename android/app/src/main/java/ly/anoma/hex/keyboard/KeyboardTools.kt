@@ -7,7 +7,9 @@ package ly.anoma.hex.keyboard
  * those below (its right). */
 internal enum class StripTool(val key: String) {
     Emoji("emoji"), Paste("paste"), Clipboard("clipboard"), Settings("settings"), Undo("undo"),
-    ArrowsSide("arrowsSide"), ArrowsUpDown("arrowsUpDown"), Gap("gap");
+    ArrowsSide("arrowsSide"), ArrowsUpDown("arrowsUpDown"), Gap("gap"),
+    /** Translator mode on or off (its bar shows above the strip while on); last, so older saves gain it at the end. */
+    Translate("translate");
 
     /** How many buttons the tool lays in the strip's line. */
     val buttons get() = when (this) { ArrowsSide, ArrowsUpDown -> 2; Gap -> 0; else -> 1 }

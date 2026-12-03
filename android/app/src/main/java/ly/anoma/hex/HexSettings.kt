@@ -188,6 +188,7 @@ internal val StripTool.label get() = when (this) {
     StripTool.Clipboard -> R.string.keyboard_menu_clipboard
     StripTool.Settings -> R.string.keyboard_tool_settings
     StripTool.Undo -> R.string.keyboard_tool_undo
+    StripTool.Translate -> R.string.translator_button
     StripTool.ArrowsSide -> R.string.top_row_arrows_side
     StripTool.ArrowsUpDown -> R.string.top_row_arrows_up_down
     StripTool.Gap -> R.string.top_row_gap

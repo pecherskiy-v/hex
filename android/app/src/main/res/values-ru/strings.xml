@@ -564,4 +564,14 @@
     <string name="quick_hint">Скажите и нажмите «Завершить диктовку»</string>
     <string name="quick_copied">Скопировано. Вставьте там, где вы печатали.</string>
     <string name="quick_close">Закрыть</string>
+    <string name="translator_button">Перевод</string>
+    <string name="translator_translate">Перевести</string>
+    <string name="translator_off">Выключить переводчик</string>
+    <string name="translator_pair">Пара языков %1$s. Нажатие — следующий язык, удержание — поменять местами</string>
+    <string name="translator_hint">Наберите или надиктуйте, затем «Перевести»</string>
+    <string name="translator_working">Перевожу…</string>
+    <string name="translator_nothing">Нечего переводить</string>
+    <string name="translator_failed">Не удалось перевести: нет ни сервера, ни языкового пакета на телефоне</string>
+    <string name="translator_from_server">Сервер: %1$s</string>
+    <string name="translator_from_phone">Телефон: %1$s</string>
 </resources>
