@@ -43,7 +43,7 @@ internal class FluidDictation(private val app: Context) : Recognizer {
 /** The model a dictation on the phone runs on: Fluid Speech Pro by default, or GigaAM (Russian only). Kept in the
  * "speech" preferences, which the keyboard and the app both read. */
 internal enum class LocalModel(val key: String, val recognizer: OnnxAsrRecognizer) {
-    Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm);
+    Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm), Custom("custom", CustomTdt);
 
     companion object {
         const val PREF = "localModel"
@@ -53,6 +53,14 @@ internal enum class LocalModel(val key: String, val recognizer: OnnxAsrRecognize
         fun write(context: Context, model: LocalModel) {
             context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
                 .edit().putString(PREF, model.key).apply()
+        }
+        /** The manifest address of a person's own model, as Settings › Dictation took it. */
+        const val CUSTOM_URL = "customModelUrl"
+        fun customUrl(context: Context): String = context.applicationContext
+            .getSharedPreferences("speech", Context.MODE_PRIVATE).getString(CUSTOM_URL, null).orEmpty()
+        fun setCustomUrl(context: Context, url: String) {
+            context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
+                .edit().putString(CUSTOM_URL, url.trim()).apply()
         }
     }
 }

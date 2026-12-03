@@ -575,4 +575,7 @@
     <string name="dictation_local_not_downloaded">not downloaded</string>
     <string name="dictation_local_downloading">Downloading %1$s</string>
     <string name="network_fallback_note">If the server can’t be reached: %1$s on the phone</string>
+    <string name="dictation_local_custom_detail">Your own model from a link</string>
+    <string name="dictation_custom_hint">https://…/manifest.json</string>
+    <string name="dictation_custom_note">A manifest of a NeMo Conformer TDT model in onnx-asr’s layout, like Fluid Speech Pro’s: with "type": "nemo-conformer-tdt", each file’s size and SHA-256.</string>
 </resources>

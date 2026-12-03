@@ -564,14 +564,18 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             var localModel by remember { mutableStateOf(LocalModel.read(context)) }
                             val giga = remember(page, modelState) { if (page == Page.Dictation) GigaAm.status(context) else null }
+                            val custom = remember(page, modelState) { if (page == Page.Dictation) CustomTdt.status(context) else null }
+                            var customUrl by remember { mutableStateOf(LocalModel.customUrl(context)) }
+                            val customProblem = remember(customUrl) { customUrl.trim().takeIf { it.isNotEmpty() }?.let { NetworkAsr.urlProblem(it) } }
                             Label(stringResource(R.string.dictation_local_model), muted = true, size = 14,
                                 mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
                             LocalModel.entries.forEachIndexed { i, m ->
                                 if (i > 0) Rule()
-                                val ready = when (m) { LocalModel.Fluid -> fluid?.present; LocalModel.GigaAm -> giga?.present } == true
+                                val ready = when (m) { LocalModel.Fluid -> fluid?.present; LocalModel.GigaAm -> giga?.present; LocalModel.Custom -> custom?.present } == true
                                 Entry(m.recognizer.label,
                                     stringResource(when (m) { LocalModel.Fluid -> R.string.dictation_local_fluid_detail
-                                        LocalModel.GigaAm -> R.string.dictation_local_gigaam_detail }) +
+                                        LocalModel.GigaAm -> R.string.dictation_local_gigaam_detail
+                                        LocalModel.Custom -> R.string.dictation_local_custom_detail }) +
                                         if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded),
                                     value = if (m == localModel) "✓" else if (!ready && m == LocalModel.GigaAm) "↓" else "",
                                     action = {
@@ -581,6 +585,29 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                             FluidModelDownload.start(context, model = GigaAm.DIR)
                                         LocalModel.write(context, m); localModel = m
                                     })
+                            }
+                            // A person's own model: the address of its manifest (onnx-asr's NeMo Conformer TDT, the
+                            // same files as Fluid Speech Pro's), checked as the server's address is, then downloaded.
+                            if (localModel == LocalModel.Custom) {
+                                Rule()
+                                val ink = hexColor(R.color.ink)
+                                BasicTextField(value = customUrl, onValueChange = {
+                                    customUrl = it; LocalModel.setCustomUrl(context, it)
+                                }, singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 6.dp),
+                                    textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
+                                    cursorBrush = SolidColor(ink), decorationBox = { field ->
+                                        Box { if (customUrl.isEmpty()) Label(stringResource(R.string.dictation_custom_hint), muted = true); field() }
+                                    })
+                                Label(stringResource(if (customProblem != null) R.string.network_server_scheme else R.string.dictation_custom_note),
+                                    size = 13, muted = true, lines = Int.MAX_VALUE,
+                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                                if (customUrl.isNotBlank() && customProblem == null && !modelState.active) {
+                                    Rule()
+                                    Action(stringResource(R.string.dictation_model_download)) {
+                                        FluidModelDownload.start(context, model = CustomTdt.DIR)
+                                    }
+                                }
                             }
                         }
                         Card {
@@ -596,8 +623,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
                                     // One download runs at a time, for whichever model started it: name it when it
                                     // isn't this card's own Fluid Speech Pro.
-                                    if (FluidModelDownload.target == GigaAm.DIR)
-                                        Label(stringResource(R.string.dictation_local_downloading, GigaAm.label),
+                                    if (FluidModelDownload.target != FluidSpeechPro.DIR)
+                                        Label(stringResource(R.string.dictation_local_downloading,
+                                            if (FluidModelDownload.target == GigaAm.DIR) GigaAm.label else CustomTdt.label),
                                             size = 14, mod = Modifier.padding(top = 8.dp))
                                     Label(when (modelState) {
                                         is FluidModelState.Fetching -> stringResource(R.string.dictation_model_checking)

@@ -65,8 +65,11 @@ internal class FluidModelService : Service() {
                 // The Wi-Fi-only setting, lifted for a download setup's mobile-data question said yes to — the
                 // setting itself is never changed behind the person's back.
                 val wifiOnly = SpeechPreferences(app).modelWifiOnly && !allowMetered(intent)
-                val source = if (FluidModelDownload.target == GigaAm.DIR) GigaAm.MANIFEST_ASSET
-                    else SpeechPreferences(app).modelManifestUrl
+                val source = when (FluidModelDownload.target) {
+                    GigaAm.DIR -> GigaAm.MANIFEST_ASSET
+                    CustomTdt.DIR -> LocalModel.customUrl(app)
+                    else -> SpeechPreferences(app).modelManifestUrl
+                }
                 download(app, run, source, wifiOnly)
             } finally {
                 running = false
@@ -183,7 +186,7 @@ internal class FluidModelService : Service() {
                     }
                     out.toString()
                 }
-                val parsed = FluidModelManifest.parse(text)
+                val parsed = FluidModelManifest.parse(text, FluidModelDownload.target)
                 if (parsed == null) fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest))
                 return parsed
             } catch (e: IOException) {
