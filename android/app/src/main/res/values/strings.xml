@@ -573,4 +573,6 @@
     <string name="dictation_local_fluid_detail">Russian and English, with punctuation</string>
     <string name="dictation_local_gigaam_detail">Russian only, fast</string>
     <string name="dictation_local_not_downloaded">not downloaded</string>
+    <string name="dictation_local_downloading">Downloading %1$s</string>
+    <string name="network_fallback_note">If the server can’t be reached: %1$s on the phone</string>
 </resources>

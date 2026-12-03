@@ -554,6 +554,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Entry(stringResource(R.string.network_server_setup),
                                     value = networkChoice.host.takeIf { it.isNotEmpty() }?.let { ServerAddress.summary(networkChoice) } ?: "",
                                     action = { open(Page.NetworkServer) })
+                                // What answers when the server can't be reached: the model chosen below, on the phone.
+                                Label(stringResource(R.string.network_fallback_note, LocalModel.read(context).recognizer.label),
+                                    muted = true, size = 13, mod = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp))
                             }
                         }
                         // Which model a dictation on the phone runs on (and, with the network server on, the one that
@@ -591,6 +594,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (modelState.active) {
                                 Rule()
                                 Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                    // One download runs at a time, for whichever model started it: name it when it
+                                    // isn't this card's own Fluid Speech Pro.
+                                    if (FluidModelDownload.target == GigaAm.DIR)
+                                        Label(stringResource(R.string.dictation_local_downloading, GigaAm.label),
+                                            size = 14, mod = Modifier.padding(top = 8.dp))
                                     Label(when (modelState) {
                                         is FluidModelState.Fetching -> stringResource(R.string.dictation_model_checking)
                                         is FluidModelState.WaitingForWifi -> stringResource(R.string.dictation_model_waiting_wifi)
