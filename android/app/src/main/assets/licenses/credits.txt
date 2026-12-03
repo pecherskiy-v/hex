@@ -1,6 +1,12 @@
 The phone's dictation model, Fluid Speech Pro (Settings › Dictation): model weights by FluidVoice, CC BY 4.0 —
 built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra, CC BY 4.0 — converted to int8 ONNX in onnx-asr's
 format; copied to the phone's own files by hand, never bundled or downloaded. See cc-by-4.0.txt.
+GigaAM v3 CTC (Settings › Dictation › Model on the phone): model weights by the GigaAM authors, int8 ONNX conversion
+by Ivan Stupakov, MIT, downloaded from Hugging Face only when you ask. See gigaam-model.txt.
+Whisper small and tiny (Settings › Dictation › Model on the phone): model weights by OpenAI, MIT; Q5_1 conversions
+distributed by Georgi Gerganov, downloaded from Hugging Face only when you ask. See whisper-model.txt.
+whisper.cpp and ggml, the code the Whisper models run on, by Georgi Gerganov and contributors. MIT.
+See whisper.cpp.txt. LLVM libc++: Apache 2.0 with LLVM exceptions. See libcxx.txt.
 ONNX Runtime by Microsoft and contributors, MIT; the onnx-asr preprocessing models by the onnx-asr authors.
 See onnxruntime.txt.
 Kotlin and AndroidX: Apache License 2.0.

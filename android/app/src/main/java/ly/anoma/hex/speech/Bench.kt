@@ -57,7 +57,7 @@ internal object Bench {
             loadMs = (System.nanoTime() - started) / 1_000_000
             lines += "${FluidSpeechPro.label}: ${if (loaded) "loaded in $loadMs ms" else "already loaded"}, ${SpeechThreads.threads} intra-op threads"
             val decodeStarted = System.nanoTime()
-            text = (FluidSpeechPro.decode(app, pcm.first, pcm.second, job) as? OnnxRun.Text)?.text
+            text = (FluidSpeechPro.decode(app, pcm.first, pcm.second, SpeechPreferences(app).options(), job) as? OnnxRun.Text)?.text
             decodeMs = (System.nanoTime() - decodeStarted) / 1_000_000
             wallMs = (System.nanoTime() - started) / 1_000_000
             realtime = wallMs / 1000.0 / seconds

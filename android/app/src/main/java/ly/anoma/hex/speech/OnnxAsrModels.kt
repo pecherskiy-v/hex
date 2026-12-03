@@ -40,20 +40,25 @@ internal sealed interface OnnxRun {
     data object Failed : OnnxRun
 }
 
-/** What Fluid Speech Pro is to FluidDictation's routing: whether its files are on the phone ([present]), whether a
- * dictation with these options is theirs to write ([applies]), and the Recognizer-like loading and decoding of one. */
-internal interface OnnxAsrRecognizer {
+/** What a model on the phone is to FluidDictation's routing: whether its files are on the phone ([present]), whether a
+ * dictation with these options is theirs to write ([applies]), and the Recognizer-like loading and decoding of one.
+ * The onnx-asr models ([NemoTdtModel], [GigaAm]) and whisper.cpp's ([WhisperModel]) all answer to it. */
+internal interface LocalRecognizer {
     val label: String
     fun present(app: Context): Boolean
     fun applies(options: SpeechOptions): Boolean
     /** Loads the model if it isn't; whether it read one now. */
     fun prepare(app: Context): Boolean
-    fun decode(app: Context, pcm: ShortArray, count: Int, job: Long): OnnxRun
+    /** [options] carry the language and the custom vocabulary, for the models that take them ([WhisperModel]). */
+    fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): OnnxRun
     fun abort(job: Long)
     /** Whether [abort] stopped this job's decode (so its failure says nothing about the model). */
     fun abandoned(job: Long): Boolean
     fun spent(job: Long): Spent?
     fun unload()
+    /** Frees the model off the caller's thread when Android asks for memory (HexKeyboard's onTrimMemory); a model
+     * that isn't loaded, or whose freeing waits for a decode in flight, says nothing back. */
+    fun releaseSoon() {}
 }
 
 /** Where the model's files live: the app's own external files dir (Android/data/ru.pecherskiy_v.hex/files/models),
@@ -75,7 +80,7 @@ private fun cpuMs() = runCatching { android.os.Process.getElapsedCpuTime() }.get
  * stays loaded for the process — its ~750 MB is read one time, not per dictation; only Android asking for memory
  * (onTrimMemory, the keyboard still up) or the input method going away frees it ([releaseSoon]). Load and decode are
  * timed and logged apart, so a slow first dictation says which it was. */
-internal open class NemoTdtModel(override val label: String, val dir: String) : OnnxAsrRecognizer {
+internal open class NemoTdtModel(override val label: String, val dir: String) : LocalRecognizer {
     private val LOG_TAG = "HexSpeech"
     private val files = listOf("nemo128.onnx", "encoder-model.int8.onnx", "encoder-model.int8.onnx.data",
         "decoder_joint-model.int8.onnx", "decoder_joint-model.int8.onnx.data", "vocab.txt", "config.json")
@@ -138,7 +143,7 @@ internal open class NemoTdtModel(override val label: String, val dir: String) : 
     /** Under the model's lock, so [releaseSoon]'s freeing of it waits for a decode in flight rather than pulling its
      * sessions away mid-run. The load, when this decode had to read the model itself, is timed apart from the decode
      * and both are logged, as the bench is. */
-    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, job: Long): OnnxRun {
+    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): OnnxRun {
         val started = System.nanoTime()
         val loaded = prepare(app)
         val readyAt = System.nanoTime()
@@ -175,7 +180,7 @@ internal open class NemoTdtModel(override val label: String, val dir: String) : 
     override fun spent(job: Long) = spent?.takeIf { it.job == job }
 
     /** Frees the model off the caller's thread, waiting for a decode in flight under the model's lock. */
-    fun releaseSoon() { release.execute(::unload) }
+    override fun releaseSoon() { release.execute(::unload) }
 
     @Synchronized override fun unload() { model?.close(); model = null; failed = false }
 }
@@ -194,7 +199,7 @@ internal object CustomTdt : NemoTdtModel("Своя модель", "custom") {
 
 /** GigaAM v3 CTC (istupakov/gigaam-v3-onnx, int8): Russian only, ported from onnx-asr's GigaamV2Ctc. Loads lazily
  * once, on the transcription thread, and stays warm until Android asks for memory or another model is chosen. */
-internal object GigaAm : OnnxAsrRecognizer {
+internal object GigaAm : LocalRecognizer {
     private const val LOG_TAG = "HexSpeech"
     override val label = "GigaAM"
     const val DIR = "gigaam"
@@ -236,6 +241,7 @@ internal object GigaAm : OnnxAsrRecognizer {
     private var failed = false
     @Volatile private var discarded = 0L
     private var spent: Spent? = null
+    private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex ${GigaAm.DIR} release").apply { isDaemon = true } }
 
     @Synchronized override fun prepare(app: Context): Boolean {
         if (model != null || failed) return false
@@ -249,7 +255,7 @@ internal object GigaAm : OnnxAsrRecognizer {
         }
     }
 
-    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, job: Long): OnnxRun {
+    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): OnnxRun {
         val started = System.nanoTime()
         val loaded = prepare(app)
         val before = cpuMs()
@@ -270,4 +276,5 @@ internal object GigaAm : OnnxAsrRecognizer {
     override fun abandoned(job: Long) = discarded == job
     override fun spent(job: Long) = spent?.takeIf { it.job == job }
     @Synchronized override fun unload() { model?.close(); model = null; failed = false }
+    override fun releaseSoon() { release.execute(::unload) }
 }

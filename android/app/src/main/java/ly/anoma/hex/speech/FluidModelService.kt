@@ -43,6 +43,8 @@ internal class FluidModelService : Service() {
         /** How many times one file may lose the network before the download gives up saying so. */
         const val RETRIES = 12
         const val CHUNK = 64 * 1024
+        /** The manifests that ship inside the APK, whose files download straight from their pinned servers. */
+        private val ASSET_MANIFESTS = setOf(GigaAm.MANIFEST_ASSET, WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET)
     }
 
     @Volatile private var running = false
@@ -67,6 +69,8 @@ internal class FluidModelService : Service() {
                 val wifiOnly = SpeechPreferences(app).modelWifiOnly && !allowMetered(intent)
                 val source = when (FluidModelDownload.target) {
                     GigaAm.DIR -> GigaAm.MANIFEST_ASSET
+                    WhisperSmall.DIR -> WhisperSmall.MANIFEST_ASSET
+                    WhisperTiny.DIR -> WhisperTiny.MANIFEST_ASSET
                     CustomTdt.DIR -> LocalModel.customUrl(app)
                     else -> SpeechPreferences(app).modelManifestUrl
                 }
@@ -153,9 +157,9 @@ internal class FluidModelService : Service() {
     /** Reads the manifest itself, waiting for Wi-Fi and retrying a lost connection as its files do. Null when the
      * download ends here — failed, or cancelled (which the caller never sees). */
     private fun manifest(app: Context, run: Long, source: String, wifiOnly: Boolean): FluidModelManifest.Manifest? {
-        // GigaAM's manifest ships inside the APK (its files download straight from istupakov/gigaam-v3-onnx).
-        if (source == GigaAm.MANIFEST_ASSET) return runCatching {
-            app.assets.open(GigaAm.MANIFEST_ASSET).use { FluidModelManifest.parse(it.readBytes().toString(Charsets.UTF_8), GigaAm.DIR) }
+        // GigaAM's and Whisper's manifests ship inside the APK (their files download straight from Hugging Face).
+        if (source in ASSET_MANIFESTS) return runCatching {
+            app.assets.open(source).use { FluidModelManifest.parse(it.readBytes().toString(Charsets.UTF_8), FluidModelDownload.target) }
         }.getOrNull() ?: run { fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest)); null }
         var failures = 0
         while (true) {

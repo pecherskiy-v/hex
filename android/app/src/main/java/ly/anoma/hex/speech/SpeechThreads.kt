@@ -24,6 +24,23 @@ internal object SpeechThreads {
         fast.coerceIn(1, 4)
     }
 
+    /** Where a whisper.cpp decode's pool is kept: one bit per fast core ([fastCoreMask]), for Whisper.threadPool. */
+    val poolMask: Long by lazy { fastCoreMask(capacities) }
+
     /** The debug ratings standing in for the kernel's, or null (always null outside debug builds). */
     val debugRatings: List<Int?>? get() = capacityOverride?.takeIf { BuildConfig.DEBUG }
+}
+
+/** One bit per core the kernel rates at least half as strong as the strongest (cpu_capacity), the rule [SpeechThreads.threads]
+ * counts: a decode then runs its workers, and itself, on those cores instead of landing on slow ones. 0, no restriction,
+ * when a core is unrated, when none has a positive rating, or when every core counts as fast (an 8 Elite: the rule can't
+ * tell them apart). Cores past 63 can't be named. */
+internal fun fastCoreMask(capacities: List<Int?>): Long {
+    if (capacities.isEmpty() || capacities.size > 64) return 0
+    val rated = capacities.map { it ?: return 0 }
+    val top = rated.max()
+    if (top <= 0) return 0
+    val fast = rated.withIndex().filter { (_, capacity) -> capacity * 2 >= top }
+    if (fast.size == rated.size) return 0
+    return fast.fold(0L) { mask, (core, _) -> mask or (1L shl core) }
 }

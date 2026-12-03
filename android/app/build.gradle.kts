@@ -80,6 +80,14 @@ android {
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild.cmake {
+            arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
+            targets += listOf("hexspeech")
+        }
+    }
+    externalNativeBuild.cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+        version = "3.22.1"
     }
     signingConfigs {
         create("upload") {
@@ -172,9 +180,9 @@ val verifyTypingModels by tasks.registering {
     }
 }
 tasks.named("preBuild").configure { dependsOn(verifyInter, verifyTypingModels) }
-// Every native library the APK ships — onnxruntime's and AndroidX's prebuilt ones — gets the check Hex's own libraries
-// got when they were built (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or
-// loads a shared object, and nothing exported but JNI entry points.
+// Every native library the APK ships — Hex's own libhexspeech, onnxruntime's and AndroidX's prebuilt ones — gets the
+// check Hex's libraries get when they are built (src/main/cpp/check-imports.cmake): no call that starts, replaces or
+// traces a process or loads a shared object, and nothing exported but JNI entry points.
 tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview)NativeLibs")) }.configureEach {
     val script = file("src/main/cpp/check-imports.cmake")
     val cmake = android.sdkDirectory.resolve("cmake/3.22.1/bin/cmake")

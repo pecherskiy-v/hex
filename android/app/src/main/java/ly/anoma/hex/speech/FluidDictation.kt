@@ -10,14 +10,14 @@ internal const val MODEL_FAILED_NOTE = "The dictation model didn’t load. Try a
 /** Fluid Speech Pro writes Russian and English; anything else needs the network server. */
 internal const val LANGUAGE_NOTE = "This language needs the network server (Settings › Dictation)."
 
-/** The local half of dictation: Fluid Speech Pro, the only model on the phone (its files are pushed by hand to
- * Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro, or downloaded from Settings). [speechRecognizer] puts
- * [NetworkSpeech] in front of it; when the server can't be reached, this is what answers. A dictation the model
- * can't write (another language) or couldn't run (its files missing, or a load that failed) says so in its note
- * rather than falling silent. */
+/** The local half of dictation: the model Settings › Dictation › Model on the phone chose (Fluid Speech Pro, GigaAM,
+ * Whisper small or tiny, or the person's own), its files downloaded from Settings or pushed by hand to
+ * Android/data/ru.pecherskiy_v.hex/files/models/. [speechRecognizer] puts [NetworkSpeech] in front of it; when the
+ * server can't be reached, this is what answers. A dictation the model can't write (another language) or couldn't run
+ * (its files missing, or a load that failed) says so in its note rather than falling silent. */
 internal class FluidDictation(private val app: Context) : Recognizer {
     /** The model chosen in Settings › Dictation › Model on the phone, read per dictation so a change applies at once. */
-    private val model: OnnxAsrRecognizer get() = LocalModel.read(app).recognizer
+    private val model: LocalRecognizer get() = LocalModel.read(app).recognizer
 
     override fun prepare(options: SpeechOptions): Boolean =
         model.let { if (it.applies(options) && it.present(app)) it.prepare(app) else false }
@@ -27,7 +27,7 @@ internal class FluidDictation(private val app: Context) : Recognizer {
         if (!m.applies(options)) return Heard(null, LANGUAGE_NOTE)
         // Whether it can run is its files being there, checked before anything loads.
         if (!m.present(app)) return Heard(null, MODEL_MISSING_NOTE)
-        return when (val run = m.decode(app, pcm, count, job)) {
+        return when (val run = m.decode(app, pcm, count, options, job)) {
             is OnnxRun.Text -> Heard(run.text)
             is OnnxRun.LoadFailed -> Heard(null, MODEL_FAILED_NOTE)
             is OnnxRun.Failed ->
@@ -40,10 +40,13 @@ internal class FluidDictation(private val app: Context) : Recognizer {
     override fun spent(job: Long) = model.spent(job)
 }
 
-/** The model a dictation on the phone runs on: Fluid Speech Pro by default, or GigaAM (Russian only). Kept in the
- * "speech" preferences, which the keyboard and the app both read. */
-internal enum class LocalModel(val key: String, val recognizer: OnnxAsrRecognizer) {
-    Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm), Custom("custom", CustomTdt);
+/** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM (Russian only), Whisper small or
+ * tiny (every dictation language, ggml files from whisper.cpp), or a person's own model. Kept in the "speech"
+ * preferences, which the keyboard and the app both read. */
+internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer) {
+    Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm),
+    Whisper("whisper", ly.anoma.hex.speech.WhisperSmall), WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny),
+    Custom("custom", CustomTdt);
 
     companion object {
         const val PREF = "localModel"

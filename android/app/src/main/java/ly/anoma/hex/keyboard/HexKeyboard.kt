@@ -38,7 +38,7 @@ import ly.anoma.hex.speech.DictationFixStore
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.FluidModelDownload
 import ly.anoma.hex.speech.FluidModelState
-import ly.anoma.hex.speech.FluidSpeechPro
+import ly.anoma.hex.speech.LocalModel
 import ly.anoma.hex.speech.LANGUAGE_NOTE
 import ly.anoma.hex.speech.MODEL_FAILED_NOTE
 import ly.anoma.hex.speech.MODEL_MISSING_NOTE
@@ -773,19 +773,19 @@ class HexKeyboard : InputMethodService() {
     override fun onFinishInput() { field.finished(); leaveEditor(fieldGone = true); inField = false; super.onFinishInput() }
     // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu).
     override fun onWindowHidden() { leaveEditor(fieldGone = false); collapsed = false; super.onWindowHidden() }
-    // Fluid Speech Pro is ~750 MB while loaded and stays between dictations, so the next one needs no
-    // load; give it back when Android runs critically short. Not on TRIM_MEMORY_UI_HIDDEN, which only says
-    // the keyboard hid (every app switch), not that memory is low.
+    // The phone's model (whichever Settings › Dictation chose) is hundreds of MB while loaded and stays between
+    // dictations, so the next one needs no load; give it back when Android runs critically short. Not on
+    // TRIM_MEMORY_UI_HIDDEN, which only says the keyboard hid (every app switch), not that memory is low.
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_CRITICAL && level != TRIM_MEMORY_UI_HIDDEN) FluidSpeechPro.releaseSoon()
+        if (level >= TRIM_MEMORY_RUNNING_CRITICAL && level != TRIM_MEMORY_UI_HIDDEN) freeLocalModel()
     }
     override fun onDestroy() {
         dropKept()
         FluidModelDownload.deafen(modelOfferWatcher)
         // The input method is going away: the model goes with it, not kept for a process that may never
         // run a dictation again.
-        FluidSpeechPro.releaseSoon()
+        freeLocalModel()
         getSharedPreferences("typing", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.unregisterContentObserver(dictionaryChanged); words.shutdownNow()
         viewing = false; watchClipboard()
@@ -794,6 +794,9 @@ class HexKeyboard : InputMethodService() {
         bar?.removeCallbacks(pendingLeave)
         view?.cancelGestures(); view = null; bar = null; engine.surface = null; capture.close(); super.onDestroy()
     }
+
+    /** Frees the phone's model, whichever Settings › Dictation chose, off the main thread. */
+    private fun freeLocalModel() = LocalModel.read(this).recognizer.releaseSoon()
 
     private companion object {
         /** A failed voice-only dictation's note stays this long before the keyboard comes back. */

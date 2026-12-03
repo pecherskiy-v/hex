@@ -252,6 +252,7 @@ internal fun ranOn(ran: RanOn) = when (ran) {
     RanOn.Server -> "the network server"
     RanOn.Fluid -> "Fluid Speech Pro on this phone"
     RanOn.GigaAm -> "GigaAM on this phone"
+    RanOn.Whisper -> "Whisper on this phone"
 }
 
 /** The last real dictation's durations (MicCapture's [DictationTimes]), or that there was none since Hex started. */
