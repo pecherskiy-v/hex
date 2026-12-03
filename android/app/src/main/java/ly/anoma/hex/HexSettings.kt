@@ -567,8 +567,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             val giga = remember(page, modelState) { if (page == Page.Dictation) GigaAm.status(context) else null }
                             val whisper = remember(page, modelState) { if (page == Page.Dictation) WhisperSmall.status(context) else null }
                             val tiny = remember(page, modelState) { if (page == Page.Dictation) WhisperTiny.status(context) else null }
-                            val custom = remember(page, modelState) { if (page == Page.Dictation) CustomTdt.status(context) else null }
                             var customUrl by remember { mutableStateOf(LocalModel.customUrl(context)) }
+                            // The person's own model is either a NeMo Conformer TDT manifest or a direct link to a
+                            // Whisper ggml file, and its row's readiness and buttons follow whichever the link names.
+                            val custom = remember(page, modelState, customUrl) {
+                                if (page != Page.Dictation) null
+                                else LocalModel.customWhisperFile(customUrl)?.let { OwnWhisper.model(it).status(context) }
+                                    ?: CustomTdt.status(context)
+                            }
                             val customProblem = remember(customUrl) { customUrl.trim().takeIf { it.isNotEmpty() }?.let { NetworkAsr.urlProblem(it) } }
                             Label(stringResource(R.string.dictation_local_model), muted = true, size = 14,
                                 mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
@@ -609,7 +615,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 LocalModel.GigaAm -> GigaAm.DIR
                                 LocalModel.Whisper -> WhisperSmall.DIR
                                 LocalModel.WhisperTiny -> WhisperTiny.DIR
-                                LocalModel.Custom -> CustomTdt.DIR
+                                LocalModel.Custom -> if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR
                                 LocalModel.Fluid -> null
                             }
                             if (chosenDir != null && !(FluidModelDownload.target == chosenDir && modelState.active) &&
@@ -620,7 +626,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 })
                             }
                             // A person's own model: the address of its manifest (onnx-asr's NeMo Conformer TDT, the
-                            // same files as Fluid Speech Pro's), checked as the server's address is, then downloaded.
+                            // same files as Fluid Speech Pro's) or a direct link to a Whisper ggml file, checked as
+                            // the server's address is, then downloaded.
                             if (localModel == LocalModel.Custom) {
                                 Rule()
                                 val ink = hexColor(R.color.ink)
@@ -638,7 +645,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (customUrl.isNotBlank() && customProblem == null && !modelState.active) {
                                     Rule()
                                     Action(stringResource(R.string.dictation_model_download)) {
-                                        FluidModelDownload.start(context, model = CustomTdt.DIR)
+                                        FluidModelDownload.start(context,
+                                            model = if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR)
                                     }
                                 }
                             }
@@ -662,6 +670,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                                 GigaAm.DIR -> GigaAm.label
                                                 WhisperSmall.DIR -> WhisperSmall.label
                                                 WhisperTiny.DIR -> WhisperTiny.label
+                                                OwnWhisper.DIR -> LocalModel.customWhisperFile(LocalModel.customUrl(context))
+                                                    ?.let { OwnWhisper.model(it).label } ?: CustomTdt.label
                                                 else -> CustomTdt.label
                                             }),
                                             size = 14, mod = Modifier.padding(top = 8.dp))

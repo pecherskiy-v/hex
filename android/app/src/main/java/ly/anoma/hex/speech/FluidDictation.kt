@@ -17,7 +17,7 @@ internal const val LANGUAGE_NOTE = "This language needs the network server (Sett
  * (its files missing, or a load that failed) says so in its note rather than falling silent. */
 internal class FluidDictation(private val app: Context) : Recognizer {
     /** The model chosen in Settings › Dictation › Model on the phone, read per dictation so a change applies at once. */
-    private val model: LocalRecognizer get() = LocalModel.read(app).recognizer
+    private val model: LocalRecognizer get() = LocalModel.recognizer(app)
 
     override fun prepare(options: SpeechOptions): Boolean =
         model.let { if (it.applies(options) && it.present(app)) it.prepare(app) else false }
@@ -60,10 +60,32 @@ internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer)
         /** The manifest address of a person's own model, as Settings › Dictation took it. */
         const val CUSTOM_URL = "customModelUrl"
         fun customUrl(context: Context): String = context.applicationContext
-            .getSharedPreferences("speech", Context.MODE_PRIVATE).getString(CUSTOM_URL, null).orEmpty()
+            .getSharedPreferences("speech", MODE).getString(CUSTOM_URL, null).orEmpty()
         fun setCustomUrl(context: Context, url: String) {
-            context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
-                .edit().putString(CUSTOM_URL, url.trim()).apply()
+            context.applicationContext.getSharedPreferences("speech", MODE).edit().putString(CUSTOM_URL, url.trim()).apply()
         }
+        /** The model a dictation on the phone runs on: the entry's own — except the person's own model, whose
+         * address says whether it is a manifest of a NeMo Conformer TDT or a direct link to a Whisper ggml file. */
+        fun recognizer(context: Context): LocalRecognizer = when (read(context)) {
+            Custom -> customRecognizer(context)
+            else -> read(context).recognizer
+        }
+        fun customRecognizer(context: Context): LocalRecognizer {
+            val file = customWhisperFile(customUrl(context)) ?: return CustomTdt
+            return OwnWhisper.model(file)
+        }
+
+        /** The ggml file a direct link to the person's own Whisper model names, or null when the address isn't
+         * one: an http(s) address whose path's last segment is a plain file name ending in .bin — that name
+         * alone becomes the downloaded file's name, and a manifest link never has it. */
+        fun customWhisperFile(url: String): String? {
+            val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
+            if (uri.scheme?.lowercase() !in listOf("http", "https")) return null
+            val name = (uri.path ?: "").substringAfterLast('/')
+            return name.takeIf { it.endsWith(".bin", ignoreCase = true) && it.length <= 255 &&
+                it.none { c -> !c.isLetterOrDigit() && c !in "._-" } }
+        }
+
+        private const val MODE = Context.MODE_PRIVATE
     }
 }

@@ -113,3 +113,24 @@ internal object WhisperTiny : WhisperModel("Whisper tiny", "whisper-tiny", "ggml
     const val MANIFEST_ASSET = "models/whisper-tiny-manifest.json"
     const val FILE = "ggml-tiny-q5_1.bin"
 }
+
+/** The person's own Whisper model: a direct link to a ggml-*.bin file the person gave in Settings, downloaded to its
+ * own folder. Every [LocalModel.customWhisperFile] has a model of its own here, kept loaded per file — a change of
+ * address frees the previous one when the keyboard's memory is trimmed ([releaseSoon]), not mid-dictation. Nothing
+ * pins the download (no manifest, no SHA-256): the file is only ever run as Whisper, and a corrupt or foreign one
+ * fails to load, saying so once. */
+internal object OwnWhisper {
+    const val DIR = "custom-whisper"
+
+    private val models = java.util.concurrent.ConcurrentHashMap<String, WhisperModel>()
+    fun model(file: String): WhisperModel = models.computeIfAbsent(file) {
+        WhisperModel("Whisper: $it", DIR, it, shortWindow = false)
+    }
+    /** A file name with no model behind it any more is dropped, and its model freed as the keyboard asks for memory. */
+    fun forget(file: String) = models.remove(file)?.releaseSoon()
+
+    /** The download's manifest built from a direct link: one file, its name the link's last segment, its size as
+     * the server said, no checksum — the file is only ever run as Whisper, and a bad one fails to load. */
+    fun manifest(file: String, size: Long, source: String) =
+        FluidModelManifest.Manifest(file, listOf(FluidModelManifest.File(file, size, "", source)))
+}

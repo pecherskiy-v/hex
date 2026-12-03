@@ -72,6 +72,7 @@ internal class FluidModelService : Service() {
                     WhisperSmall.DIR -> WhisperSmall.MANIFEST_ASSET
                     WhisperTiny.DIR -> WhisperTiny.MANIFEST_ASSET
                     CustomTdt.DIR -> LocalModel.customUrl(app)
+                    OwnWhisper.DIR -> LocalModel.customUrl(app)
                     else -> SpeechPreferences(app).modelManifestUrl
                 }
                 download(app, run, source, wifiOnly)
@@ -139,7 +140,8 @@ internal class FluidModelService : Service() {
                     }
                 }
                 announce(run, FluidModelState.Verifying)
-                if (FluidModelFiles.sha256(part) == file.sha256) break
+                // A direct link has no checksum to hold it to (nothing pins the file); the size is what decides.
+                if (file.sha256.isEmpty() || FluidModelFiles.sha256(part) == file.sha256) break
                 if (++hashAttempts >= 2) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_hash, file.name))
                 part.delete()
             }
@@ -157,6 +159,8 @@ internal class FluidModelService : Service() {
     /** Reads the manifest itself, waiting for Wi-Fi and retrying a lost connection as its files do. Null when the
      * download ends here — failed, or cancelled (which the caller never sees). */
     private fun manifest(app: Context, run: Long, source: String, wifiOnly: Boolean): FluidModelManifest.Manifest? {
+        // A person's own Whisper model named by a direct link to its ggml file: the manifest is built from the link.
+        if (FluidModelDownload.target == OwnWhisper.DIR) return directManifest(app, run, source, wifiOnly)
         // GigaAM's and Whisper's manifests ship inside the APK (their files download straight from Hugging Face).
         if (source in ASSET_MANIFESTS) return runCatching {
             app.assets.open(source).use { FluidModelManifest.parse(it.readBytes().toString(Charsets.UTF_8), FluidModelDownload.target) }
@@ -198,6 +202,55 @@ internal class FluidModelService : Service() {
                 if (!wait(backoff(failures))) { stopped(run); return null }
             } finally { connection?.disconnect() }
         }
+    }
+
+    /** The manifest of a person's own Whisper model given as a direct link: one file, its name the link's last
+     * segment, its size asked of the server, no checksum — nothing pins the file, its link names it whole. */
+    private fun directManifest(app: Context, run: Long, source: String, wifiOnly: Boolean): FluidModelManifest.Manifest? {
+        val name = LocalModel.customWhisperFile(source)
+        if (name == null) { fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest)); return null }
+        if (!privateEnough(source)) { fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_private)); return null }
+        var failures = 0
+        while (true) {
+            if (FluidModelDownload.stale(run)) { stopped(run); return null }
+            if (wifiOnly && metered(app)) {
+                announce(run, FluidModelState.WaitingForWifi)
+                if (!wait(3_000)) { stopped(run); return null }
+                continue
+            }
+            announce(run, FluidModelState.Fetching)
+            val size = try { fileSize(source) } catch (e: IOException) { null }
+            if (size != null) return OwnWhisper.manifest(name, size, source)
+            if (++failures > RETRIES) { fail(run, FluidModelFailure.Connection, getString(R.string.dictation_model_failed_connection)); return null }
+            if (!wait(backoff(failures))) { stopped(run); return null }
+        }
+    }
+
+    /** The size of the file [url] names: its HEAD answer's Content-Length, or — when the server won't take HEAD —
+     * a one-byte ranged GET, whose Content-Range names the whole file ("bytes 0-0/190085487"); a server without
+     * ranges answers a plain GET's headers, whose Content-Length says it. Null when none is given: the download
+     * bounds its copy by the size, so it can't run without one. Network trouble is an IOException, retried above. */
+    private fun fileSize(url: String): Long? {
+        val head = URL(url).openConnection() as HttpURLConnection
+        try {
+            head.connectTimeout = CONNECT_MS
+            head.readTimeout = READ_MS
+            head.requestMethod = "HEAD"
+            if (head.responseCode in 200..299) return head.contentLengthLong.takeIf { it > 0 }
+        } finally { head.disconnect() }
+        val range = URL(url).openConnection() as HttpURLConnection
+        try {
+            range.connectTimeout = CONNECT_MS
+            range.readTimeout = READ_MS
+            range.setRequestProperty("Range", "bytes=0-0")
+            val code = range.responseCode
+            val total = when (code) {
+                206 -> range.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                in 200..299 -> range.contentLengthLong
+                else -> -1L
+            }
+            return total?.takeIf { it > 0 }
+        } finally { range.disconnect() }
     }
 
     /** Streams [address]'s body into [part]: appended from [offset] when the server honours the range request,
