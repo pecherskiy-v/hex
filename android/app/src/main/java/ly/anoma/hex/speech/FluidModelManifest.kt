@@ -25,6 +25,8 @@ internal object FluidModelManifest {
      * can never reach out of the model's own directory with ../ or a nested path. */
     private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
     private val SHA256 = Regex("[0-9a-f]{64}")
+    /** The one type of a person's own model Hex runs today: onnx-asr's NeMo Conformer TDT, Fluid Speech Pro's layout. */
+    const val CUSTOM_TYPE = "nemo-conformer-tdt"
     /** More files than any model has, and fewer than a damaged manifest can list. */
     private const val MAX_FILES = 64
 
@@ -32,9 +34,12 @@ internal object FluidModelManifest {
      * isn't a plain file name, a checksum that isn't 64 hex digits, a size that isn't a whole positive number,
      * no files, a name twice, or a model that isn't Fluid Speech Pro. Fields Hex doesn't know are left alone, so
      * a manifest may grow. */
-    fun parse(text: String): Manifest? = runCatching {
+    fun parse(text: String, model: String = FluidSpeechPro.DIR): Manifest? = runCatching {
         val root = StrictJson.parse(text) as? Json.Obj ?: return null
-        if ((root.members["model"] as? Json.Str)?.value != FluidSpeechPro.DIR) return null
+        // A person's own model names itself as it likes; what it must say is its type, which Hex can run.
+        if (model == CustomTdt.DIR) {
+            if ((root.members["type"] as? Json.Str)?.value != CUSTOM_TYPE) return null
+        } else if ((root.members["model"] as? Json.Str)?.value != model) return null
         val version = (root.members["version"] as? Json.Str)?.value?.takeIf(String::isNotEmpty) ?: return null
         val files = (root.members["files"] as? Json.Arr)?.items?.map { entry ->
             val file = entry as? Json.Obj ?: return null

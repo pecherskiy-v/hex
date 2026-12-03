@@ -564,4 +564,18 @@
     <string name="quick_hint">Скажите и нажмите «Завершить диктовку»</string>
     <string name="quick_copied">Скопировано. Вставьте там, где вы печатали.</string>
     <string name="quick_close">Закрыть</string>
+    <string name="dictation_local_model">Модель на телефоне</string>
+    <string name="dictation_local_fluid_detail">Русский и английский, с пунктуацией</string>
+    <string name="dictation_local_gigaam_detail">Только русский, быстрая</string>
+    <string name="dictation_local_whisper_detail">Все языки диктовки, около 190 МБ</string>
+    <string name="dictation_local_whisper_tiny_detail">Все языки диктовки, около 32 МБ, наименее точная</string>
+    <string name="dictation_local_not_downloaded">не скачана</string>
+    <string name="dictation_local_downloading">Скачивается %1$s</string>
+    <string name="network_fallback_note">Если сервер недоступен — %1$s на телефоне</string>
+    <string name="dictation_local_custom_detail">Своя модель по ссылке</string>
+    <string name="dictation_local_none">Без запасной модели</string>
+    <string name="dictation_local_none_detail">Диктовка только пока отвечает сервер</string>
+    <string name="network_fallback_none_note">Если сервер недоступен, диктовка так и скажет</string>
+    <string name="dictation_custom_hint">https://…/manifest.json or https://…/model.bin</string>
+    <string name="dictation_custom_note">Ссылка на саму модель: manifest.json модели NeMo Conformer TDT в формате onnx-asr, как у Fluid Speech Pro (с полем "type": "nemo-conformer-tdt", размерами и SHA-256 файлов), или прямая ссылка на файл модели Whisper (.bin, ggml из whisper.cpp).</string>
 </resources>

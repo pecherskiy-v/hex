@@ -52,6 +52,11 @@ internal object FluidModelDownload {
      * percent current in its line. Called on the main thread; the service stays the only writer. */
     private val listeners = CopyOnWriteArrayList<(FluidModelState) -> Unit>()
 
+    /** The model the download in progress (or the last one) is for: its directory name under models/ — Fluid
+     * Speech Pro's unless Settings started GigaAM's. */
+    @Volatile var target: String = FluidSpeechPro.DIR
+        private set
+
     /** Whether [run] is no longer the download in progress — cancelled, or started over. */
     fun stale(run: Long): Boolean = runs.get() != run
 
@@ -71,8 +76,9 @@ internal object FluidModelDownload {
      * outlives the screen it was tapped on, and the service is what decides). [allowMetered] is a yes to the
      * mobile-data question — setup's step asks it — and lifts the Wi-Fi-only wait for this one download,
      * without touching the setting itself. */
-    fun start(app: Context, allowMetered: Boolean = false) {
+    fun start(app: Context, allowMetered: Boolean = false, model: String = FluidSpeechPro.DIR) {
         if (state.active) return
+        target = model
         cancelled = false
         val run = runs.incrementAndGet()
         state = FluidModelState.Fetching
@@ -98,18 +104,18 @@ internal object FluidModelDownload {
     /** Where the model's finished files live and where its parts wait — both under models/, the same storage, so
      * each part becomes its file in one rename once every file has verified. Null when the phone offers no
      * external files dir to either. */
-    fun dir(app: Context): File? = app.getExternalFilesDir(null)?.let { File(it, "models/${FluidSpeechPro.DIR}") }
-    fun staging(app: Context): File? = dir(app)?.parentFile?.let { File(it, FluidModelFiles.STAGING) }
+    fun dir(app: Context, model: String = target): File? = app.getExternalFilesDir(null)?.let { File(it, "models/$model") }
+    fun staging(app: Context, model: String = target): File? = dir(app, model)?.parentFile?.let { File(it, FluidModelFiles.STAGING + if (model == FluidSpeechPro.DIR) "" else "-$model") }
 
     /** Whether there is anything of the model to delete: its finished files, or parts a download left. */
-    fun hasFiles(app: Context): Boolean =
-        dir(app)?.listFiles()?.isNotEmpty() == true || staging(app)?.listFiles()?.isNotEmpty() == true
+    fun hasFiles(app: Context, model: String = FluidSpeechPro.DIR): Boolean =
+        dir(app, model)?.listFiles()?.isNotEmpty() == true || staging(app, model)?.listFiles()?.isNotEmpty() == true
 
     /** The Удалить модель action: the finished files and any waiting parts, gone at once (a running download is
      * cancelled first, or it would keep writing as its files went). */
-    fun delete(app: Context) {
-        cancel(app)
-        dir(app)?.deleteRecursively()
-        staging(app)?.deleteRecursively()
+    fun delete(app: Context, model: String = FluidSpeechPro.DIR) {
+        if (target == model) cancel(app)
+        dir(app, model)?.deleteRecursively()
+        staging(app, model)?.deleteRecursively()
     }
 }

@@ -10,28 +10,83 @@ internal const val MODEL_FAILED_NOTE = "The dictation model didn’t load. Try a
 /** Fluid Speech Pro writes Russian and English; anything else needs the network server. */
 internal const val LANGUAGE_NOTE = "This language needs the network server (Settings › Dictation)."
 
-/** The local half of dictation: Fluid Speech Pro, the only model on the phone (its files are pushed by hand to
- * Android/data/ru.pecherskiy_v.hex/files/models/fluid-speech-pro, or downloaded from Settings). [speechRecognizer] puts
- * [NetworkSpeech] in front of it; when the server can't be reached, this is what answers. A dictation the model
- * can't write (another language) or couldn't run (its files missing, or a load that failed) says so in its note
- * rather than falling silent. */
+/** The local half of dictation: the model Settings › Dictation › Model on the phone chose (Fluid Speech Pro, GigaAM,
+ * Whisper small or tiny, or the person's own), its files downloaded from Settings or pushed by hand to
+ * Android/data/ru.pecherskiy_v.hex/files/models/. [speechRecognizer] puts [NetworkSpeech] in front of it; when the
+ * server can't be reached, this is what answers. A dictation the model can't write (another language) or couldn't run
+ * (its files missing, or a load that failed) says so in its note rather than falling silent. */
 internal class FluidDictation(private val app: Context) : Recognizer {
+    /** The model chosen in Settings › Dictation › Model on the phone, read per dictation so a change applies at once. */
+    private val model: LocalRecognizer get() = LocalModel.recognizer(app)
+
     override fun prepare(options: SpeechOptions): Boolean =
-        if (FluidSpeechPro.applies(options) && FluidSpeechPro.present(app)) FluidSpeechPro.prepare(app) else false
+        model.let { if (it.applies(options) && it.present(app)) it.prepare(app) else false }
 
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
-        if (!FluidSpeechPro.applies(options)) return Heard(null, LANGUAGE_NOTE)
+        val m = model
+        if (!m.applies(options)) return Heard(null, LANGUAGE_NOTE)
         // Whether it can run is its files being there, checked before anything loads.
-        if (!FluidSpeechPro.present(app)) return Heard(null, MODEL_MISSING_NOTE)
-        return when (val run = FluidSpeechPro.decode(app, pcm, count, job)) {
+        if (!m.present(app)) return Heard(null, MODEL_MISSING_NOTE)
+        return when (val run = m.decode(app, pcm, count, options, job)) {
             is OnnxRun.Text -> Heard(run.text)
             is OnnxRun.LoadFailed -> Heard(null, MODEL_FAILED_NOTE)
             is OnnxRun.Failed ->
                 // A dictation the person discarded says nothing about the model; its empty result is not an error.
-                if (FluidSpeechPro.abandoned(job)) Heard(null) else Heard(null, "Couldn’t transcribe. Try again.")
+                if (m.abandoned(job)) Heard(null) else Heard(null, "Couldn’t transcribe. Try again.")
         }
     }
 
-    override fun abort(job: Long) = FluidSpeechPro.abort(job)
-    override fun spent(job: Long) = FluidSpeechPro.spent(job)
+    override fun abort(job: Long) = model.abort(job)
+    override fun spent(job: Long) = model.spent(job)
+}
+
+/** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM (Russian only), Whisper small or
+ * tiny (every dictation language, ggml files from whisper.cpp), a person's own model, or none at all — the choice
+ * to dictate only while the network server answers ([NoLocalModel]). Kept in the "speech" preferences, which the
+ * keyboard and the app both read. */
+internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer) {
+    Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm),
+    Whisper("whisper", ly.anoma.hex.speech.WhisperSmall), WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny),
+    Custom("custom", CustomTdt), None("none", NoLocalModel);
+
+    companion object {
+        const val PREF = "localModel"
+        fun read(context: Context): LocalModel = context.applicationContext
+            .getSharedPreferences("speech", Context.MODE_PRIVATE).getString(PREF, null)
+            .let { key -> entries.firstOrNull { it.key == key } ?: Fluid }
+        fun write(context: Context, model: LocalModel) {
+            context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
+                .edit().putString(PREF, model.key).apply()
+        }
+        /** The manifest address of a person's own model, as Settings › Dictation took it. */
+        const val CUSTOM_URL = "customModelUrl"
+        fun customUrl(context: Context): String = context.applicationContext
+            .getSharedPreferences("speech", MODE).getString(CUSTOM_URL, null).orEmpty()
+        fun setCustomUrl(context: Context, url: String) {
+            context.applicationContext.getSharedPreferences("speech", MODE).edit().putString(CUSTOM_URL, url.trim()).apply()
+        }
+        /** The model a dictation on the phone runs on: the entry's own — except the person's own model, whose
+         * address says whether it is a manifest of a NeMo Conformer TDT or a direct link to a Whisper ggml file. */
+        fun recognizer(context: Context): LocalRecognizer = when (read(context)) {
+            Custom -> customRecognizer(context)
+            else -> read(context).recognizer
+        }
+        fun customRecognizer(context: Context): LocalRecognizer {
+            val file = customWhisperFile(customUrl(context)) ?: return CustomTdt
+            return OwnWhisper.model(file)
+        }
+
+        /** The ggml file a direct link to the person's own Whisper model names, or null when the address isn't
+         * one: an http(s) address whose path's last segment is a plain file name ending in .bin — that name
+         * alone becomes the downloaded file's name, and a manifest link never has it. */
+        fun customWhisperFile(url: String): String? {
+            val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return null
+            if (uri.scheme?.lowercase() !in listOf("http", "https")) return null
+            val name = (uri.path ?: "").substringAfterLast('/')
+            return name.takeIf { it.endsWith(".bin", ignoreCase = true) && it.length <= 255 &&
+                it.none { c -> !c.isLetterOrDigit() && c !in "._-" } }
+        }
+
+        private const val MODE = Context.MODE_PRIVATE
+    }
 }

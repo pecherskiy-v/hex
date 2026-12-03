@@ -35,6 +35,10 @@
     <!-- Settings › Dictation › Network server: the server couldn’t be reached, so the phone’s model answered. At
          most once a day. -->
     <string name="keyboard_note_server">Server unreachable: used this phone’s model.</string>
+    <!-- Settings › Dictation › Model on the phone: «Без запасной модели» chosen, and the server didn’t answer —
+         said every dictation it happens, there being nothing to fall back to. -->
+    <string name="keyboard_note_unreachable">The server can’t be reached</string>
+    <string name="keyboard_note_no_model">No dictation model is chosen. Turn on the network server or pick one on this phone</string>
     <!-- Fluid Speech Pro, the phone’s only model: its files aren’t there, or it wouldn’t load. The missing
          line is the strip’s offer in the keyboard — its live percent while a download runs, a tap opens the
          screen that starts it — and the plain note everywhere the offer can’t be tapped. -->

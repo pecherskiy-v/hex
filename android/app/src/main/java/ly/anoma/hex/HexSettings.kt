@@ -554,6 +554,108 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Entry(stringResource(R.string.network_server_setup),
                                     value = networkChoice.host.takeIf { it.isNotEmpty() }?.let { ServerAddress.summary(networkChoice) } ?: "",
                                     action = { open(Page.NetworkServer) })
+                                // What answers when the server can't be reached: the model chosen below, on the
+                                // phone — or nothing at all, the choice saying so.
+                                Label(if (LocalModel.read(context) == LocalModel.None)
+                                        stringResource(R.string.network_fallback_none_note)
+                                    else stringResource(R.string.network_fallback_note, LocalModel.read(context).recognizer.label),
+                                    muted = true, size = 13, mod = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 10.dp))
+                            }
+                        }
+                        // Which model a dictation on the phone runs on (and, with the network server on, the one that
+                        // answers when the server can't be reached): Fluid Speech Pro by default, or GigaAM (Russian),
+                        // Whisper small or tiny (all languages), a model of the person's own — or none, dictation
+                        // then only while the server answers.
+                        Card {
+                            var localModel by remember { mutableStateOf(LocalModel.read(context)) }
+                            val giga = remember(page, modelState) { if (page == Page.Dictation) GigaAm.status(context) else null }
+                            val whisper = remember(page, modelState) { if (page == Page.Dictation) WhisperSmall.status(context) else null }
+                            val tiny = remember(page, modelState) { if (page == Page.Dictation) WhisperTiny.status(context) else null }
+                            var customUrl by remember { mutableStateOf(LocalModel.customUrl(context)) }
+                            // The person's own model is either a NeMo Conformer TDT manifest or a direct link to a
+                            // Whisper ggml file, and its row's readiness and buttons follow whichever the link names.
+                            val custom = remember(page, modelState, customUrl) {
+                                if (page != Page.Dictation) null
+                                else LocalModel.customWhisperFile(customUrl)?.let { OwnWhisper.model(it).status(context) }
+                                    ?: CustomTdt.status(context)
+                            }
+                            val customProblem = remember(customUrl) { customUrl.trim().takeIf { it.isNotEmpty() }?.let { NetworkAsr.urlProblem(it) } }
+                            Label(stringResource(R.string.dictation_local_model), muted = true, size = 14,
+                                mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
+                            LocalModel.entries.forEachIndexed { i, m ->
+                                if (i > 0) Rule()
+                                val ready = when (m) {
+                                    LocalModel.Fluid -> fluid?.present; LocalModel.GigaAm -> giga?.present
+                                    LocalModel.Whisper -> whisper?.present; LocalModel.WhisperTiny -> tiny?.present
+                                    LocalModel.Custom -> custom?.present
+                                    // Nothing to download, and its readiness is the choice itself.
+                                    LocalModel.None -> true
+                                } == true
+                                Entry(if (m == LocalModel.None) stringResource(R.string.dictation_local_none) else m.recognizer.label,
+                                    stringResource(when (m) {
+                                        LocalModel.Fluid -> R.string.dictation_local_fluid_detail
+                                        LocalModel.GigaAm -> R.string.dictation_local_gigaam_detail
+                                        LocalModel.Whisper -> R.string.dictation_local_whisper_detail
+                                        LocalModel.WhisperTiny -> R.string.dictation_local_whisper_tiny_detail
+                                        LocalModel.Custom -> R.string.dictation_local_custom_detail
+                                        LocalModel.None -> R.string.dictation_local_none_detail
+                                    }) + if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded),
+                                    value = if (m == localModel) "✓" else if (!ready && m.let {
+                                            it == LocalModel.GigaAm || it == LocalModel.Whisper || it == LocalModel.WhisperTiny
+                                        }) "↓" else "",
+                                    action = {
+                                        // A model that isn't on the phone yet starts its download (its progress shows
+                                        // below, as Fluid's does); it is chosen either way and runs once it is there.
+                                        val dir = when (m) {
+                                            LocalModel.GigaAm -> GigaAm.DIR
+                                            LocalModel.Whisper -> WhisperSmall.DIR
+                                            LocalModel.WhisperTiny -> WhisperTiny.DIR
+                                            else -> null
+                                        }
+                                        if (!ready && dir != null && !modelState.active) FluidModelDownload.start(context, model = dir)
+                                        LocalModel.write(context, m); localModel = m
+                                    })
+                            }
+                            // A downloaded GigaAM, Whisper or own model can go again, its files freed; Fluid's own
+                            // Delete is in its card below.
+                            val chosenDir = when (localModel) {
+                                LocalModel.GigaAm -> GigaAm.DIR
+                                LocalModel.Whisper -> WhisperSmall.DIR
+                                LocalModel.WhisperTiny -> WhisperTiny.DIR
+                                LocalModel.Custom -> if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR
+                                LocalModel.Fluid, LocalModel.None -> null
+                            }
+                            if (chosenDir != null && !(FluidModelDownload.target == chosenDir && modelState.active) &&
+                                FluidModelDownload.hasFiles(context, chosenDir)) {
+                                Rule()
+                                Entry(stringResource(R.string.dictation_model_delete), action = {
+                                    FluidModelDownload.delete(context, chosenDir); modelCheck++
+                                })
+                            }
+                            // A person's own model: the address of its manifest (onnx-asr's NeMo Conformer TDT, the
+                            // same files as Fluid Speech Pro's) or a direct link to a Whisper ggml file, checked as
+                            // the server's address is, then downloaded.
+                            if (localModel == LocalModel.Custom) {
+                                Rule()
+                                val ink = hexColor(R.color.ink)
+                                BasicTextField(value = customUrl, onValueChange = {
+                                    customUrl = it; LocalModel.setCustomUrl(context, it)
+                                }, singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 6.dp),
+                                    textStyle = TextStyle(color = ink, fontFamily = inter, fontSize = 16.sp),
+                                    cursorBrush = SolidColor(ink), decorationBox = { field ->
+                                        Box { if (customUrl.isEmpty()) Label(stringResource(R.string.dictation_custom_hint), muted = true); field() }
+                                    })
+                                Label(stringResource(if (customProblem != null) R.string.network_server_scheme else R.string.dictation_custom_note),
+                                    size = 13, muted = true, lines = Int.MAX_VALUE,
+                                    mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                                if (customUrl.isNotBlank() && customProblem == null && !modelState.active) {
+                                    Rule()
+                                    Action(stringResource(R.string.dictation_model_download)) {
+                                        FluidModelDownload.start(context,
+                                            model = if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR)
+                                    }
+                                }
                             }
                         }
                         Card {
@@ -567,6 +669,19 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (modelState.active) {
                                 Rule()
                                 Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                    // One download runs at a time, for whichever model started it: name it when it
+                                    // isn't this card's own Fluid Speech Pro.
+                                    if (FluidModelDownload.target != FluidSpeechPro.DIR)
+                                        Label(stringResource(R.string.dictation_local_downloading,
+                                            when (FluidModelDownload.target) {
+                                                GigaAm.DIR -> GigaAm.label
+                                                WhisperSmall.DIR -> WhisperSmall.label
+                                                WhisperTiny.DIR -> WhisperTiny.label
+                                                OwnWhisper.DIR -> LocalModel.customWhisperFile(LocalModel.customUrl(context))
+                                                    ?.let { OwnWhisper.model(it).label } ?: CustomTdt.label
+                                                else -> CustomTdt.label
+                                            }),
+                                            size = 14, mod = Modifier.padding(top = 8.dp))
                                     Label(when (modelState) {
                                         is FluidModelState.Fetching -> stringResource(R.string.dictation_model_checking)
                                         is FluidModelState.WaitingForWifi -> stringResource(R.string.dictation_model_waiting_wifi)

@@ -40,20 +40,25 @@ internal sealed interface OnnxRun {
     data object Failed : OnnxRun
 }
 
-/** What Fluid Speech Pro is to FluidDictation's routing: whether its files are on the phone ([present]), whether a
- * dictation with these options is theirs to write ([applies]), and the Recognizer-like loading and decoding of one. */
-internal interface OnnxAsrRecognizer {
+/** What a model on the phone is to FluidDictation's routing: whether its files are on the phone ([present]), whether a
+ * dictation with these options is theirs to write ([applies]), and the Recognizer-like loading and decoding of one.
+ * The onnx-asr models ([NemoTdtModel], [GigaAm]) and whisper.cpp's ([WhisperModel]) all answer to it. */
+internal interface LocalRecognizer {
     val label: String
     fun present(app: Context): Boolean
     fun applies(options: SpeechOptions): Boolean
     /** Loads the model if it isn't; whether it read one now. */
     fun prepare(app: Context): Boolean
-    fun decode(app: Context, pcm: ShortArray, count: Int, job: Long): OnnxRun
+    /** [options] carry the language and the custom vocabulary, for the models that take them ([WhisperModel]). */
+    fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): OnnxRun
     fun abort(job: Long)
     /** Whether [abort] stopped this job's decode (so its failure says nothing about the model). */
     fun abandoned(job: Long): Boolean
     fun spent(job: Long): Spent?
     fun unload()
+    /** Frees the model off the caller's thread when Android asks for memory (HexKeyboard's onTrimMemory); a model
+     * that isn't loaded, or whose freeing waits for a decode in flight, says nothing back. */
+    fun releaseSoon() {}
 }
 
 /** Where the model's files live: the app's own external files dir (Android/data/ru.pecherskiy_v.hex/files/models),
@@ -75,22 +80,19 @@ private fun cpuMs() = runCatching { android.os.Process.getElapsedCpuTime() }.get
  * stays loaded for the process — its ~750 MB is read one time, not per dictation; only Android asking for memory
  * (onTrimMemory, the keyboard still up) or the input method going away frees it ([releaseSoon]). Load and decode are
  * timed and logged apart, so a slow first dictation says which it was. */
-internal object FluidSpeechPro : OnnxAsrRecognizer {
-    private const val LOG_TAG = "HexSpeech"
-    override val label = "Fluid Speech Pro"
-    const val DIR = "fluid-speech-pro"
+internal open class NemoTdtModel(override val label: String, val dir: String) : LocalRecognizer {
+    private val LOG_TAG = "HexSpeech"
     private val files = listOf("nemo128.onnx", "encoder-model.int8.onnx", "encoder-model.int8.onnx.data",
         "decoder_joint-model.int8.onnx", "decoder_joint-model.int8.onnx.data", "vocab.txt", "config.json")
 
-    override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, DIR), files)
+    override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, dir), files)
 
     /** The files the phone doesn't have, named; for the bench's line when they are not all there. */
-    fun missing(app: Context): List<String> = OnnxModelFiles.missing(OnnxModelFiles.dir(app, DIR), files)
+    fun missing(app: Context): List<String> = OnnxModelFiles.missing(OnnxModelFiles.dir(app, dir), files)
 
     /** Its files for Settings' and setup's line: whether they are all there, and their combined size. */
     fun status(app: Context) =
-        OnnxModelFiles.dir(app, DIR).let { Status(OnnxModelFiles.present(it, files), OnnxModelFiles.footprint(it, files)) }
-    class Status(val present: Boolean, val bytes: Long)
+        OnnxModelFiles.dir(app, dir).let { FluidSpeechPro.Status(OnnxModelFiles.present(it, files), OnnxModelFiles.footprint(it, files)) }
 
     /** It writes Russian and English, the only languages it knows. */
     override fun applies(options: SpeechOptions) = options.spoken in LANGUAGES
@@ -113,7 +115,7 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
     private var failed = false
     @Volatile private var discarded = 0L
     private var spent: Spent? = null
-    private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex fluid release").apply { isDaemon = true } }
+    private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex $dir release").apply { isDaemon = true } }
 
     /** Why the last load or decode failed — the throwable itself, for the bench and the log; null when the last one
      * worked, nothing has run yet, or the failure left no throwable (a transcript that came back empty). */
@@ -125,13 +127,13 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
     @Synchronized override fun prepare(app: Context): Boolean {
         if (model != null || failed) return false
         return try {
-            model = Model(OnnxModelFiles.dir(app, DIR), SpeechThreads.threads.coerceAtLeast(1))
+            model = Model(OnnxModelFiles.dir(app, dir), SpeechThreads.threads.coerceAtLeast(1))
             failure = null
             true
         } catch (t: Throwable) {
             // Everything a load can die of is logged whole — class, message and frames — where Huawei's EMUI keeps
             // Log.i but shows Log.w, and Bench writes the same to bench.txt.
-            Log.w(LOG_TAG, "Fluid Speech Pro didn't load", t)
+            Log.w(LOG_TAG, "$label didn't load", t)
             failure = t
             failed = true
             false
@@ -141,7 +143,7 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
     /** Under the model's lock, so [releaseSoon]'s freeing of it waits for a decode in flight rather than pulling its
      * sessions away mid-run. The load, when this decode had to read the model itself, is timed apart from the decode
      * and both are logged, as the bench is. */
-    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, job: Long): OnnxRun {
+    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): OnnxRun {
         val started = System.nanoTime()
         val loaded = prepare(app)
         val readyAt = System.nanoTime()
@@ -159,7 +161,7 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
         }
         val after = cpuMs()
         val ended = System.nanoTime()
-        error?.let { Log.w(LOG_TAG, "Fluid Speech Pro decode failed", it) }
+        error?.let { Log.w(LOG_TAG, "$label decode failed", it) }
         failure = error
         Log.i(LOG_TAG, "$label: ${if (loaded) "loaded in ${(readyAt - started) / 1_000_000} ms, " else "already loaded, "}" +
             "decoded in ${(ended - readyAt) / 1_000_000} ms")
@@ -178,7 +180,101 @@ internal object FluidSpeechPro : OnnxAsrRecognizer {
     override fun spent(job: Long) = spent?.takeIf { it.job == job }
 
     /** Frees the model off the caller's thread, waiting for a decode in flight under the model's lock. */
-    fun releaseSoon() { release.execute(::unload) }
+    override fun releaseSoon() { release.execute(::unload) }
 
     @Synchronized override fun unload() { model?.close(); model = null; failed = false }
+}
+
+/** Fluid Speech Pro (FluidVoice-Labs/fluid-speech-pro, packaged as Valeriy-P/fluid-speech-pro-onnx): the default model. */
+internal object FluidSpeechPro : NemoTdtModel("Fluid Speech Pro", "fluid-speech-pro") {
+    const val DIR = "fluid-speech-pro"
+    class Status(val present: Boolean, val bytes: Long)
+}
+
+/** A person's own NeMo Conformer TDT model in onnx-asr's layout (the same files as Fluid Speech Pro's), downloaded
+ * from the manifest address they gave in Settings into models/custom. */
+internal object CustomTdt : NemoTdtModel("Своя модель", "custom") {
+    const val DIR = "custom"
+}
+
+/** GigaAM v3 CTC (istupakov/gigaam-v3-onnx, int8): Russian only, ported from onnx-asr's GigaamV2Ctc. Loads lazily
+ * once, on the transcription thread, and stays warm until Android asks for memory or another model is chosen. */
+internal object GigaAm : LocalRecognizer {
+    private const val LOG_TAG = "HexSpeech"
+    override val label = "GigaAM"
+    const val DIR = "gigaam"
+    /** The download's manifest, inside the APK: the weights come from istupakov/gigaam-v3-onnx on Hugging Face. */
+    const val MANIFEST_ASSET = "models/gigaam-manifest.json"
+    /** onnx-asr's 44 KB feature preprocessor (MIT), bundled in the APK and copied beside the weights. */
+    private const val PREPROCESSOR = "gigaam_v3.onnx"
+    private val files = listOf("v3_ctc.int8.onnx", "v3_vocab.txt", "config.json")
+
+    override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, DIR), files)
+
+    /** Puts the bundled preprocessor beside the downloaded weights, once. */
+    private fun preprocessor(app: Context): File {
+        val target = File(OnnxModelFiles.dir(app, DIR), PREPROCESSOR)
+        if (target.length() <= 0) app.assets.open("models/$PREPROCESSOR").use { input -> target.outputStream().use(input::copyTo) }
+        return target
+    }
+
+    /** Its files for Settings' line: whether they are all there, and their combined size. */
+    fun status(app: Context) =
+        OnnxModelFiles.dir(app, DIR).let { FluidSpeechPro.Status(OnnxModelFiles.present(it, files), OnnxModelFiles.footprint(it, files)) }
+
+    /** Russian is all it writes. */
+    override fun applies(options: SpeechOptions) = options.spoken == DictationLanguage.Russian
+
+    private class Model(dir: File, features: File, threads: Int) {
+        val vocab = AsrVocab(File(dir, "v3_vocab.txt").readText())
+        private val config = AsrConfig(File(dir, "config.json").readText())
+        private val preprocessor = OnnxAsr.session(features, threads)
+        private val model = OnnxAsr.session(File(dir, "v3_ctc.int8.onnx"), threads)
+
+        fun close() { preprocessor.close(); model.close() }
+
+        fun decode(pcm: ShortArray, count: Int): String? =
+            OnnxAsrDecode.ctc(OnnxAsr.environment, preprocessor, model, vocab, config, pcm, count)
+    }
+
+    private var model: Model? = null
+    private var failed = false
+    @Volatile private var discarded = 0L
+    private var spent: Spent? = null
+    private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex ${GigaAm.DIR} release").apply { isDaemon = true } }
+
+    @Synchronized override fun prepare(app: Context): Boolean {
+        if (model != null || failed) return false
+        return try {
+            model = Model(OnnxModelFiles.dir(app, DIR), preprocessor(app), SpeechThreads.threads.coerceAtLeast(1))
+            true
+        } catch (t: Throwable) {
+            Log.w(LOG_TAG, "GigaAM didn't load", t)
+            failed = true
+            false
+        }
+    }
+
+    @Synchronized override fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): OnnxRun {
+        val started = System.nanoTime()
+        val loaded = prepare(app)
+        val before = cpuMs()
+        val text = model?.let { m ->
+            try { m.decode(pcm, count) } catch (t: Throwable) { Log.w(LOG_TAG, "GigaAM decode failed", t); null }
+        }?.takeIf { discarded != job } // One encoder run can't stop halfway; an aborted job is simply not delivered.
+        val after = cpuMs()
+        spent = Spent(job, started, System.nanoTime(), if (before < 0 || after < 0) -1L else after - before, loaded,
+            RanOn.GigaAm, SpeechThreads.threads)
+        return when {
+            model == null -> OnnxRun.LoadFailed
+            text == null -> OnnxRun.Failed
+            else -> OnnxRun.Text(text)
+        }
+    }
+
+    override fun abort(job: Long) { discarded = job }
+    override fun abandoned(job: Long) = discarded == job
+    override fun spent(job: Long) = spent?.takeIf { it.job == job }
+    @Synchronized override fun unload() { model?.close(); model = null; failed = false }
+    override fun releaseSoon() { release.execute(::unload) }
 }
