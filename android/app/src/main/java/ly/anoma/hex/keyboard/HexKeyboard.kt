@@ -34,6 +34,8 @@ import kotlin.math.roundToInt
 import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
+import ly.anoma.hex.speech.SERVER_UNAVAILABLE_NOTE
+import ly.anoma.hex.speech.NO_FALLBACK_NOTE
 import ly.anoma.hex.speech.DictationFixStore
 import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.FluidModelDownload
@@ -75,6 +77,8 @@ internal fun Context.speechNote(note: String?) = when (note) {
     "No speech heard" -> getString(R.string.keyboard_note_no_speech)
     "Speech model unavailable" -> getString(R.string.keyboard_note_model)
     SERVER_UNREACHABLE_NOTE -> getString(R.string.keyboard_note_server)
+    SERVER_UNAVAILABLE_NOTE -> getString(R.string.keyboard_note_unreachable)
+    NO_FALLBACK_NOTE -> getString(R.string.keyboard_note_no_model)
     MODEL_MISSING_NOTE -> getString(R.string.keyboard_note_model_missing)
     MODEL_FAILED_NOTE -> getString(R.string.keyboard_note_model_failed)
     LANGUAGE_NOTE -> getString(R.string.keyboard_note_language)

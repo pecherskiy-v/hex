@@ -15,6 +15,12 @@ import java.util.UUID
 /** Shown when the network server couldn't be reached and the phone's model answered instead; at most once a day,
  * as the low-memory note is. */
 internal const val SERVER_UNREACHABLE_NOTE = "Server unreachable: used this phone’s model."
+/** Shown instead of any model's answer when «Без запасной модели» is chosen (LocalModel.None) and the server
+ * couldn't be reached — every dictation it happens, there being nothing to fall back to. */
+internal const val SERVER_UNAVAILABLE_NOTE = "The server can’t be reached."
+/** Shown when «Без запасной модели» is chosen and there is no server to ask either: the switch off, or its
+ * address not one Hex can use (Settings says so there). */
+internal const val NO_FALLBACK_NOTE = "No dictation model is chosen. Turn on the network server or pick one on this phone."
 
 /** Dictation through Settings › Dictation › Network server: each recording goes to the person's own
  * OpenAI-compatible server ([NetworkAsr] says what it is asked and how its address is checked) while it answers,
@@ -82,8 +88,12 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         return fellBack(pcm, count, options, job, saySo = choice != null)
     }
 
-    /** [local]'s result for the same audio, with the unreachable note when [saySo] and none came with it. */
+    /** [local]'s result for the same audio, with the unreachable note when [saySo] and none came with it. With no
+     * model on the phone by choice there is nothing to decode: the server's absence is the answer itself — said
+     * every dictation it happens ([SERVER_UNAVAILABLE_NOTE]), or, when there was no server to ask, the missing
+     * choice is ([NO_FALLBACK_NOTE]). */
     private fun fellBack(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long, saySo: Boolean): Heard {
+        if (local is NoLocalModel) return Heard(null, if (saySo) SERVER_UNAVAILABLE_NOTE else NO_FALLBACK_NOTE)
         val heard = local.decode(pcm, count, options, job)
         if (!saySo || heard.text == null || heard.note != null) return heard
         return Heard(heard.text, if (noteDue()) SERVER_UNREACHABLE_NOTE else null)

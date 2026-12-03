@@ -41,12 +41,13 @@ internal class FluidDictation(private val app: Context) : Recognizer {
 }
 
 /** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM (Russian only), Whisper small or
- * tiny (every dictation language, ggml files from whisper.cpp), or a person's own model. Kept in the "speech"
- * preferences, which the keyboard and the app both read. */
+ * tiny (every dictation language, ggml files from whisper.cpp), a person's own model, or none at all — the choice
+ * to dictate only while the network server answers ([NoLocalModel]). Kept in the "speech" preferences, which the
+ * keyboard and the app both read. */
 internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer) {
     Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm),
     Whisper("whisper", ly.anoma.hex.speech.WhisperSmall), WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny),
-    Custom("custom", CustomTdt);
+    Custom("custom", CustomTdt), None("none", NoLocalModel);
 
     companion object {
         const val PREF = "localModel"

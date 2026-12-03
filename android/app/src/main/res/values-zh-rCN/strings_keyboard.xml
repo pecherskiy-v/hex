@@ -23,6 +23,8 @@
     <string name="keyboard_note_swipe">%1$s 暂不支持滑行输入</string>
     <string name="keyboard_note_dismiss">关闭</string>
     <string name="keyboard_note_server">服务器无法连接，本次使用了手机上的模型。</string>
+    <string name="keyboard_note_unreachable">服务器无法连接</string>
+    <string name="keyboard_note_no_model">未选择听写模型。请开启网络服务器或选择手机上的模型</string>
     <string name="keyboard_note_model_missing">听写模型未加载。请在“设置 › 听写”中添加其文件</string>
     <string name="keyboard_note_model_failed">听写模型未能加载，请再试一次。</string>
     <string name="keyboard_note_language">此语言需要网络服务器（设置 › 听写）。</string>

@@ -573,6 +573,9 @@
     <string name="dictation_local_downloading">Скачивается %1$s</string>
     <string name="network_fallback_note">Если сервер недоступен — %1$s на телефоне</string>
     <string name="dictation_local_custom_detail">Своя модель по ссылке</string>
+    <string name="dictation_local_none">Без запасной модели</string>
+    <string name="dictation_local_none_detail">Диктовка только пока отвечает сервер</string>
+    <string name="network_fallback_none_note">Если сервер недоступен, диктовка так и скажет</string>
     <string name="dictation_custom_hint">https://…/manifest.json or https://…/model.bin</string>
     <string name="dictation_custom_note">Ссылка на саму модель: manifest.json модели NeMo Conformer TDT в формате onnx-asr, как у Fluid Speech Pro (с полем "type": "nemo-conformer-tdt", размерами и SHA-256 файлов), или прямая ссылка на файл модели Whisper (.bin, ggml из whisper.cpp).</string>
 </resources>
