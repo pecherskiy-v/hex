@@ -10,6 +10,8 @@ import com.google.mlkit.nl.translate.Translation as MlTranslation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import ly.anoma.hex.speech.NetworkAsr
+import ly.anoma.hex.speech.ServerAddress
+import ly.anoma.hex.speech.ServerProtocol
 import ly.anoma.hex.speech.SpeechPreferences
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -66,8 +68,13 @@ internal class TranslatorMode(private val context: Context) {
     /** The dictation server's host, when it is set and on the phone's own network: its Ollama translates. */
     private fun server(): OllamaTranslator? {
         val speech = SpeechPreferences(context)
-        val host = speech.networkChoice.host.trim()
-        if (host.isEmpty() || !NetworkAsr.hostIsPrivate(host.removePrefix("[").removeSuffix("]"))) return null
+        if (!speech.networkServer) return null // Network server off: nothing leaves the phone.
+        val choice = speech.networkChoice
+        val host = choice.host.trim()
+        // Ollama speaks plain http, so only a server chosen as http or Wyoming on the phone's own network.
+        if (host.isEmpty() || choice.protocol == ServerProtocol.Https ||
+            ServerAddress.problem(choice.protocol, host, choice.port) != null ||
+            !NetworkAsr.hostIsPrivate(host.removePrefix("[").removeSuffix("]"))) return null
         return OllamaTranslator(host)
     }
 

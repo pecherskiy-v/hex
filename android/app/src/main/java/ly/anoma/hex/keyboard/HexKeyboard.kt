@@ -713,8 +713,12 @@ class HexKeyboard : InputMethodService() {
         val own = currentInputEditorInfo?.packageName == packageName
         val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature)
         if (translator.on && !engine.secure) {
+            // The translation lands later: only in the same field of the same app, and never a password one.
+            val field0 = currentInputEditorInfo?.let { it.packageName to it.fieldId }
             translator.dictation(text) { translated, language ->
-                if (currentInputConnection != null) engine.insertDictation(translated, language, false, null, false)
+                val now = currentInputEditorInfo?.let { it.packageName to it.fieldId }
+                if (currentInputConnection != null && !engine.secure && field0 != null && now == field0)
+                    engine.insertDictation(translated, language, false, null, false)
             }
             return
         }
