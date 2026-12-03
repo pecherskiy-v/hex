@@ -351,6 +351,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val rememberLanguage = remember(revision) { typing.rememberAppLanguage }
     val autocorrect = remember(revision) { typing.autocorrect }
     val swearWords = remember(revision) { typing.suggestSwearWords }
+    val wordSuggestions = remember(revision) { typing.wordSuggestions }
     val spatial = remember(revision) { typing.spatial }
     val swipe = remember(revision) { typing.swipe }
     val popups = remember(revision) { typing.popups }
@@ -681,6 +682,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
+                            Rule(); Toggle(stringResource(R.string.settings_word_suggestions), stringResource(R.string.settings_word_suggestions_detail), wordSuggestions) { typing.wordSuggestions = it }
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
                             // Shown under Autocorrect while it is on, as on iPhone (it was alone on an Experiments page, on by default).
                             if (autocorrect) { Rule(); Toggle(stringResource(R.string.settings_spatial), stringResource(R.string.settings_spatial_detail), spatial) { typing.spatial = it } }

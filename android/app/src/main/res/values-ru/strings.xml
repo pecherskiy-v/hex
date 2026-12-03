@@ -210,6 +210,8 @@
     <string name="hex_key_place_needs_arrows">Включите стрелки ← → выше</string>
     <string name="hex_key_place_hidden">Скрыта</string>
     <string name="hex_key_place_only_menu">Диктовка будет доступна только из меню Enter</string>
+    <string name="settings_word_suggestions">Подсказки слов</string>
+    <string name="settings_word_suggestions_detail">Пока вы набираете слово, над клавишами появляются варианты целого слова. Не в полях паролей, почты и адресов сайтов.</string>
     <string name="settings_autocorrect">Автоисправление</string>
     <string name="settings_autocorrect_detail">Исправляет опечатки при нажатии пробела</string>
     <string name="settings_spatial">Пространственное автоисправление</string>

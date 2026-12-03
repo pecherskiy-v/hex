@@ -89,6 +89,8 @@ internal class KeyboardEngine(
     private val learned: ((DictationEdit) -> Unit)? = null,
     /** Labs › Keyboard › Adaptive touch while it is on, else null. */
     private val adaptiveTouch: () -> AdaptiveTouch? = { null },
+    /** A finished word left as typed, by the model's language: counted locally for word suggestions. */
+    private val learnWord: ((String, String) -> Unit)? = null,
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -97,6 +99,10 @@ internal class KeyboardEngine(
         /** Undo dictation stays this long unless something else happens first (iPhone Hex: 12 s). */
         const val UNDO_MS = 12_000L
     }
+    // Russian's model is new and read from a few million news and web sentences: it completes words and offers
+    // next words, but never changes a typed word on space or a mark.
+    private val SUGGEST_ONLY = setOf("ru")
+    private fun autocorrects() = feedback.autocorrect && correctingField && word?.decoder?.model?.language !in SUGGEST_ONLY
     private var pendingChip: Runnable? = null
     var surface: KeyboardSurface? = null
     private val models = HashMap<String, SpatialDecoder>()
@@ -172,12 +178,16 @@ internal class KeyboardEngine(
         private set
     /** The strip already said, in this field, that its swipes can't be read. */
     private var toldSwipe = false
+    // The current field's FieldTyping, which decides with Word suggestions whether the strip shows words.
+    private var fieldTyping: FieldTyping? = null
+    private fun strip(slots: List<Suggestion>) = surface?.suggestions(WordSuggestions.shown(feedback.wordSuggestions, fieldTyping, slots))
 
     fun startInput(attribute: EditorInfo) {
         tracker.finish()
         edited()
         editor = attribute
         val field = FieldTyping.of(attribute.inputType, attribute.imeOptions)
+        fieldTyping = field
         secure = field.secure
         wordField = field.words
         correctingField = field.corrects
@@ -368,16 +378,16 @@ internal class KeyboardEngine(
     private fun showSuggestions(w: TypingWord?) {
         cancelChip()
         if (w != null && w.token.isNotEmpty()) {
-            surface?.suggestions(Suggestion.withEmoji(w.strip(autocorrect = false).map(::shown), emojiFor(w)))
+            strip(Suggestion.withEmoji(w.strip(autocorrect = false).map(::shown), emojiFor(w)))
             // A stand-in's strip already is the finished one: nothing there changes after the pause.
             // A field that asked for no suggestions of its own gets no fix: space leaves its words alone.
             // With Keyboard › Autocorrect off the near words still come, as plain words space never puts in.
-            if (!correctingField || w.standIn || !canEndWord()) return
+            if (!correctingField || w.standIn || w.decoder.model.language in SUGGEST_ONLY || !canEndWord()) return
             val token = w.token
             val fixes = feedback.autocorrect
             pendingChip = Runnable {
                 pendingChip = null
-                if (word === w && w.token == token) surface?.suggestions(Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
+                if (word === w && w.token == token) strip(Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
                     if (it.kind == Suggestion.Kind.Fix && feedback.blocked(w.decoder.model.language, token, it.text))
                         Suggestion(it.text, Suggestion.Kind.Word) else it
                 }.map(::shown), emojiFor(w)))
@@ -409,7 +419,7 @@ internal class KeyboardEngine(
      * leaves the strip's line to the tools instead of sentence starters. */
     private fun showPredictions(before: String?) {
         val w = word
-        surface?.suggestions(if (w != null && before != null && !symbols && canEndWord() &&
+        strip(if (w != null && before != null && !symbols && canEndWord() &&
             !KeyboardTools.showsInEmptyField(before) { target.after(1) })
             w.predictions(before, capitalize = capsWanted()).map { shown(Suggestion(it, Suggestion.Kind.Next)) } else emptyList())
     }
@@ -505,7 +515,7 @@ internal class KeyboardEngine(
         // Adaptive touch: a pick of the same length teaches the letters it changed, and tapping what was typed over the
         // fix space would make teaches all of them.
         teacher?.let { t ->
-            if (old.isNotEmpty()) t.picked(old, text, overCorrection = text == old && feedback.autocorrect && correctingField &&
+            if (old.isNotEmpty()) t.picked(old, text, overCorrection = text == old && autocorrects() &&
                 w.replacement() != null, before = before())
         }
         if (replace(old, if (holds) committed else "$committed ")) {
@@ -556,7 +566,7 @@ internal class KeyboardEngine(
             if (swap != null && replace(swap.original, smartWord(swap.replacement) + " ")) {
                 teachEnd(b, swap); resetTyping(); afterSpace(now); if (feedback.marksTakeFixSpace) fixedAnchor = spaceAnchor; return
             }
-            if (feedback.autocorrect && correctingField && old.isNotEmpty() && endsWith(prefix + old)) {
+            if (autocorrects() && old.isNotEmpty() && endsWith(prefix + old)) {
                 val fix = w.finish(' ', point, grid, ::smartWord)
                 if (fix != null && !feedback.blocked(lang, fix.original, fix.replacement) &&
                     replace(fix.original, fix.replacement + " ")) {
@@ -567,6 +577,9 @@ internal class KeyboardEngine(
                 }
             }
         }
+        // A word left as typed: counted on this phone (LearnedWords), so one typed often joins the suggestions.
+        if (w != null && learnsTyping && !secure && !exactField && !afterSwipe && !w.standIn && w.token.length >= 2 &&
+            endsWith(prefix + w.token)) learnWord?.invoke(w.decoder.model.language, w.token)
         teachEnd(b); target.commit(" "); resetTyping(); afterSpace(now)
     }
     private fun afterSpace(now: Long) {
@@ -608,7 +621,7 @@ internal class KeyboardEngine(
             if (swap != null && replace(swap.original, smartWord(swap.replacement) + value)) {
                 teachEnd(text, swap); resetTyping(); showPredictions(before()); inputDone(); return
             }
-            if (feedback.autocorrect && correctingField && w.token.isNotEmpty() && endsWith(prefix + w.token)) {
+            if (autocorrects() && w.token.isNotEmpty() && endsWith(prefix + w.token)) {
                 val fix = w.finish(value[0], commit = ::smartWord)
                 if (fix != null && !feedback.blocked(w.decoder.model.language, fix.original, fix.replacement) &&
                     replace(fix.original, fix.replacement + value)) {

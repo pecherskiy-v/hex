@@ -58,6 +58,7 @@ import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.AppLanguages
 import ly.anoma.hex.typing.ImportedWords
+import ly.anoma.hex.typing.LearnedWordsStore
 import ly.anoma.hex.typing.OwnHolds
 import ly.anoma.hex.typing.PersonalWords
 import ly.anoma.hex.typing.SpatialDecoder
@@ -129,22 +130,28 @@ class HexKeyboard : InputMethodService() {
     internal val layoutLanguage get() = RussianLayout.layout(feedback.russianLayout, feedback.russianKeys,
         feedback.layout, preferences.spoken.layout)
     /** The keys' typing model, or none when the layout is only English's stand-in for a dictation language
-     * without one (or the Russian keys, which have no model of their own): English keys and accents, but no
+     * without one; the Russian keys read Russian's own: English keys and accents, but no
      * English next words or autocorrections for its text. */
-    internal val typingLanguage get() = typingLayout(feedback.layout, preferences.spoken)?.layoutCode
+    internal val typingLanguage get() = layoutLanguage.takeIf { it == Spoken.Russian }?.layoutCode
+        ?: typingLayout(feedback.layout, preferences.spoken)?.layoutCode
     // Android's personal dictionary is read off the main thread, and again whenever it changes.
     private val words = Executors.newSingleThreadExecutor { Thread(it, "Hex personal words") }
     private val dictionaryChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) = engine.personalWordsChanged()
     }
-    internal val engine by lazy {
+    /** Words typed often, counted on this phone for word suggestions (LearnedWords). */
+    private val learnedWords by lazy { LearnedWordsStore(this) }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    internal val engine: KeyboardEngine by lazy {
         KeyboardEngine(InputConnectionTarget(this), feedback, { layoutLanguage }, { typingLanguage },
             { SpatialDecoder(TypingModel.asset(assets, it)) },
-            readPersonal = { PersonalWords.read(contentResolver, it, if (feedback.importedWords) ImportedWords.read(this) else emptyList()) },
+            readPersonal = { PersonalWords.read(contentResolver, it, (if (feedback.importedWords) ImportedWords.read(this) else emptyList()) +
+                learnedWords.frequent(it.language)) },
             background = words,
             emoji = EmojiWords(assets, words),
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
+            learnWord = { language, word -> words.execute { if (learnedWords.typed(language, word)) mainHandler.post { engine.personalWordsChanged() } } },
             swipeUnavailable = ::swipeUnavailable)
     }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -169,6 +176,7 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.EMOJI_KEY_PLACE) relayout()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
+        if (key == TypingPreferences.WORD_SUGGESTIONS) engine.emojiSuggestionsChanged()
         if (key == TypingPreferences.TOP_ROW_ORDER || key == TypingPreferences.TOP_ROW_HIDDEN) view?.toolsChanged()
         // The Hex menu button in the row: shown or hidden, or its mark alone — and Enter's gear comes
         // or goes with whether the button leaves the menu to its hold.
