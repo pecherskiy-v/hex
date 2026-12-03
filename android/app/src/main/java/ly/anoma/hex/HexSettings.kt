@@ -556,6 +556,24 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     action = { open(Page.NetworkServer) })
                             }
                         }
+                        // Which model a dictation on the phone runs on (and, with the network server on, the one that
+                        // answers when the server can't be reached): Fluid Speech Pro by default, or GigaAM (Russian).
+                        Card {
+                            var localModel by remember { mutableStateOf(LocalModel.read(context)) }
+                            val giga = remember(page, modelState) { if (page == Page.Dictation) GigaAm.status(context) else null }
+                            Label(stringResource(R.string.dictation_local_model), muted = true, size = 14,
+                                mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
+                            LocalModel.entries.forEachIndexed { i, m ->
+                                if (i > 0) Rule()
+                                val ready = when (m) { LocalModel.Fluid -> fluid?.present; LocalModel.GigaAm -> giga?.present } == true
+                                Entry(m.recognizer.label,
+                                    stringResource(when (m) { LocalModel.Fluid -> R.string.dictation_local_fluid_detail
+                                        LocalModel.GigaAm -> R.string.dictation_local_gigaam_detail }) +
+                                        if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded),
+                                    value = if (m == localModel) "✓" else "",
+                                    action = { LocalModel.write(context, m); localModel = m })
+                            }
+                        }
                         Card {
                             // The phone's only model, and the only thing left to choose by hand: downloaded with the
                             // button below, or its files copied with adb — never bundled in the APK, so the row says

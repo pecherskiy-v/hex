@@ -564,4 +564,8 @@
     <string name="quick_hint">Скажите и нажмите «Завершить диктовку»</string>
     <string name="quick_copied">Скопировано. Вставьте там, где вы печатали.</string>
     <string name="quick_close">Закрыть</string>
+    <string name="dictation_local_model">Модель на телефоне</string>
+    <string name="dictation_local_fluid_detail">Русский и английский, с пунктуацией</string>
+    <string name="dictation_local_gigaam_detail">Только русский, быстрая</string>
+    <string name="dictation_local_not_downloaded">не скачана</string>
 </resources>
