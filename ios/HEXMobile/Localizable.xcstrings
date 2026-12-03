@@ -1008,6 +1008,26 @@
         }
       }
     },
+    "Word suggestions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подсказки слов"
+          }
+        }
+      }
+    },
+    "Whole words above the keys as you type. Never in password, email or address fields." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока вы печатаете, над клавишами появляются варианты целого слова. Не в полях паролей, почты и адресов сайтов."
+          }
+        }
+      }
+    },
     "Words autocorrect keeps and suggests" : {
       "localizations" : {
         "zh-Hans" : {
