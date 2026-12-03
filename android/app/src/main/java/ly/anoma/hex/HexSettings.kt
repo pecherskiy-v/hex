@@ -586,6 +586,16 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         LocalModel.write(context, m); localModel = m
                                     })
                             }
+                            // A downloaded GigaAM or own model can go again, its files freed; Fluid's own Delete is in
+                            // its card below.
+                            val chosenDir = when (localModel) { LocalModel.GigaAm -> GigaAm.DIR; LocalModel.Custom -> CustomTdt.DIR; LocalModel.Fluid -> null }
+                            if (chosenDir != null && !(FluidModelDownload.target == chosenDir && modelState.active) &&
+                                FluidModelDownload.hasFiles(context, chosenDir)) {
+                                Rule()
+                                Entry(stringResource(R.string.dictation_model_delete), action = {
+                                    FluidModelDownload.delete(context, chosenDir); modelCheck++
+                                })
+                            }
                             // A person's own model: the address of its manifest (onnx-asr's NeMo Conformer TDT, the
                             // same files as Fluid Speech Pro's), checked as the server's address is, then downloaded.
                             if (localModel == LocalModel.Custom) {
