@@ -65,7 +65,9 @@ internal class FluidModelService : Service() {
                 // The Wi-Fi-only setting, lifted for a download setup's mobile-data question said yes to — the
                 // setting itself is never changed behind the person's back.
                 val wifiOnly = SpeechPreferences(app).modelWifiOnly && !allowMetered(intent)
-                download(app, run, SpeechPreferences(app).modelManifestUrl, wifiOnly)
+                val source = if (FluidModelDownload.target == GigaAm.DIR) GigaAm.MANIFEST_ASSET
+                    else SpeechPreferences(app).modelManifestUrl
+                download(app, run, source, wifiOnly)
             } finally {
                 running = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -148,6 +150,10 @@ internal class FluidModelService : Service() {
     /** Reads the manifest itself, waiting for Wi-Fi and retrying a lost connection as its files do. Null when the
      * download ends here — failed, or cancelled (which the caller never sees). */
     private fun manifest(app: Context, run: Long, source: String, wifiOnly: Boolean): FluidModelManifest.Manifest? {
+        // GigaAM's manifest ships inside the APK (its files download straight from istupakov/gigaam-v3-onnx).
+        if (source == GigaAm.MANIFEST_ASSET) return runCatching {
+            app.assets.open(GigaAm.MANIFEST_ASSET).use { FluidModelManifest.parse(it.readBytes().toString(Charsets.UTF_8), GigaAm.DIR) }
+        }.getOrNull() ?: run { fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest)); null }
         var failures = 0
         while (true) {
             if (FluidModelDownload.stale(run)) { stopped(run); return null }

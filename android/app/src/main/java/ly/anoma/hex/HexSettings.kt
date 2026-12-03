@@ -570,8 +570,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     stringResource(when (m) { LocalModel.Fluid -> R.string.dictation_local_fluid_detail
                                         LocalModel.GigaAm -> R.string.dictation_local_gigaam_detail }) +
                                         if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded),
-                                    value = if (m == localModel) "✓" else "",
-                                    action = { LocalModel.write(context, m); localModel = m })
+                                    value = if (m == localModel) "✓" else if (!ready && m == LocalModel.GigaAm) "↓" else "",
+                                    action = {
+                                        // A model that isn't on the phone yet starts its download (its progress shows
+                                        // below, as Fluid's does); it is chosen either way and runs once it is there.
+                                        if (!ready && m == LocalModel.GigaAm && !modelState.active)
+                                            FluidModelDownload.start(context, model = GigaAm.DIR)
+                                        LocalModel.write(context, m); localModel = m
+                                    })
                             }
                         }
                         Card {

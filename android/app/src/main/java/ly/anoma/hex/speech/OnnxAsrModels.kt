@@ -189,9 +189,20 @@ internal object GigaAm : OnnxAsrRecognizer {
     private const val LOG_TAG = "HexSpeech"
     override val label = "GigaAM"
     const val DIR = "gigaam"
-    private val files = listOf("gigaam_v3.onnx", "v3_ctc.int8.onnx", "v3_vocab.txt", "config.json")
+    /** The download's manifest, inside the APK: the weights come from istupakov/gigaam-v3-onnx on Hugging Face. */
+    const val MANIFEST_ASSET = "models/gigaam-manifest.json"
+    /** onnx-asr's 44 KB feature preprocessor (MIT), bundled in the APK and copied beside the weights. */
+    private const val PREPROCESSOR = "gigaam_v3.onnx"
+    private val files = listOf("v3_ctc.int8.onnx", "v3_vocab.txt", "config.json")
 
     override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, DIR), files)
+
+    /** Puts the bundled preprocessor beside the downloaded weights, once. */
+    private fun preprocessor(app: Context): File {
+        val target = File(OnnxModelFiles.dir(app, DIR), PREPROCESSOR)
+        if (target.length() <= 0) app.assets.open("models/$PREPROCESSOR").use { input -> target.outputStream().use(input::copyTo) }
+        return target
+    }
 
     /** Its files for Settings' line: whether they are all there, and their combined size. */
     fun status(app: Context) =
@@ -200,10 +211,10 @@ internal object GigaAm : OnnxAsrRecognizer {
     /** Russian is all it writes. */
     override fun applies(options: SpeechOptions) = options.spoken == DictationLanguage.Russian
 
-    private class Model(dir: File, threads: Int) {
+    private class Model(dir: File, features: File, threads: Int) {
         val vocab = AsrVocab(File(dir, "v3_vocab.txt").readText())
         private val config = AsrConfig(File(dir, "config.json").readText())
-        private val preprocessor = OnnxAsr.session(File(dir, "gigaam_v3.onnx"), threads)
+        private val preprocessor = OnnxAsr.session(features, threads)
         private val model = OnnxAsr.session(File(dir, "v3_ctc.int8.onnx"), threads)
 
         fun close() { preprocessor.close(); model.close() }
@@ -220,7 +231,7 @@ internal object GigaAm : OnnxAsrRecognizer {
     @Synchronized override fun prepare(app: Context): Boolean {
         if (model != null || failed) return false
         return try {
-            model = Model(OnnxModelFiles.dir(app, DIR), SpeechThreads.threads.coerceAtLeast(1))
+            model = Model(OnnxModelFiles.dir(app, DIR), preprocessor(app), SpeechThreads.threads.coerceAtLeast(1))
             true
         } catch (t: Throwable) {
             Log.w(LOG_TAG, "GigaAM didn't load", t)

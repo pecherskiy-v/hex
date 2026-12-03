@@ -32,9 +32,9 @@ internal object FluidModelManifest {
      * isn't a plain file name, a checksum that isn't 64 hex digits, a size that isn't a whole positive number,
      * no files, a name twice, or a model that isn't Fluid Speech Pro. Fields Hex doesn't know are left alone, so
      * a manifest may grow. */
-    fun parse(text: String): Manifest? = runCatching {
+    fun parse(text: String, model: String = FluidSpeechPro.DIR): Manifest? = runCatching {
         val root = StrictJson.parse(text) as? Json.Obj ?: return null
-        if ((root.members["model"] as? Json.Str)?.value != FluidSpeechPro.DIR) return null
+        if ((root.members["model"] as? Json.Str)?.value != model) return null
         val version = (root.members["version"] as? Json.Str)?.value?.takeIf(String::isNotEmpty) ?: return null
         val files = (root.members["files"] as? Json.Arr)?.items?.map { entry ->
             val file = entry as? Json.Obj ?: return null

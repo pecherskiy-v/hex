@@ -1,0 +1,9 @@
+{
+  "model": "gigaam",
+  "version": "v3-ctc-int8",
+  "files": [
+    {"name": "v3_ctc.int8.onnx", "size": 224721181, "sha256": "ceb61454e2e1a2dec5872cbac1de0fe0a4271d1148f6b26b5bda53ff30a12acd", "url": "https://huggingface.co/istupakov/gigaam-v3-onnx/resolve/main/v3_ctc.int8.onnx"},
+    {"name": "v3_vocab.txt", "size": 198, "sha256": "a9143c30844d3c0bee3e9e927e4084774eb1b9eeaafc473b2c4521e4911a7c07", "url": "https://huggingface.co/istupakov/gigaam-v3-onnx/resolve/main/v3_vocab.txt"},
+    {"name": "config.json", "size": 135, "sha256": "0641fcf73f4af791c73f05083e38a658ff5dcbee3534a0c61396c10f4b97f0fe", "url": "https://huggingface.co/istupakov/gigaam-v3-onnx/resolve/main/config.json"}
+  ]
+}
