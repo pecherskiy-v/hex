@@ -4,7 +4,7 @@ import android.content.Context
 
 /** The recognizer every dictation runs on, whichever made it (the keyboard, Home, the Quick Settings sheet): with
  * Settings › Dictation › Network server switched on, that server while it answers, and whenever it doesn't the
- * phone's own model — Fluid Speech Pro, the only local one, a long recording reaching it in pieces cut at its
+ * phone's own model — the one Settings › Dictation › Model on the phone chose (LocalModel), a long recording reaching it in pieces cut at its
  * pauses. The switch is read as each dictation starts, so turning it changes the next one without restarting the
  * keyboard. */
 internal fun speechRecognizer(app: Context): Recognizer = NetworkSpeech(app, PiecewiseDictation(FluidDictation(app)))
