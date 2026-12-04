@@ -957,9 +957,9 @@ iOS targets, and no physical iPhone run checks it.
 
 The strip above the keys shows the words the engine
 offers as you type, the emoji of the word being typed, and after a space the finished
-word's emoji (Emoji below). Settings › Labs ›
-Hide word suggestions (off by default, `experiments.hideWordSuggestions`, App Group) stops
-the suggestions: the strip keeps its height, the Hex key, Undo, status, notices and the Paste
+word's emoji (Emoji below). Settings › Keyboard › Word suggestions (Подсказки слов; on by
+default, stored inverted as `experiments.hideWordSuggestions`, App Group) turns them off, and
+password, email and web address fields never show them (`WordSuggestionsGate`). Off, the strip keeps its height, the Hex key, Undo, status, notices and the Paste
 chip, but shows no typing or next-word suggestions, swipe readings, typed or finished-word
 emoji, or the chip that keeps what you typed while a correction is still ahead (keep literal).
 Autocorrect still corrects on space, and the chip that puts back what it replaced (`.revert`)

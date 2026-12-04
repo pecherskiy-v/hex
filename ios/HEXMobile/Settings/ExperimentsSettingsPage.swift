@@ -300,14 +300,6 @@ struct ExperimentsSettingsPage: View {
             SettingsDivider()
 
             SettingsToggleRow(
-                title: String(localized: "Hide word suggestions"),
-                detail: String(localized: "Autocorrect still works"),
-                isOn: keyboardBinding(\.hideWordSuggestions)
-            )
-
-            SettingsDivider()
-
-            SettingsToggleRow(
                 title: String(localized: "Emoji shortcodes"),
                 detail: String(localized: "Type a colon and a name, like :pizza, to pick an emoji."),
                 isOn: keyboardBinding(\.emojiShortcodes)

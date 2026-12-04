@@ -62,10 +62,9 @@ class RussianLayoutTest {
         assertEquals(null, page().hint(1, 0))
     }
 
-    @Test fun theKeysHaveNoTypingModelOfTheirOwn() {
-        // No ru.hextm ships: nothing of English's reaches the strip or autocorrects Russian text, and a
-        // swipe there types nothing, as for a dictation language without a layout.
-        assertEquals(null, typingLayout(Spoken.Russian, DictationLanguage.English))
+    @Test fun theKeysHaveTheirOwnTypingModel() {
+        // ru.hextm ships: the Russian keys read Russian's own words; dictating in Russian alone still pins no layout.
+        assertEquals(Spoken.Russian, typingLayout(Spoken.Russian, DictationLanguage.English))
         assertEquals(null, typingLayout(null, DictationLanguage.Russian))
     }
 

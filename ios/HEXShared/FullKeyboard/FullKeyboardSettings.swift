@@ -285,6 +285,13 @@ struct FullKeyboardSettings {
         nonmutating set { defaults?.set(newValue, forKey: Key.twoThumbSelection) }
     }
 
+    /// Settings › Keyboard › Word suggestions (Подсказки слов): the strip's words as you type, on by
+    /// default. The same stored switch as the old Labs row, inverted: off is `hideWordSuggestions`.
+    var wordSuggestions: Bool {
+        get { !hideWordSuggestions }
+        nonmutating set { hideWordSuggestions = !newValue }
+    }
+
     /// Settings › Labs › Hide word suggestions: the strip above the keys stops suggesting
     /// words (typing and next-word suggestions, swipe readings, the finished word's emoji, and
     /// the chip that keeps what you typed while a correction is still ahead), while the Hex key,

@@ -12,10 +12,9 @@ internal enum class Style { Polished, Casual, Notes, Verbatim }
 internal enum class Spoken(val code: String, val label: String, val model: Boolean = true) {
     English("en", "English"), Spanish("es", "Español"), German("de", "Deutsch"), Norwegian("no", "Norsk"),
     French("fr", "Français"), Italian("it", "Italiano"), Portuguese("pt", "Português"),
-    // Russian's ЙЦУКЕН keys, which the language key beside space switches to (RussianLayout). No typing model
-    // ships for them: no next words, autocorrections or swipe typing, and English's word list only stands in
-    // for the keys' geometry and your own words, as for a language with no layout of its own.
-    Russian("ru", "Русский", model = false);
+    // Russian's ЙЦУКЕН keys, which the language key beside space switches to (RussianLayout). Its typing model
+    // (ru.hextm, Leipzig corpora) completes words and offers next words; it never autocorrects (KeyboardEngine).
+    Russian("ru", "Русский");
 
     // The dictation languages keep the codes the server's API asks for, where Bokmål is "no"; the keyboard and its
     // model use BCP 47 "nb".
