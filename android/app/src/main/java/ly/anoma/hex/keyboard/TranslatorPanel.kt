@@ -116,6 +116,11 @@ internal class TranslatorPanel(context: Context, private val mode: TranslatorMod
     private val pad = LinearLayout(context).apply { orientation = VERTICAL; setPadding(dp(4), dp(2), dp(4), dp(4)) }
     private val choose = LinearLayout(context).apply { orientation = VERTICAL }
     private val searching = LinearLayout(context).apply { orientation = VERTICAL }
+    /** Google's disclaimer under the lists, verbatim and in capitals as Google asks, small: it stands at the
+     * foot of the panel, under the two columns. */
+    private val disclaimer = text(s(R.string.translator_disclaimer), 8.5f, paints.boardQuiet, 450).apply {
+        setPadding(dp(12), dp(3), dp(12), dp(4))
+    }
 
     init {
         orientation = VERTICAL
@@ -141,6 +146,7 @@ internal class TranslatorPanel(context: Context, private val mode: TranslatorMod
         place(choose, modelsLine, LayoutParams(-1, -2))
         place(choose, confirmRow, LayoutParams(-1, -2))
         place(choose, columns, LayoutParams(-1, 0, 1f))
+        place(choose, disclaimer, LayoutParams(-1, -2))
         add(choose, LayoutParams(-1, 0, 1f))
         // The search view: back to both lists, the query, and the list under it.
         val searchHead = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(4), dp(8), dp(2)) }

@@ -8,8 +8,8 @@ import java.security.MessageDigest
 import javax.xml.parsers.DocumentBuilderFactory
 
 /** What Google asks of an app that translates with ML Kit, as this app carries it: the official
- * "powered by Google Translate" badge, unaltered, at every density, and the "Translate with Google" name
- * of the translation in both of the app's languages. */
+ * "powered by Google Translate" badge, unaltered, at every density; the "Translate with Google" name of the
+ * translation in both of the app's languages; Google's disclaimer in the credits. */
 class TranslationNoticesTest {
     private fun module(): File {
         var dir: File? = File(System.getProperty("user.dir"))
@@ -80,5 +80,22 @@ class TranslationNoticesTest {
         assertEquals("Powered by Google Translate", russian["translator_attribution_full"])
         // No plain text stands in for the badge any more.
         assertTrue("translator_attribution_short" !in english && "translator_attribution_short" !in russian)
+    }
+
+    /** Google's disclaimer, verbatim and in capitals. */
+    private val disclaimer = "THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE " +
+        "TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF " +
+        "MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT."
+
+    /** A text with its line breaks and runs of spaces made single spaces, as a screen would join them. */
+    private fun joined(text: String) = text.replace(Regex("\\s+"), " ").trim()
+
+    @Test fun theCreditsCarryGooglesDisclaimerVerbatim() {
+        val credits = File(module(), "src/main/assets/licenses/credits.txt").readText()
+        assertTrue("credits.txt lacks Google's disclaimer", joined(credits).contains(disclaimer))
+        // And it speaks of ML Kit: whose translation it is, that the text stays on the phone, and where the models come from.
+        assertTrue(credits.contains("Google ML Kit Translation"))
+        assertTrue(credits.contains("is not sent to Google"))
+        assertTrue(credits.contains("downloaded from Google's servers"))
     }
 }

@@ -281,6 +281,14 @@ class TranslatorLanguagesTest {
         val night = KeyPaints(context, KeyColor.Automatic, 0, false, KeyboardTheme.Night)
         val darkPanel = TranslatorPanel(context, shown.mode, night) {}
         assertEquals(R.drawable.google_translate_white_regular, imageOf(views(darkPanel).filterIsInstance<ImageView>().single()))
+        // Google's disclaimer stands small at the foot of the lists, under the columns: the last thing over the keys.
+        val disclaimer = text(panel, context.getString(R.string.translator_disclaimer))
+        assertTrue(visible(disclaimer))
+        assertEquals("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.",
+            disclaimer.text.toString())
+        val lists = disclaimer.parent as ViewGroup
+        assertEquals(disclaimer, lists.getChildAt(lists.childCount - 1))
+        assertTrue(texts(panel).contains(context.getString(R.string.translator_to)))
         // The two columns, by name, each with every language in the interface language's order.
         assertTrue(shownTexts.contains(context.getString(R.string.translator_from)))
         assertTrue(shownTexts.contains(context.getString(R.string.translator_to)))

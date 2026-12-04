@@ -604,6 +604,9 @@
     <string name="translator_cancel">Cancel</string>
     <string name="translator_attribution_full">Powered by Google Translate</string>
     <string name="translator_button_google">Translate with Google</string>
+    <!-- Google's translation disclaimer, verbatim and in capitals as Google requires (ML Kit's terms, and the
+         attribution page cloud.google.com/translate/attribution): small, at the foot of the languages panel. -->
+    <string name="translator_disclaimer" translatable="false">THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
     <!-- Settings › Keyboard › Translation languages. -->
     <string name="settings_translate_languages">Translation languages</string>
     <string name="settings_translate_languages_detail">The language models on this phone, their size, and Wi-Fi-only downloads.</string>
