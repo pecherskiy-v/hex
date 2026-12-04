@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ly.anoma.hex.Action
 import ly.anoma.hex.Card
+import ly.anoma.hex.GoogleBadge
 import ly.anoma.hex.HexTheme
 import ly.anoma.hex.Label
 import ly.anoma.hex.R
@@ -122,7 +123,7 @@ private fun TranslateSheet(state: ProcessTextState, source: String, cut: Boolean
         contentAlignment = Alignment.Center) {
         Card(Modifier.widthIn(max = 520.dp).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {}) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Label(stringResource(R.string.process_text_title) + " · " + pair.label, muted = true, size = 13)
+                Label(stringResource(R.string.translator_button_google) + " · " + pair.label, muted = true, size = 13)
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SelectionContainer { Label(source, size = 15, lines = Int.MAX_VALUE) }
@@ -135,8 +136,15 @@ private fun TranslateSheet(state: ProcessTextState, source: String, cut: Boolean
                             Label(stringResource(R.string.translator_working), muted = true)
                         }
                         is ProcessTextState.Failed -> Label(s.line, size = 15, lines = Int.MAX_VALUE)
-                        is ProcessTextState.Done -> SelectionContainer {
-                            Label(s.translation.text, size = 16, weight = FontWeight.Medium, lines = Int.MAX_VALUE)
+                        is ProcessTextState.Done -> Column {
+                            SelectionContainer {
+                                Label(s.translation.text, size = 16, weight = FontWeight.Medium, lines = Int.MAX_VALUE)
+                            }
+                            // Google's official badge stands by the translation, as on the keyboard's bar: the
+                            // translation is Google's, whoever carried it out.
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                GoogleBadge(Modifier.padding(top = 6.dp))
+                            }
                         }
                     }
                 }
@@ -149,6 +157,9 @@ private fun TranslateSheet(state: ProcessTextState, source: String, cut: Boolean
                     }
                     Action(stringResource(R.string.quick_close), dismiss)
                 }
+                // Google's disclaimer, verbatim and in capitals as Google asks — the same small line as on the
+                // keyboard's language panel, at the foot of this window.
+                Label(stringResource(R.string.translator_disclaimer), muted = true, size = 9, lines = Int.MAX_VALUE)
             }
         }
     }

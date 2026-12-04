@@ -36,6 +36,7 @@ import kotlinx.coroutines.withContext
 import ly.anoma.hex.Action
 import ly.anoma.hex.Card
 import ly.anoma.hex.Entry
+import ly.anoma.hex.GoogleBadge
 import ly.anoma.hex.Label
 import ly.anoma.hex.R
 import ly.anoma.hex.Rule
@@ -131,5 +132,10 @@ private fun HistoryRow(entry: HistoryEntry, copied: Boolean, copy: () -> Unit, d
         }
         entry.source?.let { Label(it, muted = true, size = 13, lines = 2, mod = Modifier.padding(top = 2.dp)) }
         Label(entry.text, size = 15, lines = 4, mod = Modifier.padding(top = 2.dp))
+        // A translation in History carries Google's official badge beside it: the translation is Google's,
+        // whoever carried it out, and History never shows one without it.
+        if (entry.kind == HistoryKind.Translation) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            GoogleBadge(Modifier.padding(top = 2.dp))
+        }
     }
 }

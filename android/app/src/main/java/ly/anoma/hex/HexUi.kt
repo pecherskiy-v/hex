@@ -3,15 +3,22 @@ package ly.anoma.hex
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardPhoto
 import ly.anoma.hex.keyboard.KeyboardTheme
@@ -55,6 +62,16 @@ internal fun keyboardDark(typing: TypingPreferences): State<Boolean> {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return dark
+}
+
+/** Google's official "powered by Google Translate" badge, as Google made it: white on a dark app, in Google's
+ * colours on a light one, at Google's own size (176 × 16 dp) — never tinted, scaled otherwise or drawn over. */
+@Composable
+internal fun GoogleBadge(mod: Modifier = Modifier) {
+    val dark = LocalHexDark.current
+    Image(painterResource(if (dark) R.drawable.google_translate_white_regular else R.drawable.google_translate_color_regular),
+        contentDescription = stringResource(R.string.translator_attribution_full),
+        modifier = mod.width(176.dp).height(16.dp))
 }
 
 /** The keyboard's theme and background as the one bit the app needs: as [appDark], with the
