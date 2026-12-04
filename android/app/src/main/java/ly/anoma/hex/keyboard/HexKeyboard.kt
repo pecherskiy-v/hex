@@ -34,6 +34,8 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
+import ly.anoma.hex.history.History
+import ly.anoma.hex.history.HistoryKind
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
 import ly.anoma.hex.speech.SERVER_UNAVAILABLE_NOTE
 import ly.anoma.hex.speech.NO_FALLBACK_NOTE
@@ -753,6 +755,9 @@ class HexKeyboard : InputMethodService() {
         }
         engine.insertDictation(signed ?: text, options.spoken.code, signed != null,
             heard, options.learnFixes && preferences.learnFixes)
+        // The History keeps each keyboard dictation that went into a field on this phone; a password field never
+        // brings one here (DictationField.takes refuses secure fields).
+        History.add(this, HistoryKind.Dictation, text)
     }
 
     /** A dictation whose field went away, held in memory only for [KEPT_MS], never written to disk, the clipboard or a

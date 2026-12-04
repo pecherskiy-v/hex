@@ -13,6 +13,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Плавающая кнопка диктовки (bubble/DictationBubbleService.kt): the button draws over other apps, which Android
+         asks the person's leave for in its own screen, and it lives in a foreground service of the microphone type. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Hex registers no non-exported dynamic receivers through ContextCompat. -->
     <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
     <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
@@ -74,6 +78,10 @@
              verified. Not exported — Hex's own Settings starts it. -->
         <service android:name=".speech.FluidModelService" android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Labs › Плавающая кнопка диктовки: keeps the button over other apps while the person moves between them and
+             records through the keyboard's own dictation. Not exported: only Labs' switch and its own notification start it. -->
+        <service android:name=".bubble.DictationBubbleService" android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- Labs › Dictate from Quick Settings. Off in the manifest: the Labs switch enables the tile service, so with the
              lab off Android offers no Hex tile. The sheet is Hex's own (not exported), in a task of its own so it opens
              over the app in front rather than bringing Hex forward, and kept out of Recents. -->
@@ -87,5 +95,18 @@
         <activity android:name=".QuickDictationActivity" android:exported="false" android:theme="@style/HexSheet"
             android:taskAffinity="" android:launchMode="singleTask" android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale" />
+        <!-- «Перевести (Hex RU)» in the text-selection menu of any app (translate/ProcessTextActivity.kt): Android
+             starts it for a result with ACTION_PROCESS_TEXT, the selected text and whether its field is read-only.
+             It opens over the app in front as a small window and answers with the translation only when the person
+             taps Replace. Exported, as every process-text activity must be; it takes nothing but text. -->
+        <activity android:name=".translate.ProcessTextActivity" android:exported="true" android:label="@string/process_text_label"
+            android:theme="@style/HexSheet" android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

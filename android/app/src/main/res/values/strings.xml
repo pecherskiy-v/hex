@@ -261,7 +261,8 @@
     <string name="settings_test_keyboard">Test keyboard…</string>
     <string name="settings_privacy_line">Your voice and words stay on this phone</string>
     <!-- Hex Preview has its own copy, with its update check (src/preview/res/values): edit both. -->
-    <string name="settings_privacy_detail">Hex turns speech into text on this phone and never uploads your voice or what you type with its keyboard. It keeps no keystrokes or transcripts.</string>
+    <string name="settings_privacy_detail">Hex turns speech into text on this phone and never uploads your voice or what you type with its keyboard. It keeps no keystrokes. The dictations and translations it made for you stay in the History on this phone for as long as you choose there.</string>
+    <string name="settings_privacy_history">The History keeps the dictations and translations you make, on this phone only, for as long as the History page says. Clear history deletes them at once.</string>
     <string name="settings_privacy_labs">Some labs keep something on this phone, only once you turn them on, and never send it:</string>
     <!-- Shown while Settings › Dictation › Network server is on, beside the promise above, which holds without it. -->
     <string name="settings_privacy_network">With Dictation’s Network server on, each dictation’s audio goes to the server you named while it can be reached; the phone’s model answers when it can’t. Nothing else is sent with it.</string>
@@ -269,7 +270,7 @@
     <string name="settings_privacy_lab_touch">An average of where you tap each key. Delete what Hex learned in Labs removes it.</string>
     <string name="settings_privacy_lab_clipboard">Reads what you copy and keeps the last 20 texts, each for an hour unless you pin it, skipping text an app marks as sensitive and anything copied while a password field is open. Turning it off deletes them.</string>
     <string name="settings_privacy_lab_words">The words from a file you choose to import. Turning it off stops the suggestions; Remove imported words deletes them.</string>
-    <string name="settings_privacy_feedback">Report a problem sends nothing anywhere: it copies the technical info for you to paste into a public GitHub issue yourself, and opens GitHub in your browser. The info holds the versions, this phone’s model and Android version, the speech model’s state and the keyboard’s main settings — never your dictations, recordings, dictionary, clipboard or server addresses.</string>
+    <string name="settings_privacy_feedback">Report a problem sends nothing anywhere: it copies the technical info for you to paste into a public GitHub issue yourself, and opens GitHub in your browser. The info holds the versions, this phone’s model and Android version, the speech model’s state and the keyboard’s main settings — never your dictations, history, recordings, dictionary, clipboard or server addresses.</string>
     <string name="settings_privacy_updates"></string>
     <!-- Settings › Приватность › the look for a new original Hex (the base Hex RU builds on). -->
     <string name="upstream_check">Tell of a new Hex</string>
@@ -635,4 +636,39 @@
     <string name="settings_translate_delete_confirm">Delete the %1$s model? You can download it again.</string>
     <string name="settings_translate_wifi_only">Download over Wi-Fi only</string>
     <string name="settings_translate_wifi_only_detail">Off, language models can also download over mobile data. Each is about 30 MB.</string>
+    <!-- «Перевести (Hex RU)» in the text-selection menu: the menu item's name and its window's lines. -->
+    <string name="process_text_label">Translate (Hex RU)</string>
+    <string name="process_text_title">Translation</string>
+    <string name="process_text_failed">Couldn’t translate: the server didn’t answer and the phone’s language pack didn’t download. Check the connection and try again.</string>
+    <string name="process_text_replace">Replace</string>
+    <string name="process_text_cut">First %1$d characters</string>
+    <!-- История on Home: the dictations and translations kept on this phone. -->
+    <string name="history_title">History</string>
+    <string name="history_detail">Dictations and translations stay on this phone only. Tap to copy. Hold to delete.</string>
+    <string name="history_retention">Keep for</string>
+    <string name="history_retention_detail">Older entries are deleted on their own</string>
+    <string name="history_retention_day">1 day</string>
+    <string name="history_retention_week">7 days</string>
+    <string name="history_retention_month">30 days</string>
+    <string name="history_retention_forever">Always</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_clear_confirm">Delete the whole history?</string>
+    <string name="history_search_hint">Search</string>
+    <string name="history_empty">Nothing here yet. Dictations and translations you make will show up here.</string>
+    <string name="history_nothing_found">Nothing matches «%1$s»</string>
+    <string name="history_type_dictation">Dictation</string>
+    <string name="history_type_translation">Translation</string>
+    <string name="history_more">Show more</string>
+    <string name="history_deleted">Deleted</string>
+    <!-- Плавающая кнопка диктовки: Labs' switch, what the button still needs, and its notification. -->
+    <string name="bubble_dictation">Floating dictation button</string>
+    <string name="bubble_dictation_detail">A round button over other apps: tap to dictate and have the text copied, tap again to stop. Drag it to an edge; double-tap for History; hold it for its menu.</string>
+    <string name="bubble_overlay_detail">The button needs «Display over other apps» to show over other apps. Allow Hex there and the button appears.</string>
+    <string name="bubble_overlay_open">Open the setting</string>
+    <string name="bubble_mic_detail">The button dictates through the microphone, which Hex has no access to yet. Allow it in the app’s settings.</string>
+    <string name="bubble_notification_channel">Dictation button</string>
+    <string name="bubble_notification">Hex RU: dictation button</string>
+    <string name="bubble_notification_text">Tap the button to dictate. Hold it for its menu.</string>
+    <string name="bubble_notification_remove">Remove</string>
+    <string name="bubble_menu_remove">Remove button</string>
 </resources>

@@ -21,6 +21,10 @@ internal class TranslatorOptions(context: Context) {
             remember(value)
         }
 
+    /** Whether the person has chosen a pair at all: false while the keyboard still starts with its own RU→EN,
+     * which the text-selection menu (ProcessText) reads as "into Russian, or into English from Russian". */
+    val pairChosen get() = prefs.contains("to")
+
     /** Whether a language pack downloads over Wi-Fi only. On by default: a pack is about 30 MB. */
     var wifiOnly: Boolean
         get() = prefs.getBoolean("wifiOnly", true)

@@ -4,9 +4,12 @@ import android.content.Context
 import android.os.Build
 import java.io.File
 import ly.anoma.hex.BuildConfig
+import ly.anoma.hex.history.History
+import ly.anoma.hex.history.HistoryKind
 import ly.anoma.hex.speech.ServerChoice
 import ly.anoma.hex.speech.ServerProtocol
 import ly.anoma.hex.speech.SpeechPreferences
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,5 +63,18 @@ class ReportInfoTest {
     @Test fun issueUrlCarriesTheInfoOnlyWhileItFits() {
         assertTrue(issueUrl("one line").contains("tech="))
         assertFalse(issueUrl("line\n".repeat(1500)).contains("tech="))
+    }
+
+    /** The History's texts — a dictation, a translation and what it was made from — never reach the report, whatever
+     * else of the phone it names. */
+    @Test fun neverShowsTheHistory() {
+        History.clear(context)
+        History.add(context, HistoryKind.Dictation, "секретная диктовка zq7")
+        History.add(context, HistoryKind.Translation, "secret translation zq8", "тайный исходник zq9")
+        val end = System.currentTimeMillis() + 5_000
+        while (History.items(context).size < 2 && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals(2, History.items(context).size)
+        val report = reportInfo(context)
+        for (secret in listOf("zq7", "zq8", "zq9")) assertFalse(report, report.contains(secret))
     }
 }
