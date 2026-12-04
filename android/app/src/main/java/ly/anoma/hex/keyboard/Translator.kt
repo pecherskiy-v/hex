@@ -1,31 +1,63 @@
 package ly.anoma.hex.keyboard
 
+import com.google.mlkit.nl.translate.TranslateLanguage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Collator
+import java.util.Locale
 
-/** A language the translator offers: its code (ISO 639-1, what ML Kit and Ollama's prompt both take), its English
- * name for the server's prompt, and the short label the keyboard's bar shows. */
-internal enum class TranslateLang(val code: String, val english: String, val label: String) {
-    Ru("ru", "Russian", "RU"), En("en", "English", "EN"), Uk("uk", "Ukrainian", "UK"), De("de", "German", "DE"),
-    Es("es", "Spanish", "ES"), Fr("fr", "French", "FR"), It("it", "Italian", "IT"), Zh("zh", "Chinese", "ZH");
+/** A language the translator offers: its code as ML Kit names it (and Ollama's prompt takes), its English name
+ * for the server's prompt, the short tag the bar shows, and its name in the keyboard's own language. */
+internal data class TranslateLang(val code: String) {
+    /** English, capitalized as the home server's prompt reads it: "Russian", "Norwegian". */
+    val english: String = Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).titlecase(Locale.ENGLISH)
+    /** The short tag the bar and the recent pairs show: "RU". */
+    val tag: String get() = code.uppercase(Locale.ROOT)
+    /** The language's name as the keyboard's interface speaks it: "Русский", "Japanese". */
+    fun name(locale: Locale): String = Locale.forLanguageTag(code).getDisplayLanguage(locale).titlecase(locale)
 
-    companion object { fun of(code: String?) = entries.firstOrNull { it.code == code } }
+    companion object {
+        val Ru = TranslateLang("ru")
+        val En = TranslateLang("en")
+        val Uk = TranslateLang("uk")
+        val De = TranslateLang("de")
+        val Es = TranslateLang("es")
+        val Fr = TranslateLang("fr")
+        val It = TranslateLang("it")
+        val Zh = TranslateLang("zh")
+    }
+}
+
+private fun String.titlecase(locale: Locale): String = replaceFirstChar { it.titlecase(locale) }
+
+/** Every language ML Kit translates: taken from [TranslateLanguage.getAllLanguages], so a newer ML Kit's language
+ * is here without a change, each named in the keyboard's interface language ([Locale.getDisplayLanguage]) and
+ * sorted by that name. */
+internal object TranslateLanguages {
+    private var cache: Pair<Locale, List<TranslateLang>>? = null
+
+    /** Every language ML Kit translates, by its name in [locale]. */
+    fun all(locale: Locale): List<TranslateLang> {
+        cache?.let { (kept, list) -> if (kept == locale) return list }
+        val sorted = TranslateLanguage.getAllLanguages().map(::TranslateLang)
+            .sortedWith { a, b -> Collator.getInstance(locale).compare(a.name(locale), b.name(locale)) }
+        cache = locale to sorted
+        return sorted
+    }
+
+    /** The language [code] names, when ML Kit has it. */
+    fun of(code: String?): TranslateLang? =
+        code?.takeIf { TranslateLanguage.getAllLanguages().contains(it) }?.let(::TranslateLang)
 }
 
 /** Translator mode's pair: what the person writes or says ([from]) and what goes into the field ([to]). */
 internal data class TranslatePair(val from: TranslateLang, val to: TranslateLang) {
-    val label get() = "${from.label}→${to.label}"
+    /** "RU → EN": the direction, always on the bar. */
+    val label get() = "${from.tag} → ${to.tag}"
     /** The pair the other way round. */
     fun swapped() = TranslatePair(to, from)
-    /** The next target language, skipping the source. */
-    fun nextTarget(): TranslatePair {
-        val all = TranslateLang.entries
-        var i = all.indexOf(to)
-        do { i = (i + 1) % all.size } while (all[i] == from)
-        return TranslatePair(from, all[i])
-    }
 }
 
 /** Where a translation came from: the home server's Ollama or the phone's own translator. */

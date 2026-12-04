@@ -6,14 +6,16 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import ly.anoma.hex.R
 import kotlin.math.roundToInt
 
-/** Translator mode's line above the strip, shown while the mode is on: the pair (tap — next target language, hold —
- * swap), the source text last translated with where its translation came from, Translate (the text typed since
- * the last translation becomes its translation) and × to turn the mode off. */
+/** Translator mode's line above the strip, shown while the mode is on: the direction ("RU → EN"; a tap opens
+ * the language panel, a hold swaps), the source text last translated with where its translation came from,
+ * Translate (the text typed since the last translation becomes its translation) and × to turn the mode off.
+ */
 @SuppressLint("ViewConstructor")
 internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
                              private val onPair: () -> Unit, private val onSwap: () -> Unit,
@@ -35,26 +37,37 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
         maxLines = 1; ellipsize = TextUtils.TruncateAt.START; gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(8), 0)
     }
-    private val translate = chip(context.getString(R.string.translator_translate), key).apply { setOnClickListener { onTranslate() } }
+    private val translate = chip(context.getString(R.string.translator_translate), key).apply {
+        setOnClickListener { onTranslate() }
+    }
     private val close = chip("×", 0).apply {
         contentDescription = context.getString(R.string.translator_off); setOnClickListener { onClose() }
     }
+    private val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = VERTICAL
         setPadding(dp(6), dp(4), dp(6), dp(2))
-        fun place(view: TextView, params: LayoutParams) { (view.parent as? android.view.ViewGroup)?.removeView(view); addView(view, params) }
-        place(pairView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        place(source, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        place(translate, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        place(close, LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
+        fun place(parent: LinearLayout, view: TextView, params: LayoutParams) {
+            (view.parent as? ViewGroup)?.removeView(view)
+            parent.addView(view, params)
+        }
+        place(row, pairView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        place(row, source, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        place(row, translate, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        place(row, close, LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
+        (row.parent as? ViewGroup)?.removeView(row)
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         show(null)
     }
 
+    /** The line's own height. */
     val barHeight get() = dp(40)
 
-    fun pair(pair: TranslatePair) { pairView.text = pair.label; pairView.contentDescription = context.getString(R.string.translator_pair, pair.label) }
+    fun pair(pair: TranslatePair) {
+        pairView.text = pair.label
+        pairView.contentDescription = context.getString(R.string.translator_pair, pair.label)
+    }
 
     /** The line's text: the source and where its translation came from, a message, or the hint while nothing is translated. */
     fun show(text: String?) { source.text = text ?: context.getString(R.string.translator_hint) }

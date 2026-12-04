@@ -14,27 +14,50 @@ internal object TranslatorText {
     }
 }
 
-/** Translator mode on the keyboard: the bar above the strip, Translate for typed text, and dictations translated
- * before they are typed. */
+/** What the keyboard does for the translator's panel: opens it in the keys' own place and closes it. */
+internal interface TranslatorHost {
+    /** The panel opens: the strip, the translator's bar and the keys go, and the panel takes their height. */
+    fun openTranslatorPanel()
+    /** The panel closes: the keys come back. */
+    fun closeTranslatorPanel()
+}
+
+/** Translator mode on the keyboard: the bar above the strip, the language panel, Translate for typed text, and
+ * dictations translated before they are typed. */
 internal class TranslatorController(private val ime: HexKeyboard) {
     private val made = lazy { TranslatorMode(ime) }
     val mode by made
     private var bar: TranslatorBar? = null
+    private var panel: TranslatorPanel? = null
+    private var host: TranslatorHost? = null
     private var lastInserted: String? = null
     private var busy = false
 
     val on get() = mode.on
+    /** The panel the keyboard shows in its own place, when this keyboard view carries it. */
+    val languagesPanel: TranslatorPanel? get() = panel
 
-    /** Puts the bar at the top of [board] while the mode is on (a new keyboard view calls it as it builds). */
-    fun attach(board: LinearLayout, ink: Int, key: Int) {
-        val made = TranslatorBar(ime, ink, key, onPair = { setPair(mode.pair.nextTarget()) },
+    /** Puts the bar at the top of [board] and the panel in the keys' place (a new keyboard view calls it as it
+     * builds). [host] opens and closes the panel over the keyboard. */
+    fun attach(board: LinearLayout, paints: KeyPaints, host: TranslatorHost) {
+        this.host = host
+        panel?.closed()
+        val madeBar = TranslatorBar(ime, paints.ink, paints.key, onPair = { this.host?.openTranslatorPanel() },
             onSwap = { setPair(mode.pair.swapped()) }, onTranslate = ::translateTyped, onClose = { toggle(false) })
-        made.pair(mode.pair)
-        (made.parent as? ViewGroup)?.removeView(made)
-        board.addView(made, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, made.barHeight))
-        made.visibility = if (mode.on) android.view.View.VISIBLE else android.view.View.GONE
-        bar = made
+        madeBar.pair(mode.pair)
+        (madeBar.parent as? ViewGroup)?.removeView(madeBar)
+        board.addView(madeBar, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, madeBar.barHeight))
+        madeBar.visibility = if (mode.on) android.view.View.VISIBLE else android.view.View.GONE
+        bar = madeBar
+        val madePanel = TranslatorPanel(ime, mode, paints) { this.host?.closeTranslatorPanel() }
+        madePanel.visibility = android.view.View.GONE
+        (madePanel.parent as? ViewGroup)?.removeView(madePanel)
+        board.addView(madePanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0))
+        panel = madePanel
     }
+
+    /** The strip's Translate tool: the mode on; while it is on, the languages panel. */
+    fun toolTapped() { if (!mode.on) toggle(true) else host?.openTranslatorPanel() }
 
     /** The strip's Translate button: the mode on or off. */
     fun toggle(value: Boolean = !mode.on) {
@@ -43,6 +66,14 @@ internal class TranslatorController(private val ime: HexKeyboard) {
         bar?.show(null)
         bar?.visibility = if (value) android.view.View.VISIBLE else android.view.View.GONE
     }
+
+    /** The bar shows or hides with the panel: [shown] false while the panel takes the keyboard's place. */
+    fun barShown(shown: Boolean) {
+        bar?.visibility = if (shown && mode.on) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    /** The bar's height, as the panel's own height keeps the keyboard's when it opens. */
+    fun barHeight(): Int = bar?.barHeight ?: 0
 
     private fun setPair(pair: TranslatePair) { mode.pair = pair; bar?.pair(pair); bar?.show(null) }
 
@@ -70,6 +101,7 @@ internal class TranslatorController(private val ime: HexKeyboard) {
             now.commitText(result.text, 1)
             now.endBatchEdit()
             lastInserted = result.text
+            bar?.pair(mode.pair)
             bar?.show(note(result, source))
         }
     }
@@ -82,6 +114,7 @@ internal class TranslatorController(private val ime: HexKeyboard) {
         mode.translate(text) { result ->
             if (result == null) { bar?.show(ime.getString(R.string.translator_failed)); insert(text, pair.from.code); return@translate }
             lastInserted = result.text
+            bar?.pair(mode.pair)
             bar?.show(note(result, text))
             insert(result.text, pair.to.code)
         }
