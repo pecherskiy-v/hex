@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -455,6 +456,35 @@ class TranslatorLanguagesTest {
             }
             assertFalse(ime.translator.on)
             assertEquals(View.GONE, views(view).filterIsInstance<TranslatorBar>().single().visibility)
+        } finally { ime.translator.close() }
+    }
+
+    /** Android hands the keyboard the system Back as a Back key, down and up; the input method's own handling of it
+     * hides the keyboard. With the panel open, Hex takes the key: the panel closes and the keys return. */
+    @Test fun systemBackClosesThePanelAndLeavesTheKeyboardBe() {
+        val ime = Robolectric.buildService(HexKeyboard::class.java).get()
+        val view = ime.onCreateInputView()
+        val panel = ime.translator.languagesPanel ?: throw AssertionError("the keyboard view carries no panel")
+        try {
+            ime.translator.toolTapped()
+            text(views(view).filterIsInstance<TranslatorBar>().single(), "RU → EN").performClick()
+            assertEquals(View.VISIBLE, panel.visibility)
+            val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+            assertTrue(ime.onKeyDown(KeyEvent.KEYCODE_BACK, down))
+            // Held: the repeats of that press are Hex's too, and the keyboard is still there.
+            val repeat = KeyEvent(down.downTime, down.eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 1, 0)
+            assertEquals(1, repeat.repeatCount)
+            assertTrue(ime.onKeyDown(KeyEvent.KEYCODE_BACK, repeat))
+            assertTrue(ime.onKeyUp(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)))
+            assertEquals(View.GONE, panel.visibility)
+            assertTrue(visible(views(view).filterIsInstance<StripView>().single()))
+            assertTrue(visible(views(view).filterIsInstance<KeyPlaneView>().single()))
+            assertTrue(visible(views(view).filterIsInstance<TranslatorBar>().single()))
+            // With no panel open, Back is Android's own again: Hex doesn't take it, and the keyboard hides as before.
+            assertFalse(ime.onKeyDown(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+            assertFalse(ime.onKeyUp(KeyEvent.KEYCODE_BACK, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)))
+            // Another key is never Hex's, panel or no panel.
+            assertFalse(ime.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         } finally { ime.translator.close() }
     }
 }

@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 import android.inputmethodservice.InputMethodService
 import android.util.Size
 import android.util.TypedValue
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -265,6 +266,22 @@ class HexKeyboard : InputMethodService() {
     }
     override fun onEvaluateFullscreenMode() = false
     override fun onCreateInputView(): View = inputView()
+
+    /** System Back — the button, or the gesture, which Android hands the keyboard as a Back key — while the
+     * translator's language panel is open: the panel closes and the keys come back, instead of the whole keyboard
+     * hiding, as the input method's own Back would have it. [backTaken]: the press closed the panel, so its repeats
+     * and its release are Hex's too, not the system's. */
+    private var backTaken = false
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount > 0) return backTaken
+        backTaken = view?.backFromTranslatorPanel() == true
+        return backTaken || super.onKeyDown(keyCode, event)
+    }
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && backTaken) { backTaken = false; return true }
+        return super.onKeyUp(keyCode, event)
+    }
 
     /** The bar for the voice subtype with the lab on, or the collapsed bar, else the full keyboard. */
     private fun inputView(): View {

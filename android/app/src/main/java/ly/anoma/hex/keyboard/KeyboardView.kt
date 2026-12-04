@@ -281,6 +281,14 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         menu.accents(accents) { accent -> closeMenu(); ime.engine.type(accent) }
     }
     fun backInMenu() { if (menu.visibility == VISIBLE) menu.back() }
+    /** System Back while the language panel takes the keyboard's place: the panel closes and the keys come back, as
+     * «Готово» does. False when the panel isn't shown, and Back goes on to Android, which hides the keyboard. */
+    fun backFromTranslatorPanel(): Boolean {
+        val panel = ime.translator.languagesPanel ?: return false
+        if (panel.visibility != VISIBLE) return false
+        closeTranslatorPanel()
+        return true
+    }
     /** [configure] false: the caller sets typing up next (a new field), so the keys are drawn once. */
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
