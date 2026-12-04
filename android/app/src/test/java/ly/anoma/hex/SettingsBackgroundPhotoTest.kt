@@ -2,6 +2,7 @@ package ly.anoma.hex
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.ViewGroup
 import android.widget.EditText
 import androidx.compose.ui.platform.ComposeView
@@ -17,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import ly.anoma.hex.keyboard.HexKeyboard
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardPhoto
@@ -30,11 +33,13 @@ import org.junit.runner.RunWith
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.RuntimeEnvironment
 
 /** Оформление › Фон клавиатуры › Своё фото: размытие 0, предпросмотр и смена страниц. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "en")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsBackgroundPhotoTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val context: Context = RuntimeEnvironment.getApplication()
@@ -105,5 +110,34 @@ class SettingsBackgroundPhotoTest {
         compose.onNodeWithText("Theme").performClick()
         compose.waitForIdle()
         compose.runOnUiThread { check(fields().single { it.alpha == 0f }.parent is ViewGroup) }
+    }
+
+    /** The card says what became of the last pick: a picture that would not open names its reason, and a
+     * kept one says it is set — the two outcomes the page reads from the process's own state. */
+    @Test fun theCardSaysWhatBecameOfTheLastPick() {
+        compose.runOnUiThread {
+            compose.activity.setContentView(ComposeView(compose.activity).apply {
+                setContent {
+                    HexSettings(Setup(chosen = true), SpeechPreferences(context), TypingPreferences(context),
+                        SpeechPhase.Idle, "", null, {}, {}, {}, {}, {})
+                }
+            })
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText("Keyboard background").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Choose photo").assertExists()
+        // A picture that cannot be read says so, with its reason, and the card stays.
+        val broken = File(context.cacheDir, "broken.jpg").apply { writeBytes(byteArrayOf(0, 1, 2, 3, 4, 5, 6, 7)) }
+        runBlocking { KeyboardPhoto.keep(context, Uri.fromFile(broken)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Couldn't open this photo", substring = true).assertExists()
+        // A picture that is kept says so in the same place.
+        val picture = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF4080FF.toInt()) }
+        val kept = File(context.cacheDir, "kept.png").apply { outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        runBlocking { KeyboardPhoto.keep(context, Uri.fromFile(kept)) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Photo set").assertExists()
     }
 }
