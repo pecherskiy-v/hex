@@ -5,13 +5,24 @@
 # the exports rule and from dlopen/prctl: it ships its C API (OrtGetApiBase and the provider appenders) and links
 # dlopen/prctl for custom-op loading and thread naming, none of which Hex calls on the code paths it uses. The rule
 # keeps its teeth for everything else about it: fork, exec and system stay forbidden, as they do for every library.
+#
+# Google ML Kit Translation's prebuilt libtranslate_jni.so (com.google.mlkit:translate, translator mode's on-phone
+# fallback) is excepted the same way and also from fork, which its bundled runtime links (the owner's choice,
+# 2026-12-03); exec and system stay forbidden for it too.
 get_filename_component(name "${LIB}" NAME)
 set(prebuilt_offnx FALSE)
+set(prebuilt_mlkit FALSE)
 if(name MATCHES "^libonnxruntime")
     set(prebuilt_offnx TRUE)
+elseif(name STREQUAL "libtranslate_jni.so")
+    set(prebuilt_offnx TRUE)
+    set(prebuilt_mlkit TRUE)
 endif()
 execute_process(COMMAND "${NM}" -D --undefined-only "${LIB}" OUTPUT_VARIABLE imports COMMAND_ERROR_IS_FATAL ANY)
-set(forbidden fork execlp execve system)
+set(forbidden execlp execve system)
+if(NOT prebuilt_mlkit)
+    list(APPEND forbidden fork)
+endif()
 if(NOT prebuilt_offnx)
     list(APPEND forbidden prctl dlopen)
 endif()

@@ -585,4 +585,14 @@
     <string name="network_fallback_none_note">If the server can’t be reached, dictation says so instead</string>
     <string name="dictation_custom_hint">https://…/manifest.json or https://…/model.bin</string>
     <string name="dictation_custom_note">A link to the model itself: a manifest.json of a NeMo Conformer TDT model in onnx-asr’s layout, like Fluid Speech Pro’s (with "type": "nemo-conformer-tdt", each file’s size and SHA-256), or a direct link to a Whisper model file (.bin, whisper.cpp’s ggml).</string>
+    <string name="translator_button">Translate</string>
+    <string name="translator_translate">Translate</string>
+    <string name="translator_off">Turn translator off</string>
+    <string name="translator_pair">Language pair %1$s. Tap: next language, hold: swap</string>
+    <string name="translator_hint">Type or dictate, then Translate</string>
+    <string name="translator_working">Translating…</string>
+    <string name="translator_nothing">Nothing to translate</string>
+    <string name="translator_failed">Couldn\'t translate: no server and no phone language pack</string>
+    <string name="translator_from_server">Server: %1$s</string>
+    <string name="translator_from_phone">Phone: %1$s</string>
 </resources>

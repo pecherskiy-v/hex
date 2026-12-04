@@ -117,6 +117,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         }
         addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         board.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, strip.stripHeight))
+        ime.translator.attach(board, paints.ink, paints.key)
         board.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
         board.addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keys.menuHeight))

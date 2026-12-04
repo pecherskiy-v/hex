@@ -89,6 +89,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     private val toolSettings = toolButton(R.drawable.ic_settings, R.string.keyboard_tool_settings) { ime.openKeyboardSettings() }
+    private val toolTranslate = toolButton(R.drawable.ic_translate, R.string.translator_button) { ime.translator.toggle() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
     private val toolLeft = arrowTool(KeyEvent.KEYCODE_DPAD_LEFT, R.drawable.ic_arrow_left, R.string.keyboard_arrow_left)
     private val toolRight = arrowTool(KeyEvent.KEYCODE_DPAD_RIGHT, R.drawable.ic_arrow_right, R.string.keyboard_arrow_right)
@@ -99,7 +100,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolButtons = linkedMapOf(
         StripTool.Emoji to listOf(toolEmoji), StripTool.Paste to listOf(toolPaste),
         StripTool.Clipboard to listOf(toolClipboard), StripTool.Settings to listOf(toolSettings),
-        StripTool.Undo to listOf(toolUndo), StripTool.ArrowsSide to listOf(toolLeft, toolRight),
+        StripTool.Undo to listOf(toolUndo), StripTool.Translate to listOf(toolTranslate), StripTool.ArrowsSide to listOf(toolLeft, toolRight),
         StripTool.ArrowsUpDown to listOf(toolUp, toolDown))
     /** Top row's empty place: the stretch between the buttons above it and those below. */
     private val toolGap = View(context)

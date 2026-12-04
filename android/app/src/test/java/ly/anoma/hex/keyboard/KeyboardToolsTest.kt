@@ -89,7 +89,7 @@ class KeyboardToolsTest {
     @Test fun theCursorArrowsAndTheEmptyPlaceAskForNothingButAPlaceInTheOrder() {
         // Clipboard waits for its history lab, as before; the rest ask for nothing.
         assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo,
-            StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap), tools(order = StripTool.entries.toList()))
+            StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap, StripTool.Translate), tools(order = StripTool.entries.toList()))
         assertEquals(listOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap),
             tools(order = listOf(StripTool.ArrowsSide, StripTool.ArrowsUpDown, StripTool.Gap)))
         assertEquals(listOf(StripTool.ArrowsSide), tools(order = listOf(StripTool.ArrowsSide, StripTool.Clipboard),

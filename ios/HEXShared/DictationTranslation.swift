@@ -311,12 +311,19 @@ enum DictationTranslator {
         engine: TranslationEngine? = nil
     ) async -> TranslationOutcome {
         guard settings.isEnabled else { return .skipped }
+        let usesServer = engine == nil
         let engine: TranslationEngine? = if #available(iOS 26.0, *) { engine ?? .apple } else { engine ?? .hosted }
-        guard let engine else { return .skipped }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let source = source ?? detectedLanguage(of: trimmed) else { return .skipped }
         let target = Locale.Language(identifier: settings.targetLanguage)
         guard source.languageCode != target.languageCode else { return .skipped }
+        // Hex RU: the home server's Ollama first, Apple's on-iPhone translation when it doesn't answer.
+        if usesServer, let host = HomeTranslationServer.host,
+           let translated = await HomeTranslationServer.translate(trimmed, from: source, to: target, host: host) {
+            if settings.lastFailure != nil { settings.lastFailure = nil }
+            return .translated(translated)
+        }
+        guard let engine else { return .skipped }
         let outcome = await attempt(trimmed, from: source, to: target, engine: engine)
         switch outcome {
         case .translated: if settings.lastFailure != nil { settings.lastFailure = nil }

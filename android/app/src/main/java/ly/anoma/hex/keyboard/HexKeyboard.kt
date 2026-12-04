@@ -128,6 +128,8 @@ class HexKeyboard : InputMethodService() {
      * tracker's reports. */
     private val fixes by lazy { DictationFixStore(this) }
     internal val feedback by lazy { TypingPreferences(this) }
+    /** Translator mode: the bar above the strip, Translate, and dictations translated before they are typed. */
+    internal val translator by lazy { TranslatorController(this) }
     /** The Latin layout the language key beside space switches back to: the one pinned in Settings ›
      * Keyboard › Keyboard layout, else the dictation language's own, else English. */
     internal val latinLayout get() = RussianLayout.latin(feedback.layout, preferences.spoken.layout)
@@ -722,6 +724,16 @@ class HexKeyboard : InputMethodService() {
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
         val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature)
+        if (translator.on && !engine.secure) {
+            // The translation lands later: only in the same field of the same app, and never a password one.
+            val field0 = currentInputEditorInfo?.let { it.packageName to it.fieldId }
+            translator.dictation(text) { translated, language ->
+                val now = currentInputEditorInfo?.let { it.packageName to it.fieldId }
+                if (currentInputConnection != null && !engine.secure && field0 != null && now == field0)
+                    engine.insertDictation(translated, language, false, null, false)
+            }
+            return
+        }
         engine.insertDictation(signed ?: text, options.spoken.code, signed != null,
             heard, options.learnFixes && preferences.learnFixes)
     }
@@ -794,6 +806,7 @@ class HexKeyboard : InputMethodService() {
     }
     override fun onDestroy() {
         dropKept()
+        translator.close()
         FluidModelDownload.deafen(modelOfferWatcher)
         // The input method is going away: the model goes with it, not kept for a process that may never
         // run a dictation again.
