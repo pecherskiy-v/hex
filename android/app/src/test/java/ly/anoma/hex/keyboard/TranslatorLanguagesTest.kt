@@ -6,6 +6,7 @@ import android.net.NetworkInfo
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.children
@@ -26,6 +27,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkInfo
 import java.text.Collator
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** The translator's languages: every language ML Kit translates, sorted by its name in the keyboard's language
  * (Translator.kt); the pair, its recents and the Wi-Fi rule (TranslateOptions.kt); the panel that chooses them in
@@ -87,6 +89,8 @@ class TranslatorLanguagesTest {
     private fun same(view: View, value: String): List<TextView> = views(view).filterIsInstance<TextView>().filter { it.text.toString() == value }.toList()
     private fun described(view: View, id: Int, vararg args: Any): View =
         views(view).first { it.contentDescription == context.getString(id, *args) }
+    /** The drawable an ImageView shows, as the resource it was made from. */
+    private fun imageOf(view: ImageView): Int = shadowOf(view.drawable).createdFromResId
     /** Whether [view] and everything above it is left visible. */
     private fun visible(view: View): Boolean {
         var current: View? = view
@@ -189,22 +193,26 @@ class TranslatorLanguagesTest {
 
     // The bar above the keys.
 
-    @Test fun theBarShowsTheDirectionAndGooglesNameUnderTheResult() {
+    @Test fun theBarShowsTheDirectionAndGooglesBadgeUnderTheResult() {
         var opened = 0; var swapped = 0; var translated = 0
-        val bar = TranslatorBar(context, 0, 0, onPair = { opened++ }, onSwap = { swapped++ },
+        val bar = TranslatorBar(context, 0, 0, dark = false, onPair = { opened++ }, onSwap = { swapped++ },
             onTranslate = { translated++ }, onClose = {})
         bar.pair(ruEn)
         assertEquals("RU → EN", text(bar, "RU → EN").text.toString())
         assertEquals(context.getString(R.string.translator_pair, "RU → EN"), text(bar, "RU → EN").contentDescription)
-        // Google's small line stands under the chips, the last thing in the bar, and stays through a result.
-        val google = context.getString(R.string.translator_attribution_short)
-        assertEquals("Translation: Google", google)
-        val line = same(bar, google).single()
-        assertEquals(View.VISIBLE, line.visibility)
-        assertEquals(line, views(bar).filterIsInstance<TextView>().last())
+        // Google's official badge stands under the chips, the last thing in the bar, and stays through a result:
+        // the whole "powered by Google Translate" badge, in Google's colours on a light keyboard. No text line
+        // stands in for it.
+        assertEquals("Powered by Google Translate", context.getString(R.string.translator_attribution_full))
+        val badge = views(bar).filterIsInstance<ImageView>().single()
+        assertEquals(context.getString(R.string.translator_attribution_full), badge.contentDescription)
+        assertEquals(View.VISIBLE, badge.visibility)
+        assertEquals(badge, views(bar).last())
+        assertEquals(R.drawable.google_translate_color_regular, imageOf(badge))
+        assertFalse(texts(bar).any { it.contains("Google") })
         bar.show("Привет — translated on the phone")
         assertTrue(texts(bar).contains("Привет — translated on the phone"))
-        assertEquals(line, views(bar).filterIsInstance<TextView>().last())
+        assertEquals(badge, views(bar).last())
         // Translate is Google's for screen readers; a tap on the pair opens the languages, a hold swaps them.
         assertEquals(context.getString(R.string.translator_button_google), "Translate with Google")
         assertEquals(context.getString(R.string.translator_button_google), text(bar, context.getString(R.string.translator_translate)).contentDescription)
@@ -213,17 +221,49 @@ class TranslatorLanguagesTest {
         text(bar, context.getString(R.string.translator_translate)).performClick(); assertEquals(1, translated)
     }
 
+    /** The bar laid out [width] dp wide. */
+    private fun laidOut(bar: TranslatorBar, width: Int) {
+        val w = (width * context.resources.displayMetrics.density).roundToInt()
+        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(bar.barHeight, View.MeasureSpec.EXACTLY))
+        bar.layout(0, 0, w, bar.barHeight)
+    }
+
+    @Test fun theBadgeIsWhiteOnADarkKeyboardAndGooglesNameAloneWhereTheWholeOneDoesntFit() {
+        // A dark board: the white badge; laid out wide enough, the whole one.
+        val dark = TranslatorBar(context, 0, 0, dark = true, onPair = {}, onSwap = {}, onTranslate = {}, onClose = {})
+        laidOut(dark, 360)
+        assertEquals(R.drawable.google_translate_white_regular, imageOf(views(dark).filterIsInstance<ImageView>().single()))
+        // A light board, one-handed on a small phone: too narrow for the whole badge, Google's name alone.
+        val light = TranslatorBar(context, 0, 0, dark = false, onPair = {}, onSwap = {}, onTranslate = {}, onClose = {})
+        laidOut(light, 160)
+        assertEquals(R.drawable.google_translate_color_short, imageOf(views(light).filterIsInstance<ImageView>().single()))
+        // A dark one just as narrow: the white name alone.
+        laidOut(dark, 160)
+        assertEquals(R.drawable.google_translate_white_short, imageOf(views(dark).filterIsInstance<ImageView>().single()))
+    }
+
     // The panel.
 
     @Test fun thePanelShowsBothColumnsWithEveryLanguageTheRecentsTheModelsAndTheDirection() {
         val shown = panel { it.pair = pair("de", "es"); it.pair = pair("fr", "it") }
         val panel = shown.panel
         val shownTexts = texts(panel)
-        // The header names the direction; the full Google attribution stands under it; Done closes.
+        // The header names the direction; Google's official badge stands under it; Done closes.
         assertEquals(context.getString(R.string.translator_pair, "FR → IT"), described(panel, R.string.translator_pair, "FR → IT").contentDescription)
         assertTrue(shownTexts.contains(context.getString(R.string.translator_languages_title)))
-        assertTrue(shownTexts.contains("Powered by Google Translate"))
-        assertEquals(context.getString(R.string.translator_attribution_full), "Powered by Google Translate")
+        val badge = views(panel).filterIsInstance<ImageView>().single()
+        assertEquals(context.getString(R.string.translator_attribution_full), badge.contentDescription)
+        assertEquals("Powered by Google Translate", badge.contentDescription)
+        assertEquals(View.VISIBLE, badge.visibility)
+        // The panel has room for the whole badge: in Google's colours, the System theme being light here.
+        assertEquals(R.drawable.google_translate_color_regular, imageOf(badge))
+        // Under the header, over the lists: the panel's second child.
+        assertEquals(1, (badge.parent as ViewGroup).indexOfChild(badge))
+        // A dark board shows the white badge instead.
+        val night = KeyPaints(context, KeyColor.Automatic, 0, false, KeyboardTheme.Night)
+        val darkPanel = TranslatorPanel(context, shown.mode, night) {}
+        assertEquals(R.drawable.google_translate_white_regular, imageOf(views(darkPanel).filterIsInstance<ImageView>().single()))
         // The two columns, by name, each with every language in the interface language's order.
         assertTrue(shownTexts.contains(context.getString(R.string.translator_from)))
         assertTrue(shownTexts.contains(context.getString(R.string.translator_to)))

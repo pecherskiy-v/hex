@@ -7,18 +7,20 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import ly.anoma.hex.R
-import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
 /** Translator mode's line above the strip, shown while the mode is on: the direction ("RU → EN"; a tap opens
  * the language panel, a hold swaps), the source text last translated with where its translation came from,
  * Translate (the text typed since the last translation becomes its translation) and × to turn the mode off.
- * Under them, small, Google's attribution: the phone's translation is Google's. */
+ * Under them, Google's attribution: the official "powered by Google Translate" badge, as Google made it —
+ * white on a dark keyboard, in Google's colours on a light one — the whole badge, or Google's name alone
+ * where the keyboard is too narrow for it. */
 @SuppressLint("ViewConstructor")
-internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
+internal class TranslatorBar(context: Context, private val ink: Int, key: Int, private val dark: Boolean,
                              private val onPair: () -> Unit, private val onSwap: () -> Unit,
                              private val onTranslate: () -> Unit, private val onClose: () -> Unit) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
@@ -46,14 +48,13 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
         contentDescription = context.getString(R.string.translator_off); setOnClickListener { onClose() }
     }
     private val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    /** Google's attribution, in every result's line: the phone's translation is Google's. */
-    private val attribution = TextView(context).apply {
-        text = context.getString(R.string.translator_attribution_short)
-        setTextColor(ink); alpha = 0.55f; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f)
-        gravity = Gravity.END; maxLines = 1
-        setPadding(dp(10), 0, dp(10), 0)
-        useInter(450)
+    /** Google's attribution under the result: the official badge at its own size, 16 dp tall, its whole width
+     * kept ([fit] chooses the badge for the width). Never tinted, scaled otherwise or drawn over. */
+    private val badge = ImageView(context).apply {
+        contentDescription = context.getString(R.string.translator_attribution_full)
+        scaleType = ImageView.ScaleType.FIT_END; adjustViewBounds = true
     }
+    private val attributionLine = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.END }
 
     init {
         orientation = VERTICAL
@@ -68,13 +69,31 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
         place(row, close, LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
         (row.parent as? ViewGroup)?.removeView(row)
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        (attribution.parent as? ViewGroup)?.removeView(attribution)
-        addView(attribution, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        (badge.parent as? ViewGroup)?.removeView(badge)
+        attributionLine.addView(badge, LayoutParams(LayoutParams.WRAP_CONTENT, dp(BADGE_HEIGHT)).apply { marginEnd = dp(10) })
+        (attributionLine.parent as? ViewGroup)?.removeView(attributionLine)
+        addView(attributionLine, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+        fit(0)
         show(null)
     }
 
-    /** The line's own height: the row of chips with Google's attribution under it. */
-    val barHeight get() = dp(58)
+    /** The badge for the keyboard's width: the full one while [width] has room for it, Google's name alone on a
+     * keyboard too narrow for it (one-handed on a small phone). Nothing measured yet: the full badge. */
+    private fun fit(width: Int) {
+        val room = width - paddingLeft - paddingRight - dp(10)
+        val short = width > 0 && room < dp(BADGE_WIDTH)
+        badge.setImageResource(if (dark) {
+            if (short) R.drawable.google_translate_white_short else R.drawable.google_translate_white_regular
+        } else if (short) R.drawable.google_translate_color_short else R.drawable.google_translate_color_regular)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        fit(w)
+    }
+
+    /** The line's own height: the row of chips with Google's badge under it. */
+    val barHeight get() = dp(62)
 
     fun pair(pair: TranslatePair) {
         pairView.text = pair.label
@@ -85,4 +104,10 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
     fun show(text: String?) { source.text = text ?: context.getString(R.string.translator_hint) }
 
     fun busy(busy: Boolean) { translate.isEnabled = !busy; translate.alpha = if (busy) 0.5f else 1f }
+
+    private companion object {
+        /** The official badge's size in dp: 176 × 16, Google's name alone 122 × 16. */
+        const val BADGE_WIDTH = 176
+        const val BADGE_HEIGHT = 16
+    }
 }

@@ -602,7 +602,6 @@
     <string name="translator_no_wifi">No Wi-Fi. Download the model over mobile data?</string>
     <string name="translator_download_anyway">Download</string>
     <string name="translator_cancel">Cancel</string>
-    <string name="translator_attribution_short">Translation: Google</string>
     <string name="translator_attribution_full">Powered by Google Translate</string>
     <string name="translator_button_google">Translate with Google</string>
     <!-- Settings › Keyboard › Translation languages. -->

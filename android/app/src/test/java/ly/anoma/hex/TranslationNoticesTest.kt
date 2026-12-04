@@ -1,0 +1,58 @@
+package ly.anoma.hex
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.security.MessageDigest
+
+/** What Google asks of an app that translates with ML Kit, as this app carries it: the official
+ * "powered by Google Translate" badge, unaltered, at every density. */
+class TranslationNoticesTest {
+    private fun module(): File {
+        var dir: File? = File(System.getProperty("user.dir"))
+        repeat(6) {
+            val res = File(dir!!, "src/main/res")
+            if (File(res, "values/strings.xml").isFile) return res.parentFile.parentFile.parentFile
+            dir = dir.parentFile
+        }
+        throw IllegalStateException("cannot find src/main/res from ${System.getProperty("user.dir")}")
+    }
+
+    /** A PNG's IHDR: its width and height. */
+    private fun pngSize(file: File): Pair<Int, Int> {
+        val bytes = file.readBytes()
+        assertTrue("${file.path} is a PNG", bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
+        fun be(at: Int) = ((bytes[at].toInt() and 0xFF) shl 24) or ((bytes[at + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[at + 2].toInt() and 0xFF) shl 8) or (bytes[at + 3].toInt() and 0xFF)
+        return be(16) to be(20)
+    }
+
+    private fun md5(file: File) = MessageDigest.getInstance("MD5").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+
+    @Test fun theOfficialBadgeIsInAllThreeDensitiesUnchanged() {
+        // Google's archive: "powered by Google Translate" (regular, 176 × 16 at 1x) and "translated by Google" /
+        // "Google" (short, 122 × 16), in Google's colours for a light keyboard and white for a dark one, each
+        // at 1x, 2x and 3x as mdpi, xhdpi and xxhdpi. The files are the archive's own: their bytes are checked.
+        val official = mapOf(
+            "mdpi" to mapOf("google_translate_color_regular" to "409dff703f1c36039e68c2c582c2c94d", "google_translate_color_short" to "79169fb28ae9ec58a1e8e813e48efe47",
+                "google_translate_white_regular" to "b2f240a96fe42ab024804d1a3f27db6a", "google_translate_white_short" to "09e8cf62eec26efb8da7518216a2912e"),
+            "xhdpi" to mapOf("google_translate_color_regular" to "6c29406822359d40522a3e45ec3272d8", "google_translate_color_short" to "b09d311d4a1aefea55fdff401c9a9bac",
+                "google_translate_white_regular" to "17250306a8c3c4c79a075610fb0264bb", "google_translate_white_short" to "4f1e04a043326729349987b80ca8fa15"),
+            "xxhdpi" to mapOf("google_translate_color_regular" to "1736d466f064267248b1953c18406ebe", "google_translate_color_short" to "c8e4cf27896ede3591abdf06134a92a0",
+                "google_translate_white_regular" to "055d422ffa8482b46ab17c03ef7f8dbe", "google_translate_white_short" to "4c45fa2d338e86f1166eb66be964db4f"))
+        val scale = mapOf("mdpi" to 1, "xhdpi" to 2, "xxhdpi" to 3)
+        val res = File(module(), "src/main/res")
+        for ((density, files) in official) {
+            val dir = File(res, "drawable-$density")
+            assertTrue("$density has no drawables", dir.isDirectory)
+            for ((name, sum) in files) {
+                val file = File(dir, "$name.png")
+                assertTrue("$name is missing at $density", file.isFile)
+                assertEquals("$name at $density is not Google's own file", sum, md5(file))
+                val base = if (name.endsWith("regular")) 176 to 16 else 122 to 16
+                assertEquals("$name at $density", base.first * scale.getValue(density) to base.second * scale.getValue(density), pngSize(file))
+            }
+        }
+    }
+}

@@ -597,7 +597,6 @@
     <string name="translator_no_wifi">Нет Wi-Fi. Скачать модель через мобильный интернет?</string>
     <string name="translator_download_anyway">Скачать</string>
     <string name="translator_cancel">Отмена</string>
-    <string name="translator_attribution_short">Перевод: Google</string>
     <string name="translator_attribution_full">Powered by Google Translate</string>
     <string name="translator_button_google">Перевести с помощью Google</string>
     <!-- Настройки › Клавиатура › Языки перевода. -->

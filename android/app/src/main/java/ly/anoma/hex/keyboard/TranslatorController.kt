@@ -42,7 +42,7 @@ internal class TranslatorController(private val ime: HexKeyboard) {
     fun attach(board: LinearLayout, paints: KeyPaints, host: TranslatorHost) {
         this.host = host
         panel?.closed()
-        val madeBar = TranslatorBar(ime, paints.ink, paints.key, onPair = { this.host?.openTranslatorPanel() },
+        val madeBar = TranslatorBar(ime, paints.ink, paints.key, paints.dark, onPair = { this.host?.openTranslatorPanel() },
             onSwap = { setPair(mode.pair.swapped()) }, onTranslate = ::translateTyped, onClose = { toggle(false) })
         madeBar.pair(mode.pair)
         (madeBar.parent as? ViewGroup)?.removeView(madeBar)
