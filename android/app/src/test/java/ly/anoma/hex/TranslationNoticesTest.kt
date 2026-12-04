@@ -5,9 +5,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.security.MessageDigest
+import javax.xml.parsers.DocumentBuilderFactory
 
 /** What Google asks of an app that translates with ML Kit, as this app carries it: the official
- * "powered by Google Translate" badge, unaltered, at every density. */
+ * "powered by Google Translate" badge, unaltered, at every density, and the "Translate with Google" name
+ * of the translation in both of the app's languages. */
 class TranslationNoticesTest {
     private fun module(): File {
         var dir: File? = File(System.getProperty("user.dir"))
@@ -54,5 +56,29 @@ class TranslationNoticesTest {
                 assertEquals("$name at $density", base.first * scale.getValue(density) to base.second * scale.getValue(density), pngSize(file))
             }
         }
+    }
+
+    /** Every <string> of one values file by name. */
+    private fun strings(file: File): Map<String, String> {
+        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file).documentElement
+        val entries = mutableMapOf<String, String>()
+        for (i in 0 until root.childNodes.length) {
+            val node = root.childNodes.item(i)
+            if (node.nodeName == "string") entries[node.attributes.getNamedItem("name").nodeValue] = node.textContent
+        }
+        return entries
+    }
+
+    @Test fun theTranslationsNameIsGooglesInBothLanguagesAndTheBadgesNameIsGoogles() {
+        val res = File(module(), "src/main/res")
+        val english = strings(File(res, "values/strings.xml"))
+        val russian = strings(File(res, "values-ru/strings.xml"))
+        assertEquals("Translate with Google", english["translator_button_google"])
+        assertEquals("Перевести с помощью Google", russian["translator_button_google"])
+        // The badge's own name for screen readers is Google's phrase, the same in both.
+        assertEquals("Powered by Google Translate", english["translator_attribution_full"])
+        assertEquals("Powered by Google Translate", russian["translator_attribution_full"])
+        // No plain text stands in for the badge any more.
+        assertTrue("translator_attribution_short" !in english && "translator_attribution_short" !in russian)
     }
 }

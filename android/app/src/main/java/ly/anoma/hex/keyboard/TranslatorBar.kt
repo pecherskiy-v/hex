@@ -15,10 +15,11 @@ import kotlin.math.roundToInt
 
 /** Translator mode's line above the strip, shown while the mode is on: the direction ("RU → EN"; a tap opens
  * the language panel, a hold swaps), the source text last translated with where its translation came from,
- * Translate (the text typed since the last translation becomes its translation) and × to turn the mode off.
- * Under them, Google's attribution: the official "powered by Google Translate" badge, as Google made it —
- * white on a dark keyboard, in Google's colours on a light one — the whole badge, or Google's name alone
- * where the keyboard is too narrow for it. */
+ * Translate (the text typed since the last translation becomes its translation; "Перевести с помощью Google"
+ * on the chip where the row has room for it, Google's full name to screen readers always) and × to turn the
+ * mode off. Under them, Google's attribution: the official "powered by Google Translate" badge, as Google
+ * made it — white on a dark keyboard, in Google's colours on a light one — the whole badge, or Google's name
+ * alone where the keyboard is too narrow for it. */
 @SuppressLint("ViewConstructor")
 internal class TranslatorBar(context: Context, private val ink: Int, key: Int, private val dark: Boolean,
                              private val onPair: () -> Unit, private val onSwap: () -> Unit,
@@ -77,14 +78,27 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int, p
         show(null)
     }
 
-    /** The badge for the keyboard's width: the full one while [width] has room for it, Google's name alone on a
-     * keyboard too narrow for it (one-handed on a small phone). Nothing measured yet: the full badge. */
+    /** The badge and Translate's name for the keyboard's [width]: the full badge while the line has room for
+     * it, Google's name alone on a keyboard too narrow for it (one-handed on a small phone); "Перевести с
+     * помощью Google" on the chip where the row has room for it beside the pair, the result and ×, the short
+     * "Перевести" where it has not. Nothing measured yet: the full badge and the short name. */
     private fun fit(width: Int) {
         val room = width - paddingLeft - paddingRight - dp(10)
         val short = width > 0 && room < dp(BADGE_WIDTH)
         badge.setImageResource(if (dark) {
             if (short) R.drawable.google_translate_white_short else R.drawable.google_translate_white_regular
         } else if (short) R.drawable.google_translate_color_short else R.drawable.google_translate_color_regular)
+        label(width)
+    }
+
+    /** Translate's visible text: Google's full name where it fits with the result's line kept readable (120 dp),
+     * the short word elsewhere; the full name is the chip's contentDescription either way. */
+    private fun label(width: Int) {
+        val full = context.getString(R.string.translator_button_google)
+        val taken = pairView.paint.measureText(pairView.text.toString()) + dp(20) + dp(40) + dp(120)
+        val room = width - paddingLeft - paddingRight - taken
+        translate.text = if (width > 0 && translate.paint.measureText(full) + dp(20) <= room) full
+            else context.getString(R.string.translator_translate)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -98,6 +112,7 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int, p
     fun pair(pair: TranslatePair) {
         pairView.text = pair.label
         pairView.contentDescription = context.getString(R.string.translator_pair, pair.label)
+        if (width > 0) label(width)
     }
 
     /** The line's text: the source and where its translation came from, a message, or the hint while nothing is translated. */

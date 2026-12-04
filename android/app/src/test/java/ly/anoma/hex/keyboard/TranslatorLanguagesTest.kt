@@ -243,6 +243,23 @@ class TranslatorLanguagesTest {
         assertEquals(R.drawable.google_translate_white_short, imageOf(views(dark).filterIsInstance<ImageView>().single()))
     }
 
+    @Test fun translateIsNamedGooglesInFullWhereTheRowHasRoomAndForScreenReadersEverywhere() {
+        val full = context.getString(R.string.translator_button_google)
+        val short = context.getString(R.string.translator_translate)
+        val bar = TranslatorBar(context, 0, 0, dark = false, onPair = {}, onSwap = {}, onTranslate = {}, onClose = {})
+        bar.pair(ruEn)
+        // Robolectric measures a text by its letters' count, so the widths here are extremes: a keyboard with
+        // no room for the name (one-handed on a small phone): the chip says "Translate", and Google's full
+        // name is the chip's for screen readers.
+        laidOut(bar, 200)
+        assertEquals(short, text(bar, short).text.toString())
+        assertEquals(full, text(bar, short).contentDescription)
+        // A keyboard wide enough (a tablet, a landscape): the full name on the chip itself.
+        laidOut(bar, 2000)
+        assertEquals(full, text(bar, full).text.toString())
+        assertEquals(full, text(bar, full).contentDescription)
+    }
+
     // The panel.
 
     @Test fun thePanelShowsBothColumnsWithEveryLanguageTheRecentsTheModelsAndTheDirection() {
