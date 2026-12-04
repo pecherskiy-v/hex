@@ -268,6 +268,7 @@
     <string name="upstream_notice_text">База Hex RU: %1$s</string>
     <string name="settings_privacy_policy">Политика конфиденциальности</string>
     <string name="settings_licences">Лицензии открытого кода</string>
+    <string name="settings_oss_licences">Лицензии открытого ПО</string>
     <string name="settings_labs">Эксперименты</string>
     <string name="labs_dictation">Диктовка</string>
     <string name="learn_fixes">Учится по моим исправлениям</string>

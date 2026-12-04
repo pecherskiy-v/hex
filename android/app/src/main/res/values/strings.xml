@@ -283,6 +283,7 @@
     <string name="upstream_notice_text">The base of Hex RU: %1$s</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_licences">Open-source licences</string>
+    <string name="settings_oss_licences">Open-source software licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never

@@ -118,6 +118,7 @@ import ly.anoma.hex.words.WordReplacementsPage
 import ly.anoma.hex.words.WordsFilePage
 import ly.anoma.hex.words.WordsRows
 import ly.anoma.hex.words.WordsStore
+import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -830,6 +831,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             Entry(stringResource(R.string.settings_privacy_policy), action = { open(Page.Policy) })
                             Rule(); Entry(stringResource(R.string.settings_licences), action = { open(Page.Licences) })
+                            // Every library the app is built with, as the oss-licenses-plugin lists them at build time.
+                            Rule(); Entry(stringResource(R.string.settings_oss_licences), action = {
+                                OssLicensesMenuActivity.setActivityTitle(context.getString(R.string.settings_oss_licences))
+                                context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
+                            })
                         }
                     }
                     Page.Report -> ReportProblemPage()
