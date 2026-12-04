@@ -124,7 +124,7 @@ class SettingsBackgroundPhotoTest {
             })
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onNodeWithText("Keyboard background").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Choose photo").assertExists()
