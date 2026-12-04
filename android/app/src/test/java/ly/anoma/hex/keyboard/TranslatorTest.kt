@@ -38,13 +38,10 @@ class TranslatorTest {
         assertNull(ChainTranslator({ _, _ -> "x" }, null).translate("  ", ruEn))
     }
 
-    @Test fun pairCyclesTargetsAndSwaps() {
-        assertEquals(TranslateLang.Uk, ruEn.nextTarget().to)
+    @Test fun pairSwapsAndShowsTheDirection() {
         assertEquals(TranslatePair(TranslateLang.En, TranslateLang.Ru), ruEn.swapped())
-        assertEquals("RU→EN", ruEn.label)
-        // The target never equals the source.
-        var p = TranslatePair(TranslateLang.En, TranslateLang.Zh)
-        repeat(20) { p = p.nextTarget(); assert(p.to != p.from) }
+        assertEquals("RU → EN", ruEn.label)
+        assertEquals("EN → RU", ruEn.swapped().label)
     }
 
     @Test fun sourceIsTextSinceLastTranslation() {
