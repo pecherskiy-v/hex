@@ -29,6 +29,8 @@ import ly.anoma.hex.HexTheme
 import ly.anoma.hex.Label
 import ly.anoma.hex.R
 import ly.anoma.hex.Rule
+import ly.anoma.hex.history.History
+import ly.anoma.hex.history.HistoryKind
 import ly.anoma.hex.keyboard.TranslatePair
 import ly.anoma.hex.keyboard.Translation
 import ly.anoma.hex.keyboard.TranslatorMode
@@ -84,6 +86,8 @@ class ProcessTextActivity : ComponentActivity() {
         state = ProcessTextState.Working
         translator.translate(source, pair) { result ->
             if (isFinishing || isDestroyed) return@translate
+            // The History keeps the translation with its original, on this phone.
+            if (result != null) History.add(this, HistoryKind.Translation, result.text, source)
             state = result?.let { ProcessTextState.Done(it) } ?: ProcessTextState.Failed(getString(R.string.process_text_failed))
         }
     }

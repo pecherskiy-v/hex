@@ -57,7 +57,7 @@ class SettingsSoundSetTest {
             })
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onNodeWithText("Sound").performScrollTo()
         compose.waitForIdle()
         compose.onNodeWithText("Sound").performClick()

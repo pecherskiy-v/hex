@@ -247,14 +247,15 @@
     <string name="settings_haptics_detail">Лёгкий отклик при нажатии клавиш Hex</string>
     <string name="settings_test_keyboard">Проверить клавиатуру…</string>
     <string name="settings_privacy_line">Ваш голос и ваши слова остаются на этом телефоне</string>
-    <string name="settings_privacy_detail">Hex превращает речь в текст на этом телефоне и никогда не отправляет ни ваш голос, ни то, что вы печатаете его клавиатурой. Он не хранит нажатия клавиш и расшифровки.</string>
+    <string name="settings_privacy_detail">Hex превращает речь в текст на этом телефоне и никогда не отправляет ни ваш голос, ни то, что вы печатаете его клавиатурой. Он не хранит нажатия клавиш. Сделанные для вас диктовки и переводы остаются в «Истории» на этом телефоне столько, сколько вы выберете там.</string>
+    <string name="settings_privacy_history">«История» хранит сделанные вами диктовки и переводы только на этом телефоне столько, сколько выбрано на её экране. «Очистить историю» удаляет их разом.</string>
     <string name="settings_privacy_labs">Некоторые эксперименты, стоит их включить, хранят кое-что на этом телефоне, но никогда ничего не отправляют:</string>
     <string name="settings_privacy_network">Пока включён «Сетевой сервер» в «Диктовке», звук каждой диктовки уходит на указанный вами сервер, пока тот доступен; когда он недоступен, отвечает модель телефона. Больше ничего с ним не отправляется.</string>
     <string name="settings_privacy_lab_fixes">Пары слов, которые вы исправили после диктовки. «Удалить выученное Hex» в экспериментах убирает их.</string>
     <string name="settings_privacy_lab_touch">Среднее место, где вы касаетесь каждой клавиши. «Удалить выученное Hex» в экспериментах убирает это.</string>
     <string name="settings_privacy_lab_clipboard">Читает то, что вы копируете, и хранит последние 20 текстов, каждый — час, если его не закрепить; пропускает текст, помеченный приложением как чувствительный, и всё, скопированное при открытом поле пароля. Выключение удаляет их.</string>
     <string name="settings_privacy_lab_words">Слова из файла, который вы выбрали для импорта. Выключение останавливает подсказки; «Убрать импортированные слова» удаляет их.</string>
-    <string name="settings_privacy_feedback">«Сообщить о проблеме» ничего никуда не отправляет: оно копирует сведения, чтобы вы сами вставили их в публичный issue на GitHub, и открывает GitHub в браузере. В сведениях — версии, модель телефона и версия Android, состояние модели распознавания и основные настройки клавиатуры; текст диктовок, записи, словарь, буфер обмена и адреса серверов туда не попадают никогда.</string>
+    <string name="settings_privacy_feedback">«Сообщить о проблеме» ничего никуда не отправляет: оно копирует сведения, чтобы вы сами вставили их в публичный issue на GitHub, и открывает GitHub в браузере. В сведениях — версии, модель телефона и версия Android, состояние модели распознавания и основные настройки клавиатуры; текст диктовок, история, записи, словарь, буфер обмена и адреса серверов туда не попадают никогда.</string>
     <string name="settings_privacy_updates"></string>
     <!-- Настройки › Приватность › проверка новой версии оригинального Hex (базы Hex RU). -->
     <string name="upstream_check">Сообщать о новой версии Hex</string>
@@ -596,4 +597,22 @@
     <string name="process_text_failed">Не удалось перевести: сервер не ответил, а языковой пакет для телефона не скачался. Проверьте подключение и попробуйте ещё раз.</string>
     <string name="process_text_replace">Заменить</string>
     <string name="process_text_cut">Первые %1$d знаков</string>
+    <!-- История на главном экране: диктовки и переводы, которые хранятся на этом телефоне. -->
+    <string name="history_title">История</string>
+    <string name="history_detail">Диктовки и переводы лежат только на этом телефоне. Нажмите, чтобы скопировать. Удерживайте, чтобы удалить.</string>
+    <string name="history_retention">Хранить</string>
+    <string name="history_retention_detail">Что старше — удаляется само</string>
+    <string name="history_retention_day">1 день</string>
+    <string name="history_retention_week">7 дней</string>
+    <string name="history_retention_month">30 дней</string>
+    <string name="history_retention_forever">Всегда</string>
+    <string name="history_clear">Очистить историю</string>
+    <string name="history_clear_confirm">Удалить всю историю?</string>
+    <string name="history_search_hint">Поиск</string>
+    <string name="history_empty">Пока пусто. Здесь появятся ваши диктовки и переводы.</string>
+    <string name="history_nothing_found">Ничего не нашлось по запросу «%1$s»</string>
+    <string name="history_type_dictation">Диктовка</string>
+    <string name="history_type_translation">Перевод</string>
+    <string name="history_more">Показать ещё</string>
+    <string name="history_deleted">Удалено</string>
 </resources>

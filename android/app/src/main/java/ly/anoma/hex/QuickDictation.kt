@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import ly.anoma.hex.hexColor
+import ly.anoma.hex.history.History
+import ly.anoma.hex.history.HistoryKind
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -181,6 +183,8 @@ class QuickDictationActivity : ComponentActivity() {
 
     private fun copy(text: String) {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(hexClip(getString(R.string.app_name), text))
+        // The History keeps each of the tile's dictations, on this phone.
+        History.add(this, HistoryKind.Dictation, text)
         copied = true
         // MicCapture publishes a note (the 1-minute stop, low memory) right after this text: decide once it has.
         window.decorView.post {

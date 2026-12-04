@@ -72,11 +72,12 @@ internal enum class Next(val label: Int) {
 class MainActivity : ComponentActivity() {
     companion object {
         /** The keyboard's Settings tool opens Hex on this page, not Home: [PAGE_KEYBOARD] names it. The model
-         * download's notification opens [PAGE_DICTATION] the same way. The extra is named for the application id,
-         * which the fork made its own. */
+         * download's notification opens [PAGE_DICTATION] the same way, and the dictation bubble's double tap
+         * [PAGE_HISTORY]. The extra is named for the application id, which the fork made its own. */
         val EXTRA_PAGE = BuildConfig.APPLICATION_ID + ".extra.page"
         const val PAGE_KEYBOARD = "keyboard"
         const val PAGE_DICTATION = "dictation"
+        const val PAGE_HISTORY = "history"
     }
     private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val imm by lazy { getSystemService(InputMethodManager::class.java) }

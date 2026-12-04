@@ -73,7 +73,7 @@ class SettingsBackgroundPhotoTest {
             })
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onNodeWithText("Keyboard background").performClick()
         // The IME (the same process) alive with its view, as on the phone, its typing listener hearing the
         // sliders.

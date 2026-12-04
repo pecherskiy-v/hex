@@ -54,7 +54,7 @@ class KeyForgeDefaultColorTest {
 
     @Test fun defaultTakesTheFillAndTheInkOfOneSOwnBack() {
         settings()
-        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onNodeWithText("Key constructor").performScrollTo()
         compose.waitForIdle()
         compose.onNodeWithText("Key constructor").performClick()
@@ -84,7 +84,7 @@ class KeyForgeDefaultColorTest {
             background = KeyboardBackground.Color; backgroundColor = 0xFF123456.toInt()
         }
         settings()
-        compose.onNodeWithText("Appearance").performClick()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onNodeWithText("Keyboard background").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithContentDescription("#DC2626")[0].apply { performScrollTo(); performClick() }

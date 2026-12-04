@@ -3,6 +3,8 @@ package ly.anoma.hex.keyboard
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import ly.anoma.hex.R
+import ly.anoma.hex.history.History
+import ly.anoma.hex.history.HistoryKind
 
 /** What Translate takes from the field: the text before the cursor typed since the last translation Hex inserted
  * ([lastInserted]), without the spaces around it. Null when there is nothing to translate. Plain Kotlin, unit-tested. */
@@ -70,19 +72,27 @@ internal class TranslatorController(private val ime: HexKeyboard) {
             now.commitText(result.text, 1)
             now.endBatchEdit()
             lastInserted = result.text
+            // The History keeps the translation with what it was made from, on this phone (never a password field:
+            // translateTyped refuses secure ones).
+            History.add(ime, HistoryKind.Translation, result.text, source)
             bar?.show(note(result, source))
         }
     }
 
     /** A dictation while the mode is on: [insert] gets its translation, or the words as heard when neither the
-     * server nor the phone could translate (the line says so). */
+     * server nor the phone could translate (the line says so). The History keeps the translation with the words it
+     * came from — or the words as heard when there was none — on this phone. */
     fun dictation(text: String, insert: (text: String, language: String) -> Unit) {
         val pair = mode.pair
         bar?.show(ime.getString(R.string.translator_working))
         mode.translate(text) { result ->
-            if (result == null) { bar?.show(ime.getString(R.string.translator_failed)); insert(text, pair.from.code); return@translate }
+            if (result == null) {
+                bar?.show(ime.getString(R.string.translator_failed)); insert(text, pair.from.code)
+                History.add(ime, HistoryKind.Dictation, text); return@translate
+            }
             lastInserted = result.text
             bar?.show(note(result, text))
+            History.add(ime, HistoryKind.Translation, result.text, text)
             insert(result.text, pair.to.code)
         }
     }
