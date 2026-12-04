@@ -121,4 +121,18 @@ class TranslationNoticesTest {
             "https://cloud.google.com/translate/attribution", "ЭТА СЛУЖБА МОЖЕТ СОДЕРЖАТЬ ПЕРЕВОДЫ, ВЫПОЛНЕННЫЕ GOOGLE."))
             assertTrue("Русская политика не содержит: $phrase", joined(russian).contains(phrase))
     }
+
+    /** The README's two Hex RU sections, English and Russian, name ML Kit Translation by its current page and carry
+     * Google's notice. */
+    @Test fun theReadmeNamesMlKitAndCarriesGooglesNoticeInBothLanguages() {
+        val readme = File(module().parentFile.parentFile, "README.md").readText()
+        val english = readme.substringAfter("## Hex RU\n").substringBefore("## Hex RU (по-русски)\n")
+        val russian = readme.substringAfter("## Hex RU (по-русски)\n").substringBefore("## Contributing\n")
+        for (text in listOf(english, russian)) {
+            assertTrue(text.contains("https://developers.google.com/ml-kit/language/translation"))
+            assertTrue(text.contains("https://cloud.google.com/translate"))
+            assertTrue(text.contains("THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE."))
+        }
+        assertTrue(readme.contains("Google ML Kit Translation"))
+    }
 }
