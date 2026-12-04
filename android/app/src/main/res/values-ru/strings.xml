@@ -567,11 +567,48 @@
     <string name="translator_button">Перевод</string>
     <string name="translator_translate">Перевести</string>
     <string name="translator_off">Выключить переводчик</string>
-    <string name="translator_pair">Пара языков %1$s. Нажатие — следующий язык, удержание — поменять местами</string>
+    <string name="translator_pair">Языки %1$s. Нажатие — выбрать языки, удержание — поменять местами</string>
     <string name="translator_hint">Наберите или надиктуйте, затем «Перевести»</string>
     <string name="translator_working">Перевожу…</string>
     <string name="translator_nothing">Нечего переводить</string>
     <string name="translator_failed">Не удалось перевести: нет ни сервера, ни языкового пакета на телефоне</string>
     <string name="translator_from_server">Сервер: %1$s</string>
     <string name="translator_from_phone">Телефон: %1$s</string>
+    <!-- Панель языков режима переводчика: две колонки, поиск по названию, недавние пары, пакет каждого
+         языка и подпись Google. -->
+    <string name="translator_languages_title">Языки перевода</string>
+    <string name="translator_done">Готово</string>
+    <string name="translator_from">С какого</string>
+    <string name="translator_to">На какой</string>
+    <string name="translator_swap">Поменять языки местами</string>
+    <string name="translator_search">Поиск по названию</string>
+    <string name="translator_search_back">Назад к языкам</string>
+    <string name="translator_search_clear">Очистить поиск</string>
+    <string name="translator_search_empty">Такого языка нет</string>
+    <string name="translator_pick_recent">%1$s. Нажмите, чтобы использовать эту пару</string>
+    <string name="translator_language_row">%1$s, %2$s</string>
+    <string name="translator_downloaded">Скачан</string>
+    <string name="translator_download_size">Скачать · ~30 МБ</string>
+    <string name="translator_downloading">Скачивается · %1$d%%</string>
+    <string name="translator_needed_models">Нужны модели: %1$s</string>
+    <string name="translator_model_ok">%1$s ✓</string>
+    <string name="translator_model_missing">%1$s — скачать</string>
+    <string name="translator_model_downloading">%1$s — качается %2$d%%</string>
+    <string name="translator_no_wifi">Нет Wi-Fi. Скачать модель через мобильный интернет?</string>
+    <string name="translator_download_anyway">Скачать</string>
+    <string name="translator_cancel">Отмена</string>
+    <string name="translator_attribution_short">Перевод: Google</string>
+    <string name="translator_attribution_full">Powered by Google Translate</string>
+    <string name="translator_button_google">Перевести с помощью Google</string>
+    <!-- Настройки › Клавиатура › Языки перевода. -->
+    <string name="settings_translate_languages">Языки перевода</string>
+    <string name="settings_translate_languages_detail">Модели языков на этом телефоне, их размер и загрузка только по Wi-Fi.</string>
+    <string name="settings_translate_models">Скачанные модели</string>
+    <string name="settings_translate_models_empty">Моделей языков пока нет. Откройте переводчик в клавиатуре и выберите язык.</string>
+    <string name="settings_translate_model_size">%1$s МБ</string>
+    <string name="settings_translate_model_size_approx">≈30 МБ</string>
+    <string name="settings_translate_delete">Удалить</string>
+    <string name="settings_translate_delete_confirm">Удалить модель «%1$s»? Её можно скачать снова.</string>
+    <string name="settings_translate_wifi_only">Скачивать только по Wi-Fi</string>
+    <string name="settings_translate_wifi_only_detail">Выключено — модели языков могут скачиваться и через мобильный интернет. Каждая около 30 МБ.</string>
 </resources>
