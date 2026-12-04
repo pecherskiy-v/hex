@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -69,6 +70,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import ly.anoma.hex.bubble.DictationBubble
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.diagnostics.ReportProblemPage
 import ly.anoma.hex.history.History
@@ -227,7 +232,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // Observe them even while trying the keyboard inside this page.
     var revision by remember { mutableIntStateOf(0) }
     DisposableEffect(context) {
-        val stores = listOf("speech", "typing", History.PREFS, AdaptiveTouchStore.FILE).map { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
+        val stores = listOf("speech", "typing", History.PREFS, DictationBubble.PREFS, AdaptiveTouchStore.FILE)
+            .map { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
         val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> revision++ }
         stores.forEach { it.registerOnSharedPreferenceChangeListener(changed) }
         onDispose { stores.forEach { it.unregisterOnSharedPreferenceChangeListener(changed) } }
@@ -329,6 +335,24 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
+    // Labs › Плавающая кнопка диктовки: the switch, and what the button still needs — «Поверх других приложений» and
+    // the microphone — both given in Android's own screens, so read again on coming back to the app.
+    var bubbleOn by remember { mutableStateOf(DictationBubble.enabled(context)) }
+    var bubbleCheck by remember { mutableIntStateOf(0) }
+    val bubbleOverlay = remember(bubbleCheck) { DictationBubble.overlay(context) }
+    val bubbleMic = remember(bubbleCheck) { DictationBubble.microphone(context) }
+    val bubbleLifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(bubbleLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            // MainActivity brings the service up or down on the same resume; here only the page's own facts change.
+            if (event == Lifecycle.Event.ON_RESUME) { bubbleOn = DictationBubble.enabled(context); bubbleCheck++ }
+        }
+        bubbleLifecycle.addObserver(observer)
+        onDispose { bubbleLifecycle.removeObserver(observer) }
+    }
+    val askBubbleMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        bubbleCheck++; DictationBubble.sync(context)
+    }
     // История: how long it keeps entries, the page and its choices page's one setting.
     val historyRetention = remember(revision) { History.retention(context) }
     // Settings › Оформление: the board's theme and the keys' colours and look, their sound and taps, the number row,
@@ -998,6 +1022,41 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.quick_dictation), stringResource(R.string.quick_dictation_detail),
                                     quickDictation) {
                                     QuickDictation.setEnabled(context, it); quickDictation = it
+                                }
+                                Rule()
+                                // Плавающая кнопка диктовки: on asks for the microphone if Hex hasn't it; the button
+                                // comes up once both it and «Поверх других приложений» are given.
+                                Toggle(stringResource(R.string.bubble_dictation), stringResource(R.string.bubble_dictation_detail),
+                                    bubbleOn) { on ->
+                                    bubbleOn = on
+                                    DictationBubble.setEnabled(context, on)
+                                    if (on && !bubbleMic) askBubbleMic.launch(Manifest.permission.RECORD_AUDIO) else DictationBubble.sync(context)
+                                }
+                                if (bubbleOn && !bubbleOverlay) {
+                                    Rule()
+                                    Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                        Label(stringResource(R.string.bubble_overlay_detail), muted = true, size = 13,
+                                            lines = Int.MAX_VALUE, mod = Modifier.padding(top = 10.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            Action(stringResource(R.string.bubble_overlay_open)) {
+                                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                    Uri.parse("package:${context.packageName}")))
+                                            }
+                                        }
+                                    }
+                                }
+                                if (bubbleOn && bubbleOverlay && !bubbleMic) {
+                                    Rule()
+                                    Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                        Label(stringResource(R.string.bubble_mic_detail), muted = true, size = 13,
+                                            lines = Int.MAX_VALUE, mod = Modifier.padding(top = 10.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                            Action(stringResource(R.string.setup_settings)) {
+                                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.parse("package:${context.packageName}")))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Label(stringResource(R.string.labs_output), muted = true, size = 14,

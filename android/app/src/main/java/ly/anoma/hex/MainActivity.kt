@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
+import ly.anoma.hex.bubble.DictationBubble
 import ly.anoma.hex.keyboard.speechNote
 import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.TypingPreferences
@@ -187,6 +188,9 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume(); refresh(); Updates.appOpened(this)
+        // The dictation button follows its switch and its permissions, either of which may have changed in Android's
+        // settings while the app was away.
+        DictationBubble.sync(this)
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

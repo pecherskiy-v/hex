@@ -615,4 +615,15 @@
     <string name="history_type_translation">Перевод</string>
     <string name="history_more">Показать ещё</string>
     <string name="history_deleted">Удалено</string>
+    <!-- Плавающая кнопка диктовки: переключатель в экспериментах, чего кнопке ещё не хватает, и её уведомление. -->
+    <string name="bubble_dictation">Плавающая кнопка диктовки</string>
+    <string name="bubble_dictation_detail">Круглая кнопка поверх других приложений: нажмите, чтобы надиктовать текст в буфер обмена, ещё раз — чтобы остановить. Перетащите её к краю; двойное нажатие открывает историю, удержание — меню.</string>
+    <string name="bubble_overlay_detail">Кнопке нужно разрешение «Поверх других приложений», чтобы показываться над другими приложениями. Разрешите Hex — и кнопка появится.</string>
+    <string name="bubble_overlay_open">Открыть настройки</string>
+    <string name="bubble_mic_detail">Кнопка диктует через микрофон, а доступа к нему у Hex пока нет. Разрешите в настройках приложения.</string>
+    <string name="bubble_notification_channel">Кнопка диктовки</string>
+    <string name="bubble_notification">Hex RU: кнопка диктовки</string>
+    <string name="bubble_notification_text">Нажмите на кнопку, чтобы надиктовать. Удерживайте — меню.</string>
+    <string name="bubble_notification_remove">Убрать</string>
+    <string name="bubble_menu_remove">Убрать кнопку</string>
 </resources>

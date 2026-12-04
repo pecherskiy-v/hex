@@ -620,4 +620,15 @@
     <string name="history_type_translation">Translation</string>
     <string name="history_more">Show more</string>
     <string name="history_deleted">Deleted</string>
+    <!-- Плавающая кнопка диктовки: Labs' switch, what the button still needs, and its notification. -->
+    <string name="bubble_dictation">Floating dictation button</string>
+    <string name="bubble_dictation_detail">A round button over other apps: tap to dictate and have the text copied, tap again to stop. Drag it to an edge; double-tap for History; hold it for its menu.</string>
+    <string name="bubble_overlay_detail">The button needs «Display over other apps» to show over other apps. Allow Hex there and the button appears.</string>
+    <string name="bubble_overlay_open">Open the setting</string>
+    <string name="bubble_mic_detail">The button dictates through the microphone, which Hex has no access to yet. Allow it in the app’s settings.</string>
+    <string name="bubble_notification_channel">Dictation button</string>
+    <string name="bubble_notification">Hex RU: dictation button</string>
+    <string name="bubble_notification_text">Tap the button to dictate. Hold it for its menu.</string>
+    <string name="bubble_notification_remove">Remove</string>
+    <string name="bubble_menu_remove">Remove button</string>
 </resources>
