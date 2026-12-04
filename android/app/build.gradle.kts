@@ -150,6 +150,21 @@ androidComponents {
     }
 }
 
+// Settings › Приватность › Лицензии открытого ПО: the oss-licenses-plugin gathers the licences from AGP's
+// dependency report, which AGP writes for release builds only. In a debug build the plugin finds no report and
+// writes a stub line instead of the list. The runtime dependencies are the same in both variants, so debug's
+// dependency task copies release's list into the file the licences task reads: the plugin then makes the same
+// licence list for debug, and the screen is never a stub in the build the owner installs.
+val releaseOssDependencies = layout.buildDirectory.file("generated/third_party_licenses/release/dependencies.json")
+tasks.matching { it.name == "debugOssDependencyTask" }.configureEach {
+    dependsOn(tasks.matching { it.name == "releaseOssDependencyTask" })
+    inputs.file(releaseOssDependencies)
+    doLast {
+        val debugJson = outputs.files.files.single { it.name == "dependencies.json" }
+        releaseOssDependencies.get().asFile.copyTo(debugJson, overwrite = true)
+    }
+}
+
 kotlin.compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 tasks.matching { it.name in setOf("packageRelease", "packageReleaseBundle", "signReleaseBundle", "bundleRelease", "assembleRelease") }
     .configureEach { dependsOn(requireUploadKey) }

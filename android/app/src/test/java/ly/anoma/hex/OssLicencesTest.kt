@@ -34,4 +34,13 @@ class OssLicencesTest {
         assertEquals("Open-source software licences", context.getString(R.string.settings_oss_licences))
         assertEquals("Лицензии открытого ПО", russian.getString(R.string.settings_oss_licences))
     }
+
+    /** The plugin's debug task used to find no dependency report and write a stub line; the debug build now
+     * carries the same list as release. */
+    @Test fun theDebugBuildCarriesTheRealListOfLicences() {
+        val licences = context.resources.openRawResource(R.raw.third_party_licenses).bufferedReader().use { it.readText() }
+        assertTrue("The debug list is still the plugin's stub", !licences.contains("Licenses are only provided in build variants"))
+        assertTrue("The debug list has no licences in it", licences.contains("Apache License") ||
+            licences.contains("http://www.apache.org/licenses/LICENSE-2.0.txt"))
+    }
 }
