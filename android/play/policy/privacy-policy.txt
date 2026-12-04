@@ -1,5 +1,5 @@
 Hex for Android
-Last updated November 28, 2026
+Last updated December 5, 2026
 
 Anomaly Innovations, Inc. makes Hex and Hex Keyboard for Android. We do not collect or share your personal data, except feedback you choose to send. Hex has no accounts, ads, tracking or analytics.
 
@@ -7,7 +7,13 @@ Typing
 In ordinary text fields, Hex uses nearby text and your taps to suggest words and correct spelling on your phone. It keeps no keystroke log. In fields that Android marks as passwords, including visible passwords and PINs, Hex types literally. It does not read the field's text, offer suggestions or start dictation.
 
 Dictation
-Hex uses the microphone only when you start dictating. It processes the audio in memory, without saving a recording, and turns speech into text on your device. Translation and cleanup also run on your device. Hex keeps no transcript history. The app where you insert text may save or send it according to its own policy.
+Hex uses the microphone only when you start dictating. It processes the audio in memory, without saving a recording, and turns speech into text on your device. Translation and cleanup also run on your device. The app where you insert text may save or send it according to its own policy.
+
+History
+Hex keeps what it makes for you — each dictation, and each translation together with the text it was made from — in a History on your device: for 30 days by default, or for 1 day, 7 days or for as long as you choose on the History screen. Clear history deletes all of it at once. It is kept in the app's private storage, is left out of backups and of transfers to a new phone, and is never sent anywhere or included in feedback.
+
+Floating dictation button (off by default)
+If you turn on Floating dictation button in Labs, Hex shows a round microphone button over your other apps, which needs Android's permission to draw over other apps. The microphone is used only between the tap that starts a dictation and the tap that ends it, with a notification shown meanwhile, as Android requires while an app uses the microphone in the background. The recognized text is copied to your clipboard and joins the History like any other dictation. The button keeps only which edge and height you left it at.
 
 Network server (off by default)
 If you turn on Network server in Settings, Dictation and give it an address, each dictation's audio is sent to that server — one you run or choose yourself — to be transcribed there, with nothing else added to the request and no recording kept. If it can't be reached, your phone's own model transcribes the same audio, as it does when the setting is off, and the keyboard says so. A plain-http address must name a host on your own network (a private address such as 192.168.x.x, or a .lan or .local name); an https address may name any host, the request being encrypted. The server you choose handles your audio according to your own arrangement with it; Anomaly has no access to it.
