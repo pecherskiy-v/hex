@@ -38,13 +38,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -197,6 +200,14 @@ internal val StripTool.label get() = when (this) {
     StripTool.Gap -> R.string.top_row_gap
 }
 
+/** Why a picked picture could not be kept, as the short reason under «Не удалось открыть это фото». */
+internal val KeyboardPhoto.Reason.label get() = when (this) {
+    KeyboardPhoto.Reason.Open -> R.string.background_photo_failed_open
+    KeyboardPhoto.Reason.Format -> R.string.background_photo_failed_format
+    KeyboardPhoto.Reason.Memory -> R.string.background_photo_failed_memory
+    KeyboardPhoto.Reason.Write -> R.string.background_photo_failed_write
+}
+
 /** Licence files the credits name, in the order they appear in assets/licenses. */
 private fun licenceFiles(context: Context) =
     context.assets.list("licenses").orEmpty().filter { it != "credits.txt" }.sorted()
@@ -284,11 +295,22 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var upstreamOn by remember(revision) { mutableStateOf(UpstreamWatcher.enabled(context)) }
     val upstreamState by UpstreamWatcher.state.collectAsState()
     // Settings › Оформление › Keyboard background › Своё фото: the system's Photo Picker, which hands a picture
-    // over with no permission. It is copied into the app's own storage off the main thread, and the revision bump
-    // that follows has the keyboard build itself again over the new picture.
-    val keeping = rememberCoroutineScope()
+    // over with no permission. It is copied into the app's own storage in the process's own scope — the picker's
+    // Activity can take this screen away while the picture is still being read, and the copy must land all the
+    // same — and the revision bump that follows has the keyboard build itself again over the new picture. What
+    // became of it sits in KeyboardPhoto.outcome, which the page reads whenever it is composed again.
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) keeping.launch { if (KeyboardPhoto.keep(context, uri)) typing.photoRevision++ }
+        if (uri != null) {
+            val app = context.applicationContext
+            HexApp.applicationScope.launch {
+                if (KeyboardPhoto.keep(app, uri) is KeyboardPhoto.Outcome.Kept) {
+                    val typing = TypingPreferences(app)
+                    typing.photoRevision++
+                    // A picture that arrived makes its own background the chosen one, unless another is.
+                    if (typing.background != KeyboardBackground.Photo) typing.background = KeyboardBackground.Photo
+                }
+            }
+        }
     }
     // An import or its Undo changes the terms under the editor, so it reloads them.
     val words = remember(context) { WordsStore(context) }
@@ -332,6 +354,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val photoBlur = remember(revision) { typing.photoBlur }
     // Own photo: whether a picture is kept, re-read whenever a new one arrives (the bump that follows it).
     val photoKept = remember(page, revision) { page == Page.Background && KeyboardPhoto.file(context).isFile }
+    // The revision a new picture bumps: the card's preview is read again when it changes.
+    val photoRevision = remember(revision) { typing.photoRevision }
     val keyColor = remember(revision) { typing.keyColor }
     val keyBorders = remember(revision) { typing.keyBorders }
     val keyCorner = remember(revision) { typing.keyCorner }
@@ -1219,9 +1243,30 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         if (background == KeyboardBackground.Photo) Card {
-                            Entry(stringResource(R.string.background_pick),
-                                note = stringResource(if (photoKept) R.string.background_kept else R.string.background_pick_note),
-                                action = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                            // The picture kept last, small: a preview of what the keys sit on, and what became of
+                            // the latest pick in the note under the title. The preview is read off the main thread,
+                            // and again whenever a new picture arrives.
+                            val outcome by KeyboardPhoto.outcome.collectAsState()
+                            val preview by produceState<ImageBitmap?>(null, photoRevision) {
+                                value = withContext(Dispatchers.IO) { KeyboardPhoto.read(context)?.asImageBitmap() }
+                            }
+                            val note = when (val last = outcome) {
+                                is KeyboardPhoto.Outcome.Failed -> stringResource(R.string.background_photo_failed) +
+                                    ": " + stringResource(last.reason.label)
+                                is KeyboardPhoto.Outcome.Kept -> stringResource(R.string.background_photo_set)
+                                KeyboardPhoto.Outcome.Pending -> stringResource(R.string.background_photo_reading)
+                                null -> stringResource(if (photoKept) R.string.background_kept else R.string.background_pick_note)
+                            }
+                            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                                .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                preview?.let {
+                                    Image(it, null, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                                }
+                                RowTitle(stringResource(R.string.background_pick), note)
+                                Label("›", muted = true, size = 22)
+                            }
                             Rule(); SlideRow(stringResource(R.string.background_dim), photoDim, 0..100, "%") { typing.photoDim = it }
                             Rule(); SlideRow(stringResource(R.string.background_blur), photoBlur, 0..100, "%") { typing.photoBlur = it }
                         }

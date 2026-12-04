@@ -379,6 +379,14 @@
     <string name="background_pick">Choose photo</string>
     <string name="background_pick_note">The system picker hands the picture over with no permission, and a copy stays on this phone</string>
     <string name="background_kept">The picture stays on this phone; choose another to replace it</string>
+    <!-- What became of the last pick, under the picture's row: kept, still being read, or not opened — with a short reason. -->
+    <string name="background_photo_set">Photo set</string>
+    <string name="background_photo_reading">Opening the photo…</string>
+    <string name="background_photo_failed">Couldn\'t open this photo</string>
+    <string name="background_photo_failed_open">the file is unavailable</string>
+    <string name="background_photo_failed_format">the format isn\'t supported</string>
+    <string name="background_photo_failed_memory">not enough memory</string>
+    <string name="background_photo_failed_write">couldn\'t save the copy</string>
     <string name="background_dim">Dimming</string>
     <string name="background_blur">Blur</string>
     <!-- Settings › Оформление › Key colors and the keys' look, iPhone Hex's words where it has them. -->

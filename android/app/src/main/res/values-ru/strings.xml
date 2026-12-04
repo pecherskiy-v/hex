@@ -369,6 +369,14 @@
     <string name="background_pick">Выбрать фото</string>
     <string name="background_pick_note">Системный выбор передаёт фото без разрешений, и копия остаётся на этом телефоне</string>
     <string name="background_kept">Фото остаётся на этом телефоне; выберите другое, чтобы заменить его</string>
+    <!-- Что стало с последним выбранным фото, под строкой о нём: установлено, ещё читается или не открылось — с короткой причиной. -->
+    <string name="background_photo_set">Фото установлено</string>
+    <string name="background_photo_reading">Открываем фото…</string>
+    <string name="background_photo_failed">Не удалось открыть это фото</string>
+    <string name="background_photo_failed_open">файл недоступен</string>
+    <string name="background_photo_failed_format">формат не поддерживается</string>
+    <string name="background_photo_failed_memory">не хватает памяти</string>
+    <string name="background_photo_failed_write">не удалось сохранить копию</string>
     <string name="background_dim">Затемнение</string>
     <string name="background_blur">Размытие</string>
     <string name="key_shape_plain">Обычная</string>
