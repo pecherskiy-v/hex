@@ -10,12 +10,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import ly.anoma.hex.R
+import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
 /** Translator mode's line above the strip, shown while the mode is on: the direction ("RU → EN"; a tap opens
  * the language panel, a hold swaps), the source text last translated with where its translation came from,
  * Translate (the text typed since the last translation becomes its translation) and × to turn the mode off.
- */
+ * Under them, small, Google's attribution: the phone's translation is Google's. */
 @SuppressLint("ViewConstructor")
 internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
                              private val onPair: () -> Unit, private val onSwap: () -> Unit,
@@ -38,12 +39,21 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
         setPadding(dp(8), 0, dp(8), 0)
     }
     private val translate = chip(context.getString(R.string.translator_translate), key).apply {
+        contentDescription = context.getString(R.string.translator_button_google)
         setOnClickListener { onTranslate() }
     }
     private val close = chip("×", 0).apply {
         contentDescription = context.getString(R.string.translator_off); setOnClickListener { onClose() }
     }
     private val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    /** Google's attribution, in every result's line: the phone's translation is Google's. */
+    private val attribution = TextView(context).apply {
+        text = context.getString(R.string.translator_attribution_short)
+        setTextColor(ink); alpha = 0.55f; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10f)
+        gravity = Gravity.END; maxLines = 1
+        setPadding(dp(10), 0, dp(10), 0)
+        useInter(450)
+    }
 
     init {
         orientation = VERTICAL
@@ -58,11 +68,13 @@ internal class TranslatorBar(context: Context, private val ink: Int, key: Int,
         place(row, close, LayoutParams(dp(40), LayoutParams.MATCH_PARENT))
         (row.parent as? ViewGroup)?.removeView(row)
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        (attribution.parent as? ViewGroup)?.removeView(attribution)
+        addView(attribution, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         show(null)
     }
 
-    /** The line's own height. */
-    val barHeight get() = dp(40)
+    /** The line's own height: the row of chips with Google's attribution under it. */
+    val barHeight get() = dp(58)
 
     fun pair(pair: TranslatePair) {
         pairView.text = pair.label

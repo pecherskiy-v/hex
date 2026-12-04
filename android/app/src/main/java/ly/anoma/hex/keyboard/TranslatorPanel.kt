@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
  * translates in two columns — the one the person writes in and the one that goes into the field — each
  * searched by its name in the keyboard's language, a ⇄ that swaps them, the pairs used lately on top, each
  * language's pack state (one pack per language, never per pair), and Done, which brings the keys back.
- */
+ * Google's attribution stands on it in full: the phone's translation is Google's. */
 internal class TranslatorPanel(context: Context, private val mode: TranslatorMode, private val paints: KeyPaints,
                                private val done: () -> Unit) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
@@ -65,6 +65,10 @@ internal class TranslatorPanel(context: Context, private val mode: TranslatorMod
         background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(paints.key) }
     }
     private val header = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(8), dp(2)) }
+    /** Google's attribution, in full, on the panel: "Powered by Google Translate". */
+    private val attribution = text(s(R.string.translator_attribution_full), 11f, paints.boardQuiet, 450).apply {
+        setPadding(dp(12), dp(1), dp(12), dp(3))
+    }
     private val recentChips = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(2), dp(12), dp(2)) }
     private val recentRow = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; isFillViewport = false }
     private val modelsLine = TextView(context).apply {
@@ -115,6 +119,7 @@ internal class TranslatorPanel(context: Context, private val mode: TranslatorMod
         place(header, direction, LayoutParams(-2, dp(34)).apply { marginEnd = dp(6) })
         place(header, chip(s(R.string.translator_done), paints.key) { done() }, LayoutParams(-2, dp(36)))
         add(header, LayoutParams(-1, -2))
+        add(attribution, LayoutParams(-1, -2))
         (recentChips.parent as? ViewGroup)?.removeView(recentChips)
         recentRow.addView(recentChips)
         place(confirmRow, confirmText, LayoutParams(0, -2, 1f))

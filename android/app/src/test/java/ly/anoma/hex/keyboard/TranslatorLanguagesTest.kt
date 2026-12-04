@@ -29,7 +29,7 @@ import java.util.Locale
 
 /** The translator's languages: every language ML Kit translates, sorted by its name in the keyboard's language
  * (Translator.kt); the pair, its recents and the Wi-Fi rule (TranslateOptions.kt); the panel that chooses them in
- * the keys' place (TranslatorPanel.kt); the bar's direction (TranslatorBar.kt); and
+ * the keys' place (TranslatorPanel.kt); the bar's direction and Google's attribution (TranslatorBar.kt); and
  * the keyboard handing its place over (KeyboardView.kt). ML Kit's own store is a fake: nothing downloads. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -189,16 +189,25 @@ class TranslatorLanguagesTest {
 
     // The bar above the keys.
 
-    @Test fun theBarShowsTheDirectionAndOpensThePanelOnATap() {
+    @Test fun theBarShowsTheDirectionAndGooglesNameUnderTheResult() {
         var opened = 0; var swapped = 0; var translated = 0
         val bar = TranslatorBar(context, 0, 0, onPair = { opened++ }, onSwap = { swapped++ },
             onTranslate = { translated++ }, onClose = {})
         bar.pair(ruEn)
         assertEquals("RU → EN", text(bar, "RU → EN").text.toString())
         assertEquals(context.getString(R.string.translator_pair, "RU → EN"), text(bar, "RU → EN").contentDescription)
+        // Google's small line stands under the chips, the last thing in the bar, and stays through a result.
+        val google = context.getString(R.string.translator_attribution_short)
+        assertEquals("Translation: Google", google)
+        val line = same(bar, google).single()
+        assertEquals(View.VISIBLE, line.visibility)
+        assertEquals(line, views(bar).filterIsInstance<TextView>().last())
         bar.show("Привет — translated on the phone")
         assertTrue(texts(bar).contains("Привет — translated on the phone"))
-        // A tap on the pair opens the languages; a hold swaps them.
+        assertEquals(line, views(bar).filterIsInstance<TextView>().last())
+        // Translate is Google's for screen readers; a tap on the pair opens the languages, a hold swaps them.
+        assertEquals(context.getString(R.string.translator_button_google), "Translate with Google")
+        assertEquals(context.getString(R.string.translator_button_google), text(bar, context.getString(R.string.translator_translate)).contentDescription)
         text(bar, "RU → EN").performClick(); assertEquals(1, opened)
         text(bar, "RU → EN").performLongClick(); assertEquals(1, swapped)
         text(bar, context.getString(R.string.translator_translate)).performClick(); assertEquals(1, translated)
@@ -213,6 +222,8 @@ class TranslatorLanguagesTest {
         // The header names the direction; the full Google attribution stands under it; Done closes.
         assertEquals(context.getString(R.string.translator_pair, "FR → IT"), described(panel, R.string.translator_pair, "FR → IT").contentDescription)
         assertTrue(shownTexts.contains(context.getString(R.string.translator_languages_title)))
+        assertTrue(shownTexts.contains("Powered by Google Translate"))
+        assertEquals(context.getString(R.string.translator_attribution_full), "Powered by Google Translate")
         // The two columns, by name, each with every language in the interface language's order.
         assertTrue(shownTexts.contains(context.getString(R.string.translator_from)))
         assertTrue(shownTexts.contains(context.getString(R.string.translator_to)))
