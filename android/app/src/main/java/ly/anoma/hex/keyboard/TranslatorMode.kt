@@ -65,6 +65,10 @@ internal class TranslatorMode(private val context: Context) {
             if (on) prepare()
         }
 
+    /** Whether the person has chosen a pair at all: false while the keyboard still starts with its own RU→EN, which
+     * the text-selection menu (ProcessText) reads as "into Russian, or into English from Russian". */
+    val pairChosen get() = prefs.contains("to")
+
     /** The dictation server's host, when it is set and on the phone's own network: its Ollama translates. */
     private fun server(): OllamaTranslator? {
         val speech = SpeechPreferences(context)
@@ -87,9 +91,9 @@ internal class TranslatorMode(private val context: Context) {
         }
     }
 
-    /** Translates [text] with the current pair; [done] gets the translation, or null when neither side could. */
-    fun translate(text: String, done: (Translation?) -> Unit) {
-        val pair = pair
+    /** Translates [text] with the current pair, or the one given (the text-selection menu picks its own direction);
+     * [done] gets the translation, or null when neither side could. */
+    fun translate(text: String, pair: TranslatePair = this.pair, done: (Translation?) -> Unit) {
         worker.execute {
             val result = runCatching { ChainTranslator(server(), phone).translate(text, pair) }.getOrNull()
             main.post { done(result) }

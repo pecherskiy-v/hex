@@ -590,4 +590,10 @@
     <string name="translator_failed">Не удалось перевести: нет ни сервера, ни языкового пакета на телефоне</string>
     <string name="translator_from_server">Сервер: %1$s</string>
     <string name="translator_from_phone">Телефон: %1$s</string>
+    <!-- «Перевести (Hex RU)» в меню выделенного текста: название пункта и строки окна. -->
+    <string name="process_text_label">Перевести (Hex RU)</string>
+    <string name="process_text_title">Перевод</string>
+    <string name="process_text_failed">Не удалось перевести: сервер не ответил, а языковой пакет для телефона не скачался. Проверьте подключение и попробуйте ещё раз.</string>
+    <string name="process_text_replace">Заменить</string>
+    <string name="process_text_cut">Первые %1$d знаков</string>
 </resources>

@@ -595,4 +595,10 @@
     <string name="translator_failed">Couldn\'t translate: no server and no phone language pack</string>
     <string name="translator_from_server">Server: %1$s</string>
     <string name="translator_from_phone">Phone: %1$s</string>
+    <!-- «Перевести (Hex RU)» in the text-selection menu: the menu item's name and its window's lines. -->
+    <string name="process_text_label">Translate (Hex RU)</string>
+    <string name="process_text_title">Translation</string>
+    <string name="process_text_failed">Couldn’t translate: the server didn’t answer and the phone’s language pack didn’t download. Check the connection and try again.</string>
+    <string name="process_text_replace">Replace</string>
+    <string name="process_text_cut">First %1$d characters</string>
 </resources>
