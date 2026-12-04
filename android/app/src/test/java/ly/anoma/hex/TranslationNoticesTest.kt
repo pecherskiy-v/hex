@@ -9,7 +9,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /** What Google asks of an app that translates with ML Kit, as this app carries it: the official
  * "powered by Google Translate" badge, unaltered, at every density; the "Translate with Google" name of the
- * translation in both of the app's languages; Google's disclaimer in the credits. */
+ * translation in both of the app's languages; Google's disclaimer in the credits; what ML Kit sends to Google,
+ * as the privacy policy tells it in both languages. */
 class TranslationNoticesTest {
     private fun module(): File {
         var dir: File? = File(System.getProperty("user.dir"))
@@ -97,5 +98,27 @@ class TranslationNoticesTest {
         assertTrue(credits.contains("Google ML Kit Translation"))
         assertTrue(credits.contains("is not sent to Google"))
         assertTrue(credits.contains("downloaded from Google's servers"))
+    }
+
+    /** The privacy policy's translation sections: the text stays on the phone, and what ML Kit does send — Google's
+     * own list, from its data disclosure — is told in full, in English and in Russian. */
+    @Test fun thePrivacyPolicyTellsWhatMlKitSendsInBothLanguages() {
+        val policy = File(module().parentFile, "play/policy/privacy-policy.txt").readText()
+        val english = policy.substringAfter("\nTranslation\n").substringBefore("\nПеревод\n")
+        val russian = policy.substringAfter("\nПеревод\n").substringBefore("\nFeedback you send\n")
+        for (text in listOf(english, russian)) assertTrue(text.contains("Google ML Kit Translation"))
+
+        for (phrase in listOf("is not sent to Google", "phone's model and manufacturer", "Android version, Hex's name and version",
+            "installation ID that doesn't identify you", "the languages you chose, and errors and performance", "HTTPS",
+            "doesn't pass them to third parties", "downloaded from Google's servers", "https://developers.google.com/ml-kit/terms",
+            "https://cloud.google.com/translate/attribution"))
+            assertTrue("English policy lacks: $phrase", joined(english).contains(phrase))
+        assertTrue(joined(english).contains(disclaimer))
+
+        for (phrase in listOf("в Google не отправляется", "модель и производителя телефона", "название и версию Hex",
+            "идентификатор установки, по которому вас нельзя узнать", "выбранные языки, ошибки и скорость работы", "HTTPS",
+            "третьим лицам не передаёт", "скачиваются с серверов Google", "https://developers.google.com/ml-kit/terms",
+            "https://cloud.google.com/translate/attribution", "ЭТА СЛУЖБА МОЖЕТ СОДЕРЖАТЬ ПЕРЕВОДЫ, ВЫПОЛНЕННЫЕ GOOGLE."))
+            assertTrue("Русская политика не содержит: $phrase", joined(russian).contains(phrase))
     }
 }
