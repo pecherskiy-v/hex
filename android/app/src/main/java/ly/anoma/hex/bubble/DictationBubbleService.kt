@@ -40,7 +40,7 @@ import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechPreferences
 import ly.anoma.hex.speech.speechRecognizer
 
-/** Labs › Плавающая кнопка диктовки: a foreground service (type microphone) that shows [BubbleView] over every app
+/** Settings › Dictation › Плавающая кнопка диктовки: a foreground service (type microphone) that shows [BubbleView] over every app
  * from [WindowManager] with TYPE_APPLICATION_OVERLAY — never focusable and only as large as its views, so the app
  * beneath keeps its focus and every touch outside the button. A tap dictates with the keyboard's own dictation
  * ([MicCapture] over [speechRecognizer]: the server or the phone's model, as Settings chose) and puts the text in
@@ -50,7 +50,7 @@ import ly.anoma.hex.speech.speechRecognizer
  * Whether it is on the screen at all is [BubblePresence]: the person's «Скрыть» (the drag onto ✕ while it is
  * dragged, the menu, the tile, the shortcut) keeps it away until «Показать» — the switch stays on, the notification
  * turns quiet with that one action — while Hex's own keyboard being up takes it away only until the keyboard goes,
- * and never undoes the person's hiding. Left untouched for its while (Labs › Прятать к краю через), it docks: a
+ * and never undoes the person's hiding. Left untouched for its while (Settings › Dictation › Прятать к краю через), it docks: a
  * translucent strip at its edge, which a touch makes whole. A drag onto ✕ while recording asks «Остановить запись?»
  * first, so a dictation is never lost by accident. The notification's «Убрать» turns the switch off. Nothing runs
  * here while the switch is off or «Поверх других приложений» isn't allowed: the service stops at once. */

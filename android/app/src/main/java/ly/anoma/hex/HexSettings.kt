@@ -169,7 +169,7 @@ private enum class Page(val title: Int) {
     }
 }
 
-/** Labs › Прятать к краю через: the while's name, or Off. */
+/** Settings › Dictation › Dock to the edge after: the while's name, or Off. */
 internal val BubbleDock.label get() = when (this) {
     BubbleDock.Off -> R.string.bubble_dock_off
     BubbleDock.Seconds5 -> R.string.bubble_dock_5
@@ -373,14 +373,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val volumeInMenu = remember(revision) { typing.volumeInMenu }
     // Labs › Dictate from Quick Settings is the tile service's enabled state, not a preference.
     var quickDictation by remember { mutableStateOf(QuickDictation.enabled(context)) }
-    // Labs › Плавающая кнопка диктовки: the switch, and what the button still needs — «Поверх других приложений» and
-    // the microphone — both given in Android's own screens, so read again on coming back to the app.
+    // Settings › Dictation › Плавающая кнопка диктовки: the switch, and what the button still needs — «Поверх других
+    // приложений» and the microphone — both given in Android's own screens, so read again on coming back to the app.
     var bubbleOn by remember { mutableStateOf(DictationBubble.enabled(context)) }
     var bubbleCheck by remember { mutableIntStateOf(0) }
     val bubbleOverlay = remember(bubbleCheck) { DictationBubble.overlay(context) }
     val bubbleMic = remember(bubbleCheck) { DictationBubble.microphone(context) }
-    // Labs › Прятать к краю через, and whether the person has the button hidden now (the tile, the notification and
-    // the button's own menu may have changed it while the app was away: read again on coming back).
+    // Settings › Dictation › Прятать к краю через, and whether the person has the button hidden now (the tile, the
+    // notification and the button's own menu may have changed it while the app was away: read again on coming back).
     var bubbleDock by remember(revision) { mutableStateOf(DictationBubble.dock(context)) }
     val bubbleHidden = remember(bubbleCheck) { DictationBubble.hidden(context) }
     val bubbleLifecycle = LocalLifecycleOwner.current.lifecycle
@@ -588,6 +588,64 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         VersionLine(context)
                     }
                     Page.Dictation -> {
+                        // Плавающая кнопка диктовки: the switch over every app, the page's first and most visible item —
+                        // not a dictation style, but what dictates where the keyboard can't be. On asks for the microphone
+                        // if Hex hasn't it; the button comes up once both it and «Поверх других приложений» are given.
+                        Card {
+                            Toggle(stringResource(R.string.bubble_dictation), stringResource(R.string.bubble_dictation_detail),
+                                bubbleOn) { on ->
+                                bubbleOn = on
+                                DictationBubble.setEnabled(context, on)
+                                // sync brings the tile Android offers with the switch; the microphone's answer syncs too.
+                                if (on && !bubbleMic) askBubbleMic.launch(Manifest.permission.RECORD_AUDIO) else DictationBubble.sync(context)
+                            }
+                            if (bubbleOn) {
+                                // Прятать к краю через: off, or the while the button may sit untouched before it becomes
+                                // a strip at its edge. The running service is told, so the while starts over at once.
+                                Rule()
+                                Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                    Label(stringResource(R.string.bubble_dock), size = 15, mod = Modifier.padding(top = 10.dp))
+                                    Label(stringResource(R.string.bubble_dock_detail), muted = true, size = 13, lines = Int.MAX_VALUE,
+                                        mod = Modifier.padding(top = 2.dp))
+                                }
+                                BubbleDock.entries.forEachIndexed { i, it ->
+                                    Entry(stringResource(it.label), value = if (it == bubbleDock) "✓" else "", action = {
+                                        bubbleDock = it; DictationBubble.setDock(context, it); DictationBubble.sync(context)
+                                    })
+                                    if (i < BubbleDock.entries.lastIndex) Rule()
+                                }
+                            }
+                            if (bubbleOn && bubbleHidden) {
+                                Rule()
+                                Label(stringResource(R.string.bubble_hidden_detail), muted = true, size = 13, lines = Int.MAX_VALUE,
+                                    mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                            }
+                            if (bubbleOn && !bubbleOverlay) {
+                                Rule()
+                                Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                    Label(stringResource(R.string.bubble_overlay_detail), muted = true, size = 13,
+                                        lines = Int.MAX_VALUE, mod = Modifier.padding(top = 10.dp))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        Action(stringResource(R.string.bubble_overlay_open)) {
+                                            context.startActivity(DictationBubble.permissionIntent(context))
+                                        }
+                                    }
+                                }
+                            }
+                            if (bubbleOn && bubbleOverlay && !bubbleMic) {
+                                Rule()
+                                Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                    Label(stringResource(R.string.bubble_mic_detail), muted = true, size = 13,
+                                        lines = Int.MAX_VALUE, mod = Modifier.padding(top = 10.dp))
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        Action(stringResource(R.string.setup_settings)) {
+                                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.parse("package:${context.packageName}")))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Card {
                             Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
                             Rule(); Toggle(stringResource(R.string.dictation_lowercase), stringResource(R.string.dictation_lowercase_detail),
@@ -1076,63 +1134,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.quick_dictation), stringResource(R.string.quick_dictation_detail),
                                     quickDictation) {
                                     QuickDictation.setEnabled(context, it); quickDictation = it
-                                }
-                                Rule()
-                                // Плавающая кнопка диктовки: on asks for the microphone if Hex hasn't it; the button
-                                // comes up once both it and «Поверх других приложений» are given.
-                                Toggle(stringResource(R.string.bubble_dictation), stringResource(R.string.bubble_dictation_detail),
-                                    bubbleOn) { on ->
-                                    bubbleOn = on
-                                    DictationBubble.setEnabled(context, on)
-                                    // sync brings the tile Android offers with the switch; the microphone's answer syncs too.
-                                    if (on && !bubbleMic) askBubbleMic.launch(Manifest.permission.RECORD_AUDIO) else DictationBubble.sync(context)
-                                }
-                                if (bubbleOn) {
-                                    // Прятать к краю через: off, or the while the button may sit untouched before it becomes
-                                    // a strip at its edge. The running service is told, so the while starts over at once.
-                                    Rule()
-                                    Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
-                                        Label(stringResource(R.string.bubble_dock), size = 15, mod = Modifier.padding(top = 10.dp))
-                                        Label(stringResource(R.string.bubble_dock_detail), muted = true, size = 13, lines = Int.MAX_VALUE,
-                                            mod = Modifier.padding(top = 2.dp))
-                                    }
-                                    BubbleDock.entries.forEachIndexed { i, it ->
-                                        Entry(stringResource(it.label), value = if (it == bubbleDock) "✓" else "", action = {
-                                            bubbleDock = it; DictationBubble.setDock(context, it); DictationBubble.sync(context)
-                                        })
-                                        if (i < BubbleDock.entries.lastIndex) Rule()
-                                    }
-                                }
-                                if (bubbleOn && bubbleHidden) {
-                                    Rule()
-                                    Label(stringResource(R.string.bubble_hidden_detail), muted = true, size = 13, lines = Int.MAX_VALUE,
-                                        mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                                }
-                                if (bubbleOn && !bubbleOverlay) {
-                                    Rule()
-                                    Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
-                                        Label(stringResource(R.string.bubble_overlay_detail), muted = true, size = 13,
-                                            lines = Int.MAX_VALUE, mod = Modifier.padding(top = 10.dp))
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                            Action(stringResource(R.string.bubble_overlay_open)) {
-                                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                    Uri.parse("package:${context.packageName}")))
-                                            }
-                                        }
-                                    }
-                                }
-                                if (bubbleOn && bubbleOverlay && !bubbleMic) {
-                                    Rule()
-                                    Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
-                                        Label(stringResource(R.string.bubble_mic_detail), muted = true, size = 13,
-                                            lines = Int.MAX_VALUE, mod = Modifier.padding(top = 10.dp))
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                            Action(stringResource(R.string.setup_settings)) {
-                                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                    Uri.parse("package:${context.packageName}")))
-                                            }
-                                        }
-                                    }
                                 }
                             }
                             Label(stringResource(R.string.labs_output), muted = true, size = 14,
