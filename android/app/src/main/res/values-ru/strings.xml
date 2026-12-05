@@ -681,7 +681,7 @@
          приложения и действие уведомления. -->
     <string name="bubble_hidden_detail">Кнопка скрыта. Вернуть её можно плиткой «Кнопка диктовки» в быстрых настройках, ярлыком приложения или действием «Показать кнопку» в уведомлении.</string>
     <string name="bubble_tile">Кнопка диктовки</string>
-    <string name="bubble_shortcut_short">Показать кнопку</string>
+    <string name="bubble_shortcut_short">Кнопка диктовки</string>
     <string name="bubble_shortcut_long">Показать кнопку диктовки</string>
     <string name="bubble_notification_hidden">Hex RU: кнопка диктовки скрыта</string>
     <string name="bubble_notification_hidden_text">Скрыта, пока вы не покажете её снова. Вернуть её можно и плиткой в быстрых настройках, и ярлыком приложения.</string>

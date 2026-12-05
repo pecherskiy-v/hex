@@ -321,6 +321,7 @@ class DictationBubbleTest {
         assertEquals(DictationBubble.ACTION_SHOW, action)
         assertEquals("ly.anoma.hex.bubble.ShowDictationBubbleActivity", target)
         assertEquals(app.packageName, pkg)
+        assertEquals("Dictation button", app.getString(R.string.bubble_shortcut_short))
         assertEquals("Show dictation button", app.getString(R.string.bubble_shortcut_long))
     }
 

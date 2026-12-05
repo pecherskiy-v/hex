@@ -691,7 +691,7 @@
          app's shortcut and the notification's action. -->
     <string name="bubble_hidden_detail">The button is hidden. The Quick Settings tile «Dictation button», the app’s shortcut or the notification’s «Show button» brings it back.</string>
     <string name="bubble_tile">Dictation button</string>
-    <string name="bubble_shortcut_short">Show button</string>
+    <string name="bubble_shortcut_short">Dictation button</string>
     <string name="bubble_shortcut_long">Show dictation button</string>
     <string name="bubble_notification_hidden">Hex RU: dictation button hidden</string>
     <string name="bubble_notification_hidden_text">Hidden until you show it again. The Quick Settings tile and the app’s shortcut bring it back too.</string>
