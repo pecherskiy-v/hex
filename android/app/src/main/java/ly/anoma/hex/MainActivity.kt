@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
         const val PAGE_KEYBOARD = "keyboard"
         const val PAGE_DICTATION = "dictation"
         const val PAGE_HISTORY = "history"
+        /** The translator's language panel opens «Условия перевода» on this page: Google's disclaimer in full. */
+        const val PAGE_TRANSLATION_TERMS = "translation_terms"
     }
     private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val imm by lazy { getSystemService(InputMethodManager::class.java) }

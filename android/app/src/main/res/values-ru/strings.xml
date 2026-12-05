@@ -600,13 +600,16 @@
     <string name="translator_failed">Не удалось перевести: нет ни сервера, ни языкового пакета на телефоне</string>
     <string name="translator_from_server">Сервер: %1$s</string>
     <string name="translator_from_phone">Телефон: %1$s</string>
-    <!-- Панель языков режима переводчика: две колонки, поиск по названию, недавние пары, пакет каждого
-         языка и подпись Google. -->
+    <!-- Панель языков режима переводчика: направление двумя «таблетками» в шапке, поиск на всю ширину по
+         одному списку, недавние пары, пакет каждого языка и подпись Google со ссылкой на условия. -->
     <string name="translator_languages_title">Языки перевода</string>
     <string name="translator_done">Готово</string>
     <string name="translator_from">С какого</string>
     <string name="translator_to">На какой</string>
+    <string name="translator_side_from">С какого: %1$s. Нажмите, чтобы выбрать эту сторону</string>
+    <string name="translator_side_to">На какой: %1$s. Нажмите, чтобы выбрать эту сторону</string>
     <string name="translator_swap">Поменять языки местами</string>
+    <string name="translator_direction">Направление перевода: %1$s</string>
     <string name="translator_search">Поиск по названию</string>
     <string name="translator_search_back">Назад к языкам</string>
     <string name="translator_search_clear">Очистить поиск</string>
@@ -615,7 +618,10 @@
     <string name="translator_language_row">%1$s, %2$s</string>
     <string name="translator_downloaded">Скачан</string>
     <string name="translator_download_size">Скачать · ~30 МБ</string>
+    <string name="translator_download_compact">↓ 30 МБ</string>
     <string name="translator_downloading">Скачивается · %1$d%%</string>
+    <string name="translator_downloading_compact">%1$d%%</string>
+    <string name="translator_download_hint">Скачайте: %1$s</string>
     <string name="translator_needed_models">Нужны модели: %1$s</string>
     <string name="translator_model_ok">%1$s ✓</string>
     <string name="translator_model_missing">%1$s — скачать</string>
@@ -625,6 +631,8 @@
     <string name="translator_cancel">Отмена</string>
     <string name="translator_attribution_full">Powered by Google Translate</string>
     <string name="translator_button_google">Перевести с помощью Google</string>
+    <string name="translator_terms_link">Условия перевода</string>
+    <string name="translator_terms_title">Условия перевода</string>
     <!-- Настройки › Клавиатура › Языки перевода. -->
     <string name="settings_translate_languages">Языки перевода</string>
     <string name="settings_translate_languages_detail">Модели языков на этом телефоне, их размер и загрузка только по Wi-Fi.</string>

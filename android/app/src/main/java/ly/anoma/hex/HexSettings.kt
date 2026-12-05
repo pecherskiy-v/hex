@@ -128,6 +128,7 @@ import ly.anoma.hex.typing.PersonalDictionary
 import ly.anoma.hex.typing.UserWord
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.updates.Updates
+import ly.anoma.hex.translate.TranslationTerms
 import ly.anoma.hex.words.ImportedWordsRows
 import ly.anoma.hex.words.WordReplacementsPage
 import ly.anoma.hex.words.WordsFilePage
@@ -145,6 +146,7 @@ private enum class Page(val title: Int) {
     TopRow(R.string.settings_top_row), EmojiPlace(R.string.settings_emoji_key), OneHand(R.string.one_handed),
     Styles(R.string.settings_style),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
+    TranslateTerms(R.string.translator_terms_title),
     Report(R.string.report_problem), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
@@ -161,6 +163,7 @@ private enum class Page(val title: Int) {
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
+        TranslateTerms -> TranslateLanguages
         else -> Home
     }
 }
@@ -237,6 +240,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
             MainActivity.PAGE_KEYBOARD -> Page.Keyboard
             MainActivity.PAGE_DICTATION -> Page.Dictation
             MainActivity.PAGE_HISTORY -> Page.History
+            MainActivity.PAGE_TRANSLATION_TERMS -> Page.TranslateTerms
             else -> Page.Home
         })
     }
@@ -1427,6 +1431,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Entry(file, action = { licence = file; open(Page.Licence) })
                             }
                         }
+                    }
+                    // The translator's «Условия перевода»: Google's translation disclaimer, the same paragraph the
+                    // credits carry, in full.
+                    Page.TranslateTerms -> {
+                        val terms = remember { TranslationTerms.disclaimer(context) }
+                        SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { Document(terms) } }
                     }
                 }
             }

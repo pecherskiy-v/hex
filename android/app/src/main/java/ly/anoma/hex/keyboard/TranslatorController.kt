@@ -51,7 +51,9 @@ internal class TranslatorController(private val ime: HexKeyboard) {
         board.addView(madeBar, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, madeBar.barHeight))
         madeBar.visibility = if (mode.on) android.view.View.VISIBLE else android.view.View.GONE
         bar = madeBar
-        val madePanel = TranslatorPanel(ime, mode, paints) { this.host?.closeTranslatorPanel() }
+        val madePanel = TranslatorPanel(ime, mode, paints, onTerms = { ime.openTranslationTerms() }) {
+            this.host?.closeTranslatorPanel()
+        }
         madePanel.visibility = android.view.View.GONE
         (madePanel.parent as? ViewGroup)?.removeView(madePanel)
         board.addView(madePanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0))

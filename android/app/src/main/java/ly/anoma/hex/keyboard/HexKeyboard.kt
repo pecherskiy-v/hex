@@ -60,6 +60,7 @@ import ly.anoma.hex.speech.keepAwake
 import ly.anoma.hex.speech.modelOfferLine
 import ly.anoma.hex.speech.swipeUnreadableIn
 import ly.anoma.hex.speech.typingLayout
+import ly.anoma.hex.translate.TranslationTerms
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.AppLanguages
 import ly.anoma.hex.typing.ImportedWords
@@ -506,6 +507,9 @@ class HexKeyboard : InputMethodService() {
     internal fun openKeyboardSettings() = startActivity(Intent(this, MainActivity::class.java)
         .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_KEYBOARD)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+
+    /** The translator's language panel: «Условия перевода» opens Google's translation disclaimer in Hex. */
+    internal fun openTranslationTerms() = startActivity(TranslationTerms.intent(this))
 
     /** The strip's model offer, after a dictation that found neither server nor files on the phone: Hex opens
      * on its Dictation page, whose card downloads them. */

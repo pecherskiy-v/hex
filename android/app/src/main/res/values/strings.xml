@@ -605,13 +605,16 @@
     <string name="translator_failed">Couldn\'t translate: no server and no phone language pack</string>
     <string name="translator_from_server">Server: %1$s</string>
     <string name="translator_from_phone">Phone: %1$s</string>
-    <!-- Translator mode's language panel: two columns, a search by name, the pairs used lately, each language's
-         pack, and Google's attribution. -->
+    <!-- Translator mode's language panel: the direction as two pills in the header, a full-width search over
+         one list, the pairs used lately, each language's pack, and Google's attribution with a link to the terms. -->
     <string name="translator_languages_title">Translation languages</string>
     <string name="translator_done">Done</string>
     <string name="translator_from">From</string>
     <string name="translator_to">To</string>
+    <string name="translator_side_from">From: %1$s. Tap to edit this side</string>
+    <string name="translator_side_to">To: %1$s. Tap to edit this side</string>
     <string name="translator_swap">Swap the languages</string>
+    <string name="translator_direction">Translation direction: %1$s</string>
     <string name="translator_search">Search by name</string>
     <string name="translator_search_back">Back to the languages</string>
     <string name="translator_search_clear">Clear the search</string>
@@ -620,7 +623,10 @@
     <string name="translator_language_row">%1$s, %2$s</string>
     <string name="translator_downloaded">Downloaded</string>
     <string name="translator_download_size">Download · ~30 MB</string>
+    <string name="translator_download_compact">↓ 30 MB</string>
     <string name="translator_downloading">Downloading · %1$d%%</string>
+    <string name="translator_downloading_compact">%1$d%%</string>
+    <string name="translator_download_hint">Download: %1$s</string>
     <string name="translator_needed_models">Models needed: %1$s</string>
     <string name="translator_model_ok">%1$s ✓</string>
     <string name="translator_model_missing">%1$s — download</string>
@@ -630,8 +636,12 @@
     <string name="translator_cancel">Cancel</string>
     <string name="translator_attribution_full">Powered by Google Translate</string>
     <string name="translator_button_google">Translate with Google</string>
+    <string name="translator_terms_link">Translation terms</string>
+    <string name="translator_terms_title">Translation terms</string>
     <!-- Google's translation disclaimer, verbatim and in capitals as Google requires (ML Kit's terms, and the
-         attribution page cloud.google.com/translate/attribution): small, at the foot of the languages panel. -->
+         attribution page cloud.google.com/translate/attribution): small, at the foot of the «Перевести» window.
+         The languages panel links to the terms page (TranslationTerms) instead, where the same paragraph from
+         credits.txt stands in full. -->
     <string name="translator_disclaimer" translatable="false">THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
     <!-- Settings › Keyboard › Translation languages. -->
     <string name="settings_translate_languages">Translation languages</string>
