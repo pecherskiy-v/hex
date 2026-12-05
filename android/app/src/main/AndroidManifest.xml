@@ -35,10 +35,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The launcher icon's hold: «Показать кнопку диктовки» (res/xml/shortcuts.xml), which opens Hex on the
-                 main page with the button shown. -->
+            <!-- The launcher icon's hold: «Показать кнопку диктовки» (res/xml/shortcuts.xml), which starts the
+                 transparent ShowDictationBubbleActivity — never this window. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- The shortcut's, and the Quick Settings tile's while the feature is off: a transparent activity with no UI
+             that turns the feature on and brings the button up, or opens Android's screen for «Поверх других
+             приложений» when it is missing and brings the button up on return. Exported so the launcher can start it
+             by name (it has no intent filter); its own task, out of Recents, finishing itself on every path. Not
+             noHistory: Android finishes such an activity the moment the permission screen covers it, so nothing would
+             be left to see the permission given on return. -->
+        <activity android:name=".bubble.ShowDictationBubbleActivity" android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:taskAffinity=""
+            android:excludeFromRecents="true" />
         <!-- Hex words files (docs/specs/hex-words.md): opened from Files, mail or the share sheet into a review
              sheet that changes nothing until Add. Content addresses only, no BROWSABLE category. -->
         <activity android:name=".words.WordsActivity" android:exported="true" android:label="@string/words_open_label">
@@ -81,16 +90,17 @@
              verified. Not exported — Hex's own Settings starts it. -->
         <service android:name=".speech.FluidModelService" android:exported="false"
             android:foregroundServiceType="dataSync" />
-        <!-- Labs › Плавающая кнопка диктовки: keeps the button over other apps while the person moves between them and
-             records through the keyboard's own dictation. Not exported: only Labs' switch and its own notification start it. -->
+        <!-- Settings › Диктовка › Плавающая кнопка диктовки: keeps the button over other apps while the person moves
+             between them and records through the keyboard's own dictation. Not exported: only the switch, the
+             shortcut, the tile and its own notification start it. -->
         <service android:name=".bubble.DictationBubbleService" android:exported="false"
             android:foregroundServiceType="microphone" />
         <!-- Quick Settings › Кнопка диктовки: shows or hides the dictation button and reflects which it is. Exported, as
-             every Quick Settings tile must be, for System UI alone under Android's own permission; a tap only moves
-             the button, which the Labs switch governs. Off in the manifest: the switch enables the tile service (as
-             the Quick Settings dictation tile's lab does), so with the lab off Android offers no such tile. A
-             toggleable tile, so Android draws its on and off states. -->
-        <service android:name=".bubble.DictationBubbleTile" android:exported="true" android:enabled="false"
+             every Quick Settings tile must be, for System UI alone under Android's own permission; with the feature off
+             a tap turns it on, or opens Android's screen for «Поверх других приложений» when it is missing. Always
+             offered, so the button can be brought back from Quick Settings with the switch off. A toggleable tile, so
+             Android draws its on and off states. -->
+        <service android:name=".bubble.DictationBubbleTile" android:exported="true"
             android:label="@string/bubble_tile" android:icon="@drawable/hex_mark"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

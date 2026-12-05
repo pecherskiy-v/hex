@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.view.View
 import android.view.MotionEvent
@@ -27,6 +28,7 @@ import org.robolectric.annotation.Config
 import ly.anoma.hex.R
 import ly.anoma.hex.speech.SpeechPhase
 import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowToast
 import org.xmlpull.v1.XmlPullParser
 import java.time.Duration
 
@@ -250,35 +252,57 @@ class DictationBubbleTest {
         assertEquals(Tile.STATE_INACTIVE, DictationBubble.tileState(app))
     }
 
-    @Test fun withTheLabOffTheTileChangesNothing() {
+    @Test fun withTheFeatureOffTheTileTurnsItOn() {
         DictationBubble.setEnabled(app, false)
-        DictationBubble.setHidden(app, false)
+        DictationBubble.setHidden(app, true)
         val tile = Robolectric.buildService(DictationBubbleTile::class.java).create()
         tile.get().onStartListening()
         assertEquals(Tile.STATE_INACTIVE, tile.get().qsTile.state)
+        // A tap with «Поверх других приложений» given: the switch on, whatever hiding kept forgotten, the service
+        // told to show the button — and Hex's own window never opened.
         tile.get().onClick()
+        assertTrue(DictationBubble.enabled(app))
         assertFalse(DictationBubble.hidden(app))
-        assertFalse(DictationBubble.enabled(app))
+        assertEquals(Tile.STATE_ACTIVE, DictationBubble.tileState(app))
+        val started = shadowOf(app).nextStartedService
+        assertEquals(ComponentName(app, DictationBubbleService::class.java), started.component)
+        assertEquals(DictationBubble.ACTION_SHOW, started.action)
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
-    @Test fun theTileIsOfferedOnlyWhileTheSwitchIsOn() {
+    @Test fun withoutTheOverlayPermissionTheTileOpensAndroidsScreen() {
+        DictationBubble.setEnabled(app, false)
+        ShadowSettings.setCanDrawOverlays(false)
+        val tile = Robolectric.buildService(DictationBubbleTile::class.java).create()
+        tile.get().onStartListening()
+        tile.get().onClick()
+        // Nothing turns on yet; Android's own screen opens with a word, as the app's shortcut does.
+        assertFalse(DictationBubble.enabled(app))
+        assertNull(shadowOf(app).nextStartedService)
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened.action)
+        assertEquals("package:${app.packageName}", opened.data.toString())
+        assertEquals(app.getString(R.string.bubble_overlay_toast), ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun theTileIsOfferedWhateverTheSwitchIs() {
         val tile = ComponentName(app, DictationBubbleTile::class.java)
         val pm = app.packageManager
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, pm.getComponentEnabledSetting(tile))
+        // With the feature off the tile is still there: its tap turns the feature on.
         DictationBubble.tileEnabled(app, true)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(tile))
         DictationBubble.tileEnabled(app, false)
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, pm.getComponentEnabledSetting(tile))
-        // The app's sync keeps the tile in step with the switch, whenever Hex comes back to the front.
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(tile))
+        // The app's sync keeps it offered whatever the switch, whenever Hex comes back to the front.
         DictationBubble.setEnabled(app, false)
         DictationBubble.sync(app)
-        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, pm.getComponentEnabledSetting(tile))
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(tile))
         DictationBubble.setEnabled(app, true)
         DictationBubble.sync(app)
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, pm.getComponentEnabledSetting(tile))
     }
 
-    @Test fun theLauncherShortcutShowsTheButtonThroughMainActivity() {
+    @Test fun theLauncherShortcutNamesTheTransparentActivity() {
         val parser = app.resources.getXml(R.xml.shortcuts)
         var action: String? = null
         var target: String? = null
@@ -292,21 +316,65 @@ class DictationBubbleTest {
             }
         }
         parser.close()
-        // The shortcut's intent is the button's «Показать», through the activity as a static shortcut must, for this app.
+        // The shortcut's intent is the button's «Показать», through the transparent activity as a static shortcut
+        // must, for this app — never through MainActivity.
         assertEquals(DictationBubble.ACTION_SHOW, action)
-        assertEquals("ly.anoma.hex.MainActivity", target)
+        assertEquals("ly.anoma.hex.bubble.ShowDictationBubbleActivity", target)
         assertEquals(app.packageName, pkg)
         assertEquals("Show dictation button", app.getString(R.string.bubble_shortcut_long))
-        // What MainActivity does with it: the button shown, the switch untouched; a launch from History, or with
-        // another action, shows nothing.
+    }
+
+    @Test fun theShortcutTurnsTheFeatureOnAndBringsTheButtonUpWithoutOpeningTheApp() {
+        DictationBubble.setEnabled(app, false)
         DictationBubble.setHidden(app, true)
-        DictationBubble.fromShortcut(app, Intent(DictationBubble.ACTION_SHOW), fresh = false)
-        assertTrue(DictationBubble.hidden(app))
-        DictationBubble.fromShortcut(app, Intent("some.other.action"), fresh = true)
-        assertTrue(DictationBubble.hidden(app))
-        DictationBubble.fromShortcut(app, Intent(DictationBubble.ACTION_SHOW), fresh = true)
-        assertFalse(DictationBubble.hidden(app))
+        val controller = Robolectric.buildActivity(ShowDictationBubbleActivity::class.java).setup()
+        val activity = controller.get()
         assertTrue(DictationBubble.enabled(app))
+        assertFalse(DictationBubble.hidden(app))
+        assertTrue(activity.isFinishing)
+        val started = shadowOf(app).nextStartedService
+        assertEquals(ComponentName(app, DictationBubbleService::class.java), started.component)
+        assertEquals(DictationBubble.ACTION_SHOW, started.action)
+        // Not MainActivity, not any other activity of Hex's.
+        assertNull(shadowOf(app).nextStartedActivity)
+        controller.close()
+    }
+
+    @Test fun withoutTheOverlayPermissionTheShortcutOpensAndroidsScreenAndShowsTheButtonOnReturn() {
+        DictationBubble.setEnabled(app, false)
+        ShadowSettings.setCanDrawOverlays(false)
+        val controller = Robolectric.buildActivity(ShowDictationBubbleActivity::class.java).create()
+        val activity = controller.get()
+        controller.start().resume()
+        // Android's own screen opens with a word; nothing is on yet.
+        assertFalse(DictationBubble.enabled(app))
+        assertNull(shadowOf(app).nextStartedService)
+        val opened = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, opened.action)
+        assertEquals("package:${app.packageName}", opened.data.toString())
+        assertEquals(app.getString(R.string.bubble_overlay_toast), ShadowToast.getTextOfLatestToast())
+        // The person leaves the permission screen and comes back having allowed it: the button comes up.
+        controller.pause()
+        ShadowSettings.setCanDrawOverlays(true)
+        controller.resume()
+        assertTrue(DictationBubble.enabled(app))
+        assertFalse(DictationBubble.hidden(app))
+        assertEquals(DictationBubble.ACTION_SHOW, shadowOf(app).nextStartedService.action)
+        assertTrue(activity.isFinishing)
+        controller.close()
+    }
+
+    @Test fun showingAnAlreadyVisibleButtonAgainBreaksNothing() {
+        DictationBubble.setEnabled(app, true)
+        DictationBubble.setHidden(app, false)
+        val controller = Robolectric.buildActivity(ShowDictationBubbleActivity::class.java).setup()
+        controller.get()
+        // Still on, not hidden, the service told the same thing again — safe to do as often as the shortcut is tapped.
+        assertTrue(DictationBubble.enabled(app))
+        assertFalse(DictationBubble.hidden(app))
+        assertEquals(DictationBubble.ACTION_SHOW, shadowOf(app).nextStartedService.action)
+        assertNull(shadowOf(app).nextStartedActivity)
+        controller.close()
     }
 
     // The keyboard ---------------------------------------------------------------------------------------------------

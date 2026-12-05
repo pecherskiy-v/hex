@@ -693,6 +693,8 @@
     <string name="bubble_stop_cancel">Отмена</string>
     <string name="bubble_overlay_detail">Кнопке нужно разрешение «Поверх других приложений», чтобы показываться над другими приложениями. Разрешите Hex — и кнопка появится.</string>
     <string name="bubble_overlay_open">Открыть настройки</string>
+    <!-- Ярлык и плитка без разрешения: слово перед открытием системного экрана. -->
+    <string name="bubble_overlay_toast">Разрешите Hex RU показывать кнопку поверх приложений</string>
     <string name="bubble_mic_detail">Кнопка диктует через микрофон, а доступа к нему у Hex пока нет. Разрешите в настройках приложения.</string>
     <string name="bubble_notification_channel">Кнопка диктовки</string>
     <string name="bubble_notification">Hex RU: кнопка диктовки</string>

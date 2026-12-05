@@ -703,6 +703,8 @@
     <string name="bubble_stop_cancel">Cancel</string>
     <string name="bubble_overlay_detail">The button needs «Display over other apps» to show over other apps. Allow Hex there and the button appears.</string>
     <string name="bubble_overlay_open">Open the setting</string>
+    <!-- The shortcut and the tile without the permission: a word before Android's own screen opens. -->
+    <string name="bubble_overlay_toast">Allow Hex RU to show the dictation button over other apps</string>
     <string name="bubble_mic_detail">The button dictates through the microphone, which Hex has no access to yet. Allow it in the app’s settings.</string>
     <string name="bubble_notification_channel">Dictation button</string>
     <string name="bubble_notification">Hex RU: dictation button</string>

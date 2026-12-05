@@ -1,11 +1,12 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The launcher icon's hold: the dictation button comes back without opening the switch's page. Static
-         shortcuts must name their package, which is the application id: this fork's own, and Hex Preview's (.preview)
-         in its own copy of this file. The activity, not the service, is the target as Android requires of a static
-         shortcut; MainActivity hands the action to the button before its page draws. -->
+    <!-- The launcher icon's hold: the dictation button comes back without opening Hex's window. Static shortcuts must
+         name their package, which is the application id: this fork's own, and Hex Preview's (.preview) in its own copy
+         of this file. The target is the transparent ShowDictationBubbleActivity, not the service, as Android requires
+         of a static shortcut; it turns the feature on and brings the button up, or asks for «Поверх других
+         приложений» when it is missing. -->
     <shortcut android:shortcutId="show_dictation_button" android:enabled="true" android:icon="@drawable/hex_mark"
         android:shortcutShortLabel="@string/bubble_shortcut_short" android:shortcutLongLabel="@string/bubble_shortcut_long">
         <intent android:action="ly.anoma.hex.bubble.SHOW" android:targetPackage="ru.pecherskiy_v.hex"
-            android:targetClass="ly.anoma.hex.MainActivity" />
+            android:targetClass="ly.anoma.hex.bubble.ShowDictationBubbleActivity" />
     </shortcut>
 </shortcuts>

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.app.StatusBarManager
 import android.provider.Settings
@@ -13,8 +14,8 @@ import android.service.quicksettings.Tile
 import androidx.core.content.ContextCompat
 import ly.anoma.hex.R
 
-/** Labs › Прятать к краю через: how long the button may sit untouched before it becomes a strip at its edge. Off
- * until the person chooses a while. */
+/** Settings › Dictation › Dock to the edge after: how long the button may sit untouched before it becomes a strip
+ * at its edge. Off until the person chooses a while. */
 internal enum class BubbleDock(val ms: Long) {
     Off(0L), Seconds5(5_000L), Seconds15(15_000L);
 
@@ -23,9 +24,9 @@ internal enum class BubbleDock(val ms: Long) {
     }
 }
 
-/** The floating dictation button: Labs' switch, whether the person has it hidden, where it was left, how long it may
- * sit untouched, and bringing its service up or down to match the switch and what the button needs — «Поверх других
- * приложений» allowed and the microphone granted. */
+/** The floating dictation button: its switch in Settings › Dictation, whether the person has it hidden, where it was
+ * left, how long it may sit untouched, and bringing its service up or down to match the switch and what the button
+ * needs — «Поверх других приложений» allowed and the microphone granted. */
 internal object DictationBubble {
     const val PREFS = "bubble"
     /** The tile's, the shortcut's and the notification's words to the service: the button comes back, or goes
@@ -52,7 +53,7 @@ internal object DictationBubble {
     fun shown(context: Context) = enabled(context) && !hidden(context)
 
     /** The Quick Settings tile's state: active while the button is on the screen, inactive while it is hidden or the
-     * lab is off. */
+     * switch is off. */
     fun tileState(context: Context) = if (shown(context)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
 
     /** How long the button may sit untouched before it docks; off until chosen. */
@@ -76,8 +77,8 @@ internal object DictationBubble {
     fun allowed(context: Context) = enabled(context) && overlay(context) && microphone(context)
 
     /** Starts the service when the button may show and stops it otherwise, and keeps the tile Android offers in step
-     * with the switch. Called from the app's own screens only (Labs' switch, a permission's answer, coming back to
-     * the app), where Android lets a service come to the front. */
+     * with the switch. Called from the app's own screens only (the Dictation switch, a permission's answer, coming back
+     * to the app), where Android lets a service come to the front. */
     fun sync(context: Context) {
         tileEnabled(context, enabled(context))
         sync(context, null)
@@ -88,7 +89,7 @@ internal object DictationBubble {
         if (allowed(context)) ContextCompat.startForegroundService(context, intent) else context.stopService(intent)
     }
 
-    /** Shows or hides the button without touching its switch: the tile, the app's shortcut and the notification's
+    /** Shows or hides the button without touching its switch: the tile, the shortcut and the notification's
      * «Показать кнопку». The running service hears at once; one that is down comes up if everything allows, and then
      * shows the button or keeps it hidden as the person chose. */
     fun show(context: Context, shown: Boolean) {
@@ -96,12 +97,25 @@ internal object DictationBubble {
         sync(context, if (shown) ACTION_SHOW else ACTION_HIDE)
     }
 
-    /** The launcher icon's shortcut «Показать кнопку диктовки» (res/xml/shortcuts.xml) opens the app with its action:
-     * the button comes back. A launch from History or a restored one is not the shortcut's word, as it is not a
-     * page's. */
-    fun fromShortcut(context: Context, intent: Intent?, fresh: Boolean) {
-        if (fresh && intent?.action == ACTION_SHOW) show(context, true)
+    /** The shortcut's and the tile's word while the feature is off: the switch goes on — which forgets whatever
+     * hiding was kept — and the service comes up with the button shown. Safe to call again while the button is
+     * already up: the switch and the service are told the same thing. */
+    fun enableAndShow(context: Context) {
+        setEnabled(context, true)
+        sync(context, ACTION_SHOW)
     }
+
+    /** The transparent activity that turns the feature on, or opens Android's screen for the permission and brings
+     * the button up on return: what the Quick Settings tile starts when the feature is off and the permission is
+     * missing. In a task of its own, as a Service must start it. */
+    fun showIntent(context: Context): Intent =
+        Intent(context, ShowDictationBubbleActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Android's own screen for «Поверх других приложений», opened for this app alone. In a task of its own, over
+     * the one [ShowDictationBubbleActivity] waits in. */
+    fun permissionIntent(context: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** The tile's tap: the button goes or comes back; what it is now — shown — is returned for the tile to say. */
     fun toggle(context: Context): Boolean {
@@ -110,17 +124,19 @@ internal object DictationBubble {
         return shown
     }
 
-    /** The tile is Android's component to offer: with the switch on it is enabled, and Android 13 and later is asked
-     * to add it to Quick Settings the once, when it is first enabled; with the switch off Android offers no tile at
-     * all, as with the Quick Settings dictation tile — nothing can disagree with what Android shows. */
+    /** The tile is Android's component to offer, and now it is always offered: with the feature off its tap turns it
+     * on. Android 13 and later is asked to add it to Quick Settings the once, when the feature is first turned on —
+     * not on every resume. */
     fun tileEnabled(context: Context, on: Boolean) {
         val manager = context.packageManager
         val tile = ComponentName(context, DictationBubbleTile::class.java)
-        val want = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+        val want = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         val now = manager.getComponentEnabledSetting(tile)
         if (now != want) manager.setComponentEnabledSetting(tile, want, PackageManager.DONT_KILL_APP)
-        // The request to add it comes only when it was just enabled, not on every resume.
-        if (!on || now == want || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (!on || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val prefs = prefs(context)
+        if (prefs.getBoolean("tileAsked", false)) return
+        prefs.edit().putBoolean("tileAsked", true).apply()
         try {
             context.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
                 tile, context.getString(R.string.bubble_tile), Icon.createWithResource(context, R.drawable.hex_mark),
@@ -130,8 +146,8 @@ internal object DictationBubble {
         }
     }
 
-    /** The button goes for good: the switch off, the tile Android offers gone with it, the window and the
-     * notification away, the service with them. */
+    /** The button goes for good: the switch off, the window and the notification away, the service with them. The
+     * tile stays offered, so the person can bring the button back from Quick Settings. */
     fun remove(context: Context) {
         setEnabled(context, false)
         tileEnabled(context, false)
