@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
+import ly.anoma.hex.bubble.KeyboardVisibility
 import ly.anoma.hex.history.History
 import ly.anoma.hex.history.HistoryKind
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
@@ -395,6 +396,8 @@ class HexKeyboard : InputMethodService() {
     }
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // The keys are on the screen: the dictation button, over other apps, gives them the room until they go.
+        KeyboardVisibility.set(true)
         expireClips()
         // A subtype or lab change may have arrived while no view existed: it shows the right one.
         if (voiceOnly()) collapsed = false
@@ -819,10 +822,16 @@ class HexKeyboard : InputMethodService() {
         if (fieldGone) capture.leave() else finishSpeech()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }
     }
-    override fun onFinishInputView(finishingInput: Boolean) { leaveEditor(finishingInput); super.onFinishInputView(finishingInput) }
-    override fun onFinishInput() { field.finished(); leaveEditor(fieldGone = true); inField = false; super.onFinishInput() }
+    override fun onFinishInputView(finishingInput: Boolean) {
+        KeyboardVisibility.set(false); leaveEditor(finishingInput); super.onFinishInputView(finishingInput)
+    }
+    override fun onFinishInput() {
+        KeyboardVisibility.set(false); field.finished(); leaveEditor(fieldGone = true); inField = false; super.onFinishInput()
+    }
     // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu).
-    override fun onWindowHidden() { leaveEditor(fieldGone = false); collapsed = false; super.onWindowHidden() }
+    override fun onWindowHidden() {
+        KeyboardVisibility.set(false); leaveEditor(fieldGone = false); collapsed = false; super.onWindowHidden()
+    }
     // The phone's model (whichever Settings › Dictation chose) is hundreds of MB while loaded and stays between
     // dictations, so the next one needs no load; give it back when Android runs critically short. Not on
     // TRIM_MEMORY_UI_HIDDEN, which only says the keyboard hid (every app switch), not that memory is low.
@@ -840,6 +849,7 @@ class HexKeyboard : InputMethodService() {
         getSharedPreferences("typing", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.unregisterContentObserver(dictionaryChanged); words.shutdownNow()
         viewing = false; watchClipboard()
+        KeyboardVisibility.set(false)
         clipKeeper.stop()
         ClipboardHistory.changed = null; expiry.removeCallbacks(expire); awaitExpiry(false)
         bar?.removeCallbacks(pendingLeave)

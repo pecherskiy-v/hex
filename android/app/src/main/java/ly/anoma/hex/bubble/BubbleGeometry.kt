@@ -24,4 +24,12 @@ internal object BubbleGeometry {
 
     /** The height back from its part. */
     fun y(part: Int, height: Int, screenHeight: Int): Int = keepY(part * (screenHeight - height) / WHOLE, height, screenHeight)
+
+    /** Whether a button whose centre is at ([cx], [cy]) was let go over the ✕ zone at ([zx], [zy]): within its
+     * [radius], which the service makes generous — a finger that gets near means it. */
+    fun overZone(cx: Float, cy: Float, zx: Float, zy: Float, radius: Float): Boolean =
+        kotlin.math.hypot(cx - zx, cy - zy) <= radius
+
+    /** The ✕ zone's centre on a screen [width] by [height]: the bottom centre, [margin] above the bottom edge. */
+    fun zoneCentre(width: Int, height: Int, margin: Float) = width / 2f to (height - margin).coerceAtLeast(0f)
 }

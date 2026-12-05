@@ -29,6 +29,18 @@ class BubbleGeometryTest {
         assertEquals(0, BubbleGeometry.keepY(500, 2000, 1920))
     }
 
+    @Test fun lettingGoOverTheZoneIsWithinItsGenerousCircle() {
+        // The zone's centre is the bottom centre of the screen, a margin above the edge.
+        assertEquals(540f to 1_792f, BubbleGeometry.zoneCentre(1080, 1920, 128f))
+        assertEquals(0f, BubbleGeometry.zoneCentre(1080, 64, 128f).second)
+        assertTrue(BubbleGeometry.overZone(540f, 1_792f, 540f, 1_792f, 48f))
+        assertTrue(BubbleGeometry.overZone(580f, 1_792f, 540f, 1_792f, 48f))
+        assertTrue(BubbleGeometry.overZone(540f, 1_760f, 540f, 1_792f, 48f))
+        // A little past the circle is past it.
+        assertFalse(BubbleGeometry.overZone(600f, 1_792f, 540f, 1_792f, 48f))
+        assertFalse(BubbleGeometry.overZone(540f, 1_700f, 540f, 1_792f, 48f))
+    }
+
     @Test fun theHeightKeepsItsProportionOnAnotherScreen() {
         val part = BubbleGeometry.part(924, 72, 1920)
         assertEquals(500, part)

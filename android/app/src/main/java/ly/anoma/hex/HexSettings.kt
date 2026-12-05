@@ -76,6 +76,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ly.anoma.hex.bubble.BubbleDock
 import ly.anoma.hex.bubble.DictationBubble
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.diagnostics.ReportProblemPage
@@ -166,6 +167,13 @@ private enum class Page(val title: Int) {
         TranslateTerms -> TranslateLanguages
         else -> Home
     }
+}
+
+/** Labs › Прятать к краю через: the while's name, or Off. */
+internal val BubbleDock.label get() = when (this) {
+    BubbleDock.Off -> R.string.bubble_dock_off
+    BubbleDock.Seconds5 -> R.string.bubble_dock_5
+    BubbleDock.Seconds15 -> R.string.bubble_dock_15
 }
 
 /** A dictation style's name, in the app and the keyboard's menu. */
@@ -371,6 +379,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     var bubbleCheck by remember { mutableIntStateOf(0) }
     val bubbleOverlay = remember(bubbleCheck) { DictationBubble.overlay(context) }
     val bubbleMic = remember(bubbleCheck) { DictationBubble.microphone(context) }
+    // Labs › Прятать к краю через, and whether the person has the button hidden now (the tile, the notification and
+    // the button's own menu may have changed it while the app was away: read again on coming back).
+    var bubbleDock by remember(revision) { mutableStateOf(DictationBubble.dock(context)) }
+    val bubbleHidden = remember(bubbleCheck) { DictationBubble.hidden(context) }
     val bubbleLifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(bubbleLifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1072,7 +1084,29 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     bubbleOn) { on ->
                                     bubbleOn = on
                                     DictationBubble.setEnabled(context, on)
+                                    // sync brings the tile Android offers with the switch; the microphone's answer syncs too.
                                     if (on && !bubbleMic) askBubbleMic.launch(Manifest.permission.RECORD_AUDIO) else DictationBubble.sync(context)
+                                }
+                                if (bubbleOn) {
+                                    // Прятать к краю через: off, or the while the button may sit untouched before it becomes
+                                    // a strip at its edge. The running service is told, so the while starts over at once.
+                                    Rule()
+                                    Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
+                                        Label(stringResource(R.string.bubble_dock), size = 15, mod = Modifier.padding(top = 10.dp))
+                                        Label(stringResource(R.string.bubble_dock_detail), muted = true, size = 13, lines = Int.MAX_VALUE,
+                                            mod = Modifier.padding(top = 2.dp))
+                                    }
+                                    BubbleDock.entries.forEachIndexed { i, it ->
+                                        Entry(stringResource(it.label), value = if (it == bubbleDock) "✓" else "", action = {
+                                            bubbleDock = it; DictationBubble.setDock(context, it); DictationBubble.sync(context)
+                                        })
+                                        if (i < BubbleDock.entries.lastIndex) Rule()
+                                    }
+                                }
+                                if (bubbleOn && bubbleHidden) {
+                                    Rule()
+                                    Label(stringResource(R.string.bubble_hidden_detail), muted = true, size = 13, lines = Int.MAX_VALUE,
+                                        mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                                 }
                                 if (bubbleOn && !bubbleOverlay) {
                                     Rule()

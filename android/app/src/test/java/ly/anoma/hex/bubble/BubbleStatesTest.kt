@@ -77,6 +77,23 @@ class BubbleStatesTest {
         assertEquals("12:00", BubbleStates.clock(720_000L))
     }
 
+    @Test fun hidingAsksFirstOnlyWhileRecording() {
+        assertEquals(BubbleHide.Ask, BubbleStates.hide(Recording(5L)))
+        // Idle, a transcription in progress and a result on the button go without a word: nothing is lost.
+        assertEquals(BubbleHide.Hide, BubbleStates.hide(Idle))
+        assertEquals(BubbleHide.Hide, BubbleStates.hide(Transcribing))
+        assertEquals(BubbleHide.Hide, BubbleStates.hide(Copied("текст")))
+        assertEquals(BubbleHide.Hide, BubbleStates.hide(Failed("ничего")))
+    }
+
+    @Test fun theKeyboardHidesEverythingButTheRecording() {
+        assertFalse(BubbleStates.hidesForIme(Recording(5L)))
+        assertTrue(BubbleStates.hidesForIme(Idle))
+        assertTrue(BubbleStates.hidesForIme(Transcribing))
+        assertTrue(BubbleStates.hidesForIme(Copied("текст")))
+        assertTrue(BubbleStates.hidesForIme(Failed("ничего")))
+    }
+
     @Test fun theLevelIsTheMicrophoneFromQuietToFull() {
         assertEquals(0f, BubbleStates.level(0f), 1e-6f)
         assertEquals(0.5f, BubbleStates.level(0.075f), 1e-6f)

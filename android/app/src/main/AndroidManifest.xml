@@ -35,6 +35,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The launcher icon's hold: «Показать кнопку диктовки» (res/xml/shortcuts.xml), which opens Hex on the
+                 main page with the button shown. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- Hex words files (docs/specs/hex-words.md): opened from Files, mail or the share sheet into a review
              sheet that changes nothing until Add. Content addresses only, no BROWSABLE category. -->
@@ -82,6 +85,19 @@
              records through the keyboard's own dictation. Not exported: only Labs' switch and its own notification start it. -->
         <service android:name=".bubble.DictationBubbleService" android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- Quick Settings › Кнопка диктовки: shows or hides the dictation button and reflects which it is. Exported, as
+             every Quick Settings tile must be, for System UI alone under Android's own permission; a tap only moves
+             the button, which the Labs switch governs. Off in the manifest: the switch enables the tile service (as
+             the Quick Settings dictation tile's lab does), so with the lab off Android offers no such tile. A
+             toggleable tile, so Android draws its on and off states. -->
+        <service android:name=".bubble.DictationBubbleTile" android:exported="true" android:enabled="false"
+            android:label="@string/bubble_tile" android:icon="@drawable/hex_mark"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
         <!-- Labs › Dictate from Quick Settings. Off in the manifest: the Labs switch enables the tile service, so with the
              lab off Android offers no Hex tile. The sheet is Hex's own (not exported), in a task of its own so it opens
              over the app in front rather than bringing Hex forward, and kept out of Recents. -->

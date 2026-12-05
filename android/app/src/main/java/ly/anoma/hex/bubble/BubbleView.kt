@@ -20,19 +20,32 @@ import kotlin.math.roundToInt
 /** The button over other apps, drawn with Views (no Compose in a service's window): a dark circle with the
  * microphone, red while it records and pulsing with the room's loudness, with a check or a turning arc meanwhile;
  * and a dark panel beside it, on the side that faces the screen's centre, carrying the clock, the wait, «Скопировано»
- * with the text's first words, a failure in one sentence, or the menu. The circle's view is a little larger than the
+ * with the text's first words, a failure in one sentence, the menu, or the question «Остановить запись?». Docked, the
+ * circle gives way to a translucent strip at the edge until a touch. The circle's view is a little larger than the
  * circle so the pulse stays inside the window: the window is never larger than its views, so no touch outside them
  * is taken from the app beneath. */
 internal class BubbleView(context: Context) : LinearLayout(context) {
     val circle = Circle(context)
+    /** The docked button: a strip at the edge, touchable as the circle is, which the touch makes whole again. */
+    val strip = Strip(context)
     private val panel = LinearLayout(context)
     private val title = TextView(context)
     private val detail = TextView(context)
     private val menu = LinearLayout(context)
+    private val hide = row(R.string.bubble_menu_hide)
     private val history = row(R.string.history_title)
     private val remove = row(R.string.bubble_menu_remove)
+    /** «Остановить запись?»: the two rows under it, Stop and Cancel. */
+    private val question = LinearLayout(context)
+    private val stop = row(R.string.bubble_stop_confirm)
+    private val keep = row(R.string.bubble_stop_cancel)
     var onHistory: (() -> Unit)? = null
+    var onHide: (() -> Unit)? = null
     var onRemove: (() -> Unit)? = null
+    var onStop: (() -> Unit)? = null
+    var onKeep: (() -> Unit)? = null
+    private var right = true
+    private var docked = false
 
     init {
         orientation = HORIZONTAL
@@ -43,15 +56,22 @@ internal class BubbleView(context: Context) : LinearLayout(context) {
         style(detail, 13f, 0xCCFFFFFF.toInt(), medium = false)
         menu.orientation = VERTICAL
         menu.visibility = GONE
+        hide.setOnClickListener { onHide?.invoke() }
         history.setOnClickListener { onHistory?.invoke() }
         remove.setOnClickListener { onRemove?.invoke() }
+        stop.setOnClickListener { onStop?.invoke() }
+        keep.setOnClickListener { onKeep?.invoke() }
         panel.orientation = VERTICAL
         panel.setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
         panel.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(0xF2191C20.toInt()) }
         panel.visibility = GONE
-        panel.addView(title); panel.addView(detail); panel.addView(menu)
-        // The menu rows sit inside the panel's own padding; each takes the panel's width.
-        menu.addView(history); menu.addView(remove)
+        // The menu's and the question's rows sit inside the panel's own padding; each takes the panel's width.
+        menu.orientation = VERTICAL; menu.visibility = GONE
+        menu.addView(hide); menu.addView(history); menu.addView(remove)
+        question.orientation = VERTICAL; question.visibility = GONE
+        question.addView(stop); question.addView(keep)
+        panel.addView(title); panel.addView(detail); panel.addView(menu); panel.addView(question)
+        strip.visibility = GONE
         side(right = true)
     }
 
@@ -77,16 +97,28 @@ internal class BubbleView(context: Context) : LinearLayout(context) {
     private fun dp(x: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, x, resources.displayMetrics).roundToInt()
 
     /** Which edge the button is against: on the right the panel comes before the circle, on the left after it, so the
-     * panel is always on the inside. Both are already in this layout, so they are taken out first: nothing is added
-     * with a parent. */
+     * panel is always on the inside. All are already in this layout, so they are taken out first: nothing is added
+     * with a parent. The strip goes last, hidden unless docked, where its place does not matter. */
     fun side(right: Boolean) {
+        this.right = right
         removeAllViews()
         if (right) { addView(panel); addView(circle) } else { addView(circle); addView(panel) }
+        addView(strip)
+    }
+
+    /** Docked: the strip stands in for the circle and the panel is away; a touch makes the circle whole again. The
+     * strip stays in the layout either way, only hidden, so a finger that came down on it keeps its touch. */
+    fun docked(on: Boolean) {
+        if (docked == on) return
+        docked = on
+        strip.visibility = if (on) VISIBLE else GONE
+        circle.visibility = if (on) GONE else VISIBLE
+        if (on) panel.visibility = GONE
     }
 
     /** The panel with a line, and a second one under it where there is one; [name] alone for a menu. */
     private fun show(name: String, line: String?) {
-        menu.visibility = GONE
+        menu.visibility = GONE; question.visibility = GONE
         title.visibility = VISIBLE
         title.text = name
         detail.text = line
@@ -94,7 +126,7 @@ internal class BubbleView(context: Context) : LinearLayout(context) {
         panel.visibility = VISIBLE
     }
 
-    fun hidePanel() { panel.visibility = GONE }
+    fun hidePanel() { panel.visibility = GONE; question.visibility = GONE }
 
     fun clock(text: String) = show(text, null)
     fun busy(text: String) = show(text, null)
@@ -102,10 +134,18 @@ internal class BubbleView(context: Context) : LinearLayout(context) {
     fun copied(text: String, first: String, note: String?) = show(text, listOfNotNull(first, note).joinToString("\n"))
     fun failed(line: String) = show(line, null)
 
-    /** The hold's menu: History, and removing the button. */
+    /** The hold's menu: Hide, History, and turning the button off. */
     fun menu() {
-        title.visibility = GONE; detail.visibility = GONE
+        title.visibility = GONE; detail.visibility = GONE; question.visibility = GONE
         menu.visibility = VISIBLE
+        panel.visibility = VISIBLE
+    }
+
+    /** A drag onto ✕ while recording: «Остановить запись?» with Stop and Cancel under it, and the menu away. */
+    fun confirm() {
+        title.text = context.getString(R.string.bubble_stop_title)
+        title.visibility = VISIBLE; detail.visibility = GONE; menu.visibility = GONE
+        question.visibility = VISIBLE
         panel.visibility = VISIBLE
     }
 
@@ -117,6 +157,18 @@ internal class BubbleView(context: Context) : LinearLayout(context) {
     /** The microphone's level as the pulse's strength, 0 to 1; it falls on its own between readings. */
     fun level(value: Float) { circle.level = maxOf(circle.level, value); circle.invalidate() }
     fun fade() { circle.level *= 0.9f; if (circle.mark == Mark.Busy) circle.spin += 14f; circle.invalidate() }
+
+    /** The docked button: a slim translucent bar the circle's height, so the kept height means the same place. */
+    class Strip(context: Context) : View(context) {
+        private val density = context.resources.displayMetrics.density
+        init {
+            layoutParams = LayoutParams(dp(6f), dp(72f))
+            background = GradientDrawable().apply { cornerRadius = dp(3f).toFloat(); setColor(0x8C191C20.toInt()) }
+            alpha = 0.7f
+            contentDescription = context.getString(R.string.bubble_dictation)
+        }
+        private fun dp(x: Float) = (x * density).roundToInt()
+    }
 
     enum class Mark { Mic, Busy, Check }
 

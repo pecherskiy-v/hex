@@ -670,7 +670,27 @@
     <string name="history_deleted">Удалено</string>
     <!-- Плавающая кнопка диктовки: переключатель в экспериментах, чего кнопке ещё не хватает, и её уведомление. -->
     <string name="bubble_dictation">Плавающая кнопка диктовки</string>
-    <string name="bubble_dictation_detail">Круглая кнопка поверх других приложений: нажмите, чтобы надиктовать текст в буфер обмена, ещё раз — чтобы остановить. Перетащите её к краю; двойное нажатие открывает историю, удержание — меню.</string>
+    <string name="bubble_dictation_detail">Круглая кнопка поверх других приложений: нажмите, чтобы надиктовать текст в буфер обмена, ещё раз — чтобы остановить. Перетащите её к краю, а на «✕» — чтобы скрыть; двойное нажатие открывает историю, удержание — меню.</string>
+    <!-- Labs › Прятать к краю через: сколько кнопка может ждать касания, прежде чем стать полоской у края. -->
+    <string name="bubble_dock">Прятать к краю через</string>
+    <string name="bubble_dock_detail">Без касаний столько времени кнопка уезжает к ближайшему краю и становится полупрозрачной полоской. Касание возвращает её.</string>
+    <string name="bubble_dock_off">Выкл</string>
+    <string name="bubble_dock_5">5 секунд</string>
+    <string name="bubble_dock_15">15 секунд</string>
+    <!-- Кнопка скрыта: что Labs говорит под переключателем, и три пути назад — плитка быстрых настроек, ярлык
+         приложения и действие уведомления. -->
+    <string name="bubble_hidden_detail">Кнопка скрыта. Вернуть её можно плиткой «Кнопка диктовки» в быстрых настройках, ярлыком приложения или действием «Показать кнопку» в уведомлении.</string>
+    <string name="bubble_tile">Кнопка диктовки</string>
+    <string name="bubble_shortcut_short">Показать кнопку</string>
+    <string name="bubble_shortcut_long">Показать кнопку диктовки</string>
+    <string name="bubble_notification_hidden">Hex RU: кнопка диктовки скрыта</string>
+    <string name="bubble_notification_hidden_text">Скрыта, пока вы не покажете её снова. Вернуть её можно и плиткой в быстрых настройках, и ярлыком приложения.</string>
+    <string name="bubble_notification_show">Показать кнопку</string>
+    <!-- Меню удержания и вопрос, который задаёт перетаскивание на «✕» во время записи. -->
+    <string name="bubble_menu_hide">Скрыть</string>
+    <string name="bubble_stop_title">Остановить запись?</string>
+    <string name="bubble_stop_confirm">Остановить</string>
+    <string name="bubble_stop_cancel">Отмена</string>
     <string name="bubble_overlay_detail">Кнопке нужно разрешение «Поверх других приложений», чтобы показываться над другими приложениями. Разрешите Hex — и кнопка появится.</string>
     <string name="bubble_overlay_open">Открыть настройки</string>
     <string name="bubble_mic_detail">Кнопка диктует через микрофон, а доступа к нему у Hex пока нет. Разрешите в настройках приложения.</string>
@@ -678,5 +698,5 @@
     <string name="bubble_notification">Hex RU: кнопка диктовки</string>
     <string name="bubble_notification_text">Нажмите на кнопку, чтобы надиктовать. Удерживайте — меню.</string>
     <string name="bubble_notification_remove">Убрать</string>
-    <string name="bubble_menu_remove">Убрать кнопку</string>
+    <string name="bubble_menu_remove">Отключить кнопку</string>
 </resources>

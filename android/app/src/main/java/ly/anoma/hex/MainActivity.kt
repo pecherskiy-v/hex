@@ -129,6 +129,9 @@ class MainActivity : ComponentActivity() {
         val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         val startPage = if (savedInstanceState == null && !fromHistory) intent.getStringExtra(EXTRA_PAGE) else null
         intent.removeExtra(EXTRA_PAGE)
+        // The icon's shortcut «Показать кнопку диктовки» (res/xml/shortcuts.xml): the button comes back before the
+        // page draws. A relaunch from History must not show it again, as it must not open a page again.
+        DictationBubble.fromShortcut(this, intent, fresh = savedInstanceState == null && !fromHistory)
         // Debug builds only: am start --es cpu_capacity 300,300,1024,1024 (right after a force-stop, before any dictation)
         // rates the cores as given, so an emulator, which the kernel doesn't rate, keeps dictation's threads pinned.
         if (BuildConfig.DEBUG) intent.getStringExtra("cpu_capacity")?.let { given ->
@@ -155,6 +158,13 @@ class MainActivity : ComponentActivity() {
                     metered = metered, modelOffered = modelOffered, modelOfferedNow = { modelOffered = true })
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // The shortcut again while Hex is open: the button shown again, nothing else.
+        DictationBubble.fromShortcut(this, intent, fresh = true)
     }
 
     private fun dictate() {

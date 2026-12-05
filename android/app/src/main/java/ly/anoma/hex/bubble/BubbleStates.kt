@@ -20,6 +20,10 @@ internal sealed class BubbleState {
 /** What a tap on the button means. */
 internal enum class BubbleTap { Start, Stop, Nothing }
 
+/** What a try at hiding the button comes to: a recording asks first, so a drag onto ✕ never loses a dictation by
+ * accident; anywhere else the button simply goes. */
+internal enum class BubbleHide { Hide, Ask }
+
 /** The bubble's logic without Android: what a tap does in a state, how MicCapture's phases and notes move it, how
  * long a result stays and how the clock reads. */
 internal object BubbleStates {
@@ -47,6 +51,15 @@ internal object BubbleStates {
 
     /** The text is in: the bubble says it copied it. */
     fun text(text: String) = BubbleState.Copied(text)
+
+    /** A try at hiding the button: while it records, the question «Остановить запись?» comes first — what was heard
+     * is still to be transcribed, and only «Остановить» may end it. Idle, transcribing or showing a result, it hides. */
+    fun hide(state: BubbleState): BubbleHide =
+        if (state is BubbleState.Recording) BubbleHide.Ask else BubbleHide.Hide
+
+    /** Whether the keyboard's showing takes the button away in this state. Not while it records: the red button is
+     * the way to stop the microphone, and the keyboard must not take it away with the clock still running. */
+    fun hidesForIme(state: BubbleState) = state !is BubbleState.Recording
 
     /** How long a result stays on the bubble before the button is alone again. */
     fun settleMs(state: BubbleState): Long? = when (state) {

@@ -680,7 +680,27 @@
     <string name="history_deleted">Deleted</string>
     <!-- Плавающая кнопка диктовки: Labs' switch, what the button still needs, and its notification. -->
     <string name="bubble_dictation">Floating dictation button</string>
-    <string name="bubble_dictation_detail">A round button over other apps: tap to dictate and have the text copied, tap again to stop. Drag it to an edge; double-tap for History; hold it for its menu.</string>
+    <string name="bubble_dictation_detail">A round button over other apps: tap to dictate and have the text copied, tap again to stop. Drag it to an edge, or onto ✕ to hide it; double-tap for History; hold it for its menu.</string>
+    <!-- Labs › Прятать к краю через: the while the button may sit untouched before it becomes a strip at its edge. -->
+    <string name="bubble_dock">Dock to the edge after</string>
+    <string name="bubble_dock_detail">Without a touch for this long, the button moves to the nearest edge and becomes a translucent strip. A touch brings it back.</string>
+    <string name="bubble_dock_off">Off</string>
+    <string name="bubble_dock_5">5 seconds</string>
+    <string name="bubble_dock_15">15 seconds</string>
+    <!-- The button is hidden: what Labs says under the switch, and the three ways back — the Quick Settings tile, the
+         app's shortcut and the notification's action. -->
+    <string name="bubble_hidden_detail">The button is hidden. The Quick Settings tile «Dictation button», the app’s shortcut or the notification’s «Show button» brings it back.</string>
+    <string name="bubble_tile">Dictation button</string>
+    <string name="bubble_shortcut_short">Show button</string>
+    <string name="bubble_shortcut_long">Show dictation button</string>
+    <string name="bubble_notification_hidden">Hex RU: dictation button hidden</string>
+    <string name="bubble_notification_hidden_text">Hidden until you show it again. The Quick Settings tile and the app’s shortcut bring it back too.</string>
+    <string name="bubble_notification_show">Show button</string>
+    <!-- The hold's menu and the question a drag onto ✕ asks while recording. -->
+    <string name="bubble_menu_hide">Hide</string>
+    <string name="bubble_stop_title">Stop recording?</string>
+    <string name="bubble_stop_confirm">Stop</string>
+    <string name="bubble_stop_cancel">Cancel</string>
     <string name="bubble_overlay_detail">The button needs «Display over other apps» to show over other apps. Allow Hex there and the button appears.</string>
     <string name="bubble_overlay_open">Open the setting</string>
     <string name="bubble_mic_detail">The button dictates through the microphone, which Hex has no access to yet. Allow it in the app’s settings.</string>
@@ -688,5 +708,5 @@
     <string name="bubble_notification">Hex RU: dictation button</string>
     <string name="bubble_notification_text">Tap the button to dictate. Hold it for its menu.</string>
     <string name="bubble_notification_remove">Remove</string>
-    <string name="bubble_menu_remove">Remove button</string>
+    <string name="bubble_menu_remove">Turn off button</string>
 </resources>

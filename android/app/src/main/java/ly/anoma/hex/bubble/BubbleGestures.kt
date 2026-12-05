@@ -27,6 +27,8 @@ internal class BubbleGestures(private val slop: Float) {
     private var downY = 0f
     private var downAt = 0L
     private var pressed = false
+    /** A finger is down on the button now: not a moment to dock it. */
+    val isPressed get() = pressed
     private var moved = false
     private var held = false
     private var dragging = false
