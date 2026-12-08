@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
 /** The keyboard's root view: the strip, then the keys or the Hex menu in their place, all on one board —
  * full width until Settings › Оформление › One-handed narrows it to a side, the arrow that gives it its
  * width back beside it. */
-internal class KeyboardView(context: Context, private val ime: HexKeyboard) : FrameLayout(context), KeyboardSurface {
+internal class KeyboardView(context: Context, private val ime: HexKeyboard) : FrameLayout(context), KeyboardSurface,
+    TranslatorHost {
     /** Settings › Оформление › Theme as these keys were built: a whole-board theme. Another choice builds a new view. */
     private val theme = ime.feedback.theme
     /** Settings › Оформление › Keyboard background as these keys were built: the theme's own board, a colour of
@@ -117,6 +118,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         }
         addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         board.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, strip.stripHeight))
+        ime.translator.attach(board, paints, this)
         board.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
         board.addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keys.menuHeight))
@@ -246,12 +248,47 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     fun openMoreMenu(): Boolean { openMenu(); val opened = menu.visibility == VISIBLE; if (opened) menu.more(); return opened }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
+    /** Translator mode's language panel: in the whole keyboard's place — the strip, the translator's bar and
+     * the keys gone, at the height they had, as the emoji panel keeps the window's height. */
+    override fun openTranslatorPanel() {
+        if (strip.recording) return
+        val panel = ime.translator.languagesPanel ?: return
+        closeEmoji(); closeMenu()
+        ime.engine.clearForDictation()
+        val params = panel.layoutParams as LinearLayout.LayoutParams
+        params.height = if (board.height > 0) board.height else strip.stripHeight + keys.menuHeight + ime.translator.barHeight()
+        panel.layoutParams = params
+        strip.visibility = GONE; keys.visibility = GONE; menu.visibility = GONE
+        ime.translator.barShown(false)
+        panel.visibility = VISIBLE
+        panel.opened()
+    }
+    /** «Готово» on the panel: the keys and the strip come back. */
+    override fun closeTranslatorPanel() {
+        val panel = ime.translator.languagesPanel ?: return
+        if (panel.visibility != VISIBLE) return
+        panel.visibility = GONE
+        panel.closed()
+        strip.visibility = VISIBLE; keys.visibility = VISIBLE
+        ime.translator.barShown(true)
+        strip.choosing = false
+        ime.engine.configureTyping(keepWord = true)
+        strip.update()
+    }
     fun openAccents(accents: List<String>, from: View) {
         openMenu(); if (menu.visibility != VISIBLE) return
         heldAt = IntArray(2).also(from::getLocationInWindow).let { intArrayOf(it[0] + from.width / 2, it[1] + from.height / 2) }
         menu.accents(accents) { accent -> closeMenu(); ime.engine.type(accent) }
     }
     fun backInMenu() { if (menu.visibility == VISIBLE) menu.back() }
+    /** System Back while the language panel takes the keyboard's place: the panel closes and the keys come back, as
+     * «Готово» does. False when the panel isn't shown, and Back goes on to Android, which hides the keyboard. */
+    fun backFromTranslatorPanel(): Boolean {
+        val panel = ime.translator.languagesPanel ?: return false
+        if (panel.visibility != VISIBLE) return false
+        closeTranslatorPanel()
+        return true
+    }
     /** [configure] false: the caller sets typing up next (a new field), so the keys are drawn once. */
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
@@ -297,7 +334,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     fun setLevel(value: Float) = strip.setLevel(value)
     fun cancelGestures() { strip.cancelGestures(); keys.cancelGestures() }
     /** The editor went away: the next one starts on the letters. */
-    fun reset() { heldAt = null; closeMenu(); closeEmoji() }
+    fun reset() { heldAt = null; closeMenu(); closeEmoji(); closeTranslatorPanel() }
 }
 
 /** The parts of Settings › Оформление's look that draw no colour of their own: the letters' size, the keys'

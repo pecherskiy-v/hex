@@ -119,6 +119,10 @@ Hex RU is a Russian-first fork of Hex. What it adds:
 - Russian ЙЦУКЕН layout with long-press symbols, Russian interface.
 - On-device dictation with Fluid Speech Pro (Russian + English, punctuation),
   downloaded on first launch; or a network server on your LAN.
+- Translator mode: translate as you type or dictate, on the phone with
+  [Google ML Kit Translation](https://developers.google.com/ml-kit/language/translation) (all of its languages,
+  a model per language, downloaded over Wi-Fi only by default; [Cloud Translation](https://cloud.google.com/translate)),
+  or by the network server's Ollama. THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE.
 - Appearance: themes, key constructor (shape, colour, transparency), photo background,
   key sounds and vibration, separate letter and number sizes.
 - Top row you arrange yourself, space-hold to dictate, space-swipe to switch language,
@@ -165,6 +169,10 @@ Hex RU — русская версия Hex. Что добавлено:
 - Русская раскладка ЙЦУКЕН с символами по удержанию, интерфейс на русском.
 - Диктовка прямо на телефоне моделью Fluid Speech Pro (русский и английский, с пунктуацией),
   модель скачивается при первом запуске; или сервер распознавания в домашней сети.
+- Режим переводчика: перевод набранного и надиктованного прямо на телефоне через
+  [Google ML Kit Translation](https://developers.google.com/ml-kit/language/translation) (все его языки,
+  модель на каждый язык, по умолчанию скачивается только по Wi-Fi; [Cloud Translation](https://cloud.google.com/translate)),
+  или через Ollama на сервере в домашней сети. THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE.
 - Оформление: темы, конструктор клавиш (форма, цвет, прозрачность), фото на фоне,
   звук и вибрация, отдельные размеры букв и цифр.
 - Верхняя строка настраивается, удержание пробела — диктовка, свайп по пробелу — смена языка,

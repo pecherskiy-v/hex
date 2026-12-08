@@ -6,6 +6,7 @@ plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.android.gms.oss-licenses-plugin")
 }
 
 // Resolve the key relative to its private properties file, never to a checked-in path.
@@ -205,6 +206,11 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     // The daily look for a new original Hex (Settings › Приватность), one WorkManager day on a network.
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Translator mode's fallback when the home server doesn't answer: on-device translation, packs downloaded once.
+    implementation("com.google.mlkit:translate:17.0.3")
+    // Settings › Приватность › Лицензии открытого ПО: Google's screen for the licence list the oss-licenses-plugin
+    // gathers (third_party_licenses). 17.3.0 is the last release without Compose 1.10 and Kotlin 2.2 of its own.
+    implementation("com.google.android.gms:play-services-oss-licenses:17.3.0")
     testImplementation("junit:junit:4.13.2")
     // Runs the keyboard's views in unit tests (the strip's recording bar), reading the app's own resources.
     testImplementation("org.robolectric:robolectric:4.14.1")

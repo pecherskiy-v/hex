@@ -56,6 +56,11 @@
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/words_files" />
         </provider>
+        <!-- Settings › Приватность › Лицензии открытого ПО: Google's screen for the licence list the oss-licenses-plugin
+             gathers at build time (res/raw/third_party_licenses). It is an AppCompat activity and would take the app's
+             own theme, so it gets an AppCompat one, following the phone's light or dark. -->
+        <activity android:name="com.google.android.gms.oss.licenses.OssLicensesMenuActivity"
+            android:theme="@style/Theme.AppCompat.DayNight" />
         <service android:name=".keyboard.HexKeyboard" android:label="@string/app_name"
             android:theme="@style/HexIme" android:exported="true"
             android:permission="android.permission.BIND_INPUT_METHOD">

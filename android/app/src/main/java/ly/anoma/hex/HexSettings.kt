@@ -86,6 +86,9 @@ import ly.anoma.hex.keyboard.KeyShape
 import ly.anoma.hex.keyboard.KeyboardLetters
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardPhoto
+import ly.anoma.hex.keyboard.MlKitModels
+import ly.anoma.hex.keyboard.TranslateLanguages
+import ly.anoma.hex.keyboard.TranslatorOptions
 import ly.anoma.hex.keyboard.KeyboardTheme
 import ly.anoma.hex.keyboard.KeyboardHeight
 import ly.anoma.hex.keyboard.OneHand
@@ -115,6 +118,7 @@ import ly.anoma.hex.words.WordReplacementsPage
 import ly.anoma.hex.words.WordsFilePage
 import ly.anoma.hex.words.WordsRows
 import ly.anoma.hex.words.WordsStore
+import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,11 +135,11 @@ private enum class Page(val title: Int) {
     Themes(R.string.theme), Background(R.string.background), KeyForge(R.string.key_forge), OwnHolds(R.string.own_holds),
     SoundSet(R.string.sound_set),
     DictationLength(R.string.dictation_limit), Dictionary(R.string.settings_personal_dictionary),
-    NetworkServer(R.string.network_server);
+    NetworkServer(R.string.network_server), TranslateLanguages(R.string.settings_translate_languages);
     val parent get() = when (this) {
         Diagnostics -> Labs
         Language, Styles, Replacements, WordsFile, DictationLength, NetworkServer -> Dictation
-        Dictionary -> Keyboard
+        Dictionary, TranslateLanguages -> Keyboard
         TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds, SoundSet -> Appearance
         Layout, EmojiPlace -> Keyboard
         Policy, Licences -> Privacy
@@ -188,6 +192,7 @@ internal val StripTool.label get() = when (this) {
     StripTool.Clipboard -> R.string.keyboard_menu_clipboard
     StripTool.Settings -> R.string.keyboard_tool_settings
     StripTool.Undo -> R.string.keyboard_tool_undo
+    StripTool.Translate -> R.string.translator_button
     StripTool.ArrowsSide -> R.string.top_row_arrows_side
     StripTool.ArrowsUpDown -> R.string.top_row_arrows_up_down
     StripTool.Gap -> R.string.top_row_gap
@@ -691,6 +696,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.settings_personal_dictionary), stringResource(R.string.settings_personal_dictionary_detail),
                                 action = { open(Page.Dictionary) })
                             Rule(); Toggle(stringResource(R.string.settings_popups), stringResource(R.string.settings_popups_detail), popups) { typing.popups = it }
+                            // The translator's language models: what is on the phone, each deletable, and the
+                            // Wi-Fi-only switch for their downloads.
+                            Rule(); Entry(stringResource(R.string.settings_translate_languages),
+                                stringResource(R.string.settings_translate_languages_detail),
+                                action = { open(Page.TranslateLanguages) })
                         }
                         // With Labs › Keyboard › Test keyboard on Home, the field is on Home instead.
                         if (!testOnHome) PracticeCard(practice) { practice = it }
@@ -821,6 +831,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             Entry(stringResource(R.string.settings_privacy_policy), action = { open(Page.Policy) })
                             Rule(); Entry(stringResource(R.string.settings_licences), action = { open(Page.Licences) })
+                            // Every library the app is built with, as the oss-licenses-plugin lists them at build time.
+                            Rule(); Entry(stringResource(R.string.settings_oss_licences), action = {
+                                OssLicensesMenuActivity.setActivityTitle(context.getString(R.string.settings_oss_licences))
+                                context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
+                            })
                         }
                     }
                     Page.Report -> ReportProblemPage()
@@ -1076,6 +1091,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                     }
+                    // Settings › Keyboard › Translation languages: the packs on this phone, each deletable, and
+                    // the Wi-Fi-only switch, on by default.
+                    Page.TranslateLanguages -> TranslateLanguagesPage(context, revision)
                     // Settings › Keyboard › Личный словарь: Hex's own screen for Android's personal dictionary.
                     Page.Dictionary -> DictionaryPage(context)
                     // Settings › Dictation › Network server's own page: the protocol, the host and the port.
@@ -1385,6 +1403,51 @@ private fun percent(state: FluidModelState.Downloading): Int =
     else -> R.string.dictionary_language_all
 })
 
+/** Settings › Keyboard › Языки перевода: what the translator has on this phone, each model with its size
+ * and deletable, plus the switch that keeps downloads on Wi-Fi (on by default). */
+@Composable private fun TranslateLanguagesPage(context: Context, revision: Int) {
+    val options = remember { TranslatorOptions(context) }
+    val locale = LocalConfiguration.current.locales[0]
+    var wifiOnly by remember(revision) { mutableStateOf(options.wifiOnly) }
+    // null: still reading; the read repeats after every delete.
+    var models by remember { mutableStateOf<List<Pair<String, Long?>>?>(null) }
+    var changed by remember { mutableStateOf(0) }
+    LaunchedEffect(changed) {
+        models = withContext(Dispatchers.IO) {
+            val store = MlKitModels(context)
+            store.downloaded().sorted().map { it to store.size(it) }
+        }
+    }
+    // The language whose model is being deleted, once the person confirms.
+    var deleting by remember { mutableStateOf<String?>(null) }
+    Label(stringResource(R.string.settings_translate_languages_detail), muted = true, size = 14, lines = Int.MAX_VALUE)
+    Card(Modifier.padding(top = 8.dp)) {
+        Toggle(stringResource(R.string.settings_translate_wifi_only), stringResource(R.string.settings_translate_wifi_only_detail), wifiOnly) {
+            options.wifiOnly = it; wifiOnly = it
+        }
+    }
+    Label(stringResource(R.string.settings_translate_models), muted = true, size = 14, mod = Modifier.padding(start = 16.dp, top = 8.dp))
+    Card(Modifier.padding(top = 8.dp)) {
+        val shown = models
+        if (shown != null && shown.isEmpty()) Label(stringResource(R.string.settings_translate_models_empty), size = 14, muted = true,
+            lines = Int.MAX_VALUE, mod = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        shown?.forEachIndexed { i, (code, size) ->
+            if (i != 0) Rule()
+            val name = TranslateLanguages.of(code)?.name(locale) ?: code
+            val weight = if (size != null) stringResource(R.string.settings_translate_model_size, size / 1_000_000)
+                else stringResource(R.string.settings_translate_model_size_approx)
+            if (deleting == code) Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label(stringResource(R.string.settings_translate_delete_confirm, name), size = 14, lines = 3, mod = Modifier.weight(1f))
+                Action(stringResource(R.string.words_cancel)) { deleting = null }
+                Action(stringResource(R.string.settings_translate_delete)) {
+                    deleting = null
+                    // The list reads again once the store has answered.
+                    MlKitModels(context).delete(code) { changed++ }
+                }
+            } else Entry(name, weight, action = { deleting = code })
+        }
+    }
+}
 /** Settings › Keyboard › Личный словарь: Android's own personal dictionary — the words, their shortcuts and
  * their languages — searched, added, changed and deleted here, as Hex being the enabled keyboard allows.
  * Where Android refuses the read (Hex not the enabled keyboard), the words say so and the system's own

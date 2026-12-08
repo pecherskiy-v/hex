@@ -283,6 +283,7 @@
     <string name="upstream_notice_text">The base of Hex RU: %1$s</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_licences">Open-source licences</string>
+    <string name="settings_oss_licences">Open-source software licences</string>
     <string name="settings_labs">Labs</string>
     <string name="labs_dictation">Dictation</string>
     <!-- Labs › Dictation › Learn from my fixes: word pairs, counts and when each fix was last made, never
@@ -569,4 +570,53 @@
     <string name="quick_hint">Speak, then tap Finish dictation</string>
     <string name="quick_copied">Copied. Paste it where you were typing.</string>
     <string name="quick_close">Close</string>
+    <string name="translator_button">Translate</string>
+    <string name="translator_translate">Translate</string>
+    <string name="translator_off">Turn translator off</string>
+    <string name="translator_pair">Languages %1$s. Tap: choose languages, hold: swap</string>
+    <string name="translator_hint">Type or dictate, then Translate</string>
+    <string name="translator_working">Translating…</string>
+    <string name="translator_nothing">Nothing to translate</string>
+    <string name="translator_failed">Couldn\'t translate: no server and no phone language pack</string>
+    <string name="translator_from_server">Server: %1$s</string>
+    <string name="translator_from_phone">Phone: %1$s</string>
+    <!-- Translator mode's language panel: two columns, a search by name, the pairs used lately, each language's
+         pack, and Google's attribution. -->
+    <string name="translator_languages_title">Translation languages</string>
+    <string name="translator_done">Done</string>
+    <string name="translator_from">From</string>
+    <string name="translator_to">To</string>
+    <string name="translator_swap">Swap the languages</string>
+    <string name="translator_search">Search by name</string>
+    <string name="translator_search_back">Back to the languages</string>
+    <string name="translator_search_clear">Clear the search</string>
+    <string name="translator_search_empty">No such language</string>
+    <string name="translator_pick_recent">%1$s. Tap to use this pair</string>
+    <string name="translator_language_row">%1$s, %2$s</string>
+    <string name="translator_downloaded">Downloaded</string>
+    <string name="translator_download_size">Download · ~30 MB</string>
+    <string name="translator_downloading">Downloading · %1$d%%</string>
+    <string name="translator_needed_models">Models needed: %1$s</string>
+    <string name="translator_model_ok">%1$s ✓</string>
+    <string name="translator_model_missing">%1$s — download</string>
+    <string name="translator_model_downloading">%1$s — downloading %2$d%%</string>
+    <string name="translator_no_wifi">No Wi-Fi. Download the model over mobile data?</string>
+    <string name="translator_download_anyway">Download</string>
+    <string name="translator_cancel">Cancel</string>
+    <string name="translator_attribution_full">Powered by Google Translate</string>
+    <string name="translator_button_google">Translate with Google</string>
+    <!-- Google's translation disclaimer, verbatim and in capitals as Google requires (ML Kit's terms, and the
+         attribution page cloud.google.com/translate/attribution): small, at the foot of the languages panel. -->
+    <string name="translator_disclaimer" translatable="false">THIS SERVICE MAY CONTAIN TRANSLATIONS POWERED BY GOOGLE. GOOGLE DISCLAIMS ALL WARRANTIES RELATED TO THE TRANSLATIONS, EXPRESS OR IMPLIED, INCLUDING ANY WARRANTIES OF ACCURACY, RELIABILITY, AND ANY IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.</string>
+    <!-- Settings › Keyboard › Translation languages. -->
+    <string name="settings_translate_languages">Translation languages</string>
+    <string name="settings_translate_languages_detail">The language models on this phone, their size, and Wi-Fi-only downloads.</string>
+    <string name="settings_translate_models">Downloaded models</string>
+    <string name="settings_translate_models_empty">No language models yet. Open the translator in the keyboard and choose a language.</string>
+    <string name="settings_translate_model_size">%1$s MB</string>
+    <string name="settings_translate_model_size_approx">≈30 MB</string>
+    <string name="settings_translate_delete">Delete</string>
+    <string name="settings_translate_delete_confirm">Delete the %1$s model? You can download it again.</string>
+    <string name="settings_translate_wifi_only">Download over Wi-Fi only</string>
+    <string name="settings_translate_wifi_only_detail">Off, language models can also download over mobile data. Each is about 30 MB.</string>
 </resources>
