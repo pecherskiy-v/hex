@@ -932,9 +932,8 @@ final class FullKeyboardView: UIView {
         // after a corrected word can still put it back; keep literal, swipe readings, next
         // words and the finished word's emoji go. Autocorrect still reads
         // `engine.suggestions`, never this.
-        if hidesWordSuggestions {
-            suggestions = suggestions.filter { $0.kind == .revert }
-        }
+        suggestions = WordSuggestionsGate.shown(suggestions, enabled: !hidesWordSuggestions, field: engine.field,
+                                                secure: routedTarget.document.isSecureTextEntry == true)
         stripView.update(
             suggestions: suggestions,
             showsUndo: lastDictation != nil,

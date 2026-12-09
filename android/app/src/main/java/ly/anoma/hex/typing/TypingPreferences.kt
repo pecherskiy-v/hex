@@ -76,6 +76,12 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var localCurrency: Boolean
         get() = prefs.getBoolean(LOCAL_CURRENCY, false)
         set(value) { prefs.edit().putBoolean(LOCAL_CURRENCY, value).apply() }
+    /** Settings › Keyboard › Word suggestions: while a word is typed the strip offers whole words to finish it,
+     * and next words after one. On by default; off, the strip keeps its tools. Never in password, email or
+     * address fields ([WordSuggestions]). */
+    var wordSuggestions: Boolean
+        get() = prefs.getBoolean(WORD_SUGGESTIONS, true)
+        set(value) { prefs.edit().putBoolean(WORD_SUGGESTIONS, value).apply() }
     /** Labs › Keyboard › Emoji suggestions: the word being typed's emoji in the strip, off by default. */
     var emojiSuggestions: Boolean
         get() = prefs.getBoolean(EMOJI_SUGGESTIONS, false)
@@ -319,6 +325,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val NUMBER_ROW = "numberRow"
         const val LOCAL_CURRENCY = "localCurrency"
         const val EMOJI_SUGGESTIONS = "emojiSuggestions"
+        const val WORD_SUGGESTIONS = "wordSuggestions"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"
         const val MARKS_TAKE_FIX_SPACE = "marksTakeFixSpace"

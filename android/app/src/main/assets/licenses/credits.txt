@@ -87,3 +87,15 @@ probabilities into HXTM v3. The capitalization list is the share of
 each word the Brazilian counts write with a capital first letter. The validity list holds Brazil's
 spellings outside the model and Portugal's own spellings from the Portuguese counts, each word's
 count quantized to a cost. Hex's own chat words (such as vc, pra and tá) were written for Hex.
+
+Russian keyboard language model (ru.hextm), the word suggestions on the Russian keys: word and
+word-pair counts from the Leipzig Corpora Collection's downloadable Russian corpora
+(rus_news_2023_1M, rus_wikipedia_2021_1M and rus-ru_web-public_2019_1M), Leipzig University and
+the Saxon Academy of Sciences and Humanities in Leipzig: D. Goldhahn, T. Eckart and U. Quasthoff,
+Building Large Monolingual Dictionaries at the Leipzig Corpora Collection: From 100 to 200
+Languages, LREC 2012. https://wortschatz-leipzig.de/en/download
+Under Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
+Full licence: cc-by-4.0.txt.
+Changes: lowercased the sentences, counted Cyrillic words (seen at least three times; the 100,000
+commonest kept) and the pairs of neighbouring words, selected informative pairs and quantized
+probabilities into HXTM v3 (android/benchmark/typing/build-russian-model.py).

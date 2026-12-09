@@ -336,6 +336,14 @@ struct KeyboardSettingsPage: View {
                     SettingsDivider()
 
                     SettingsToggleRow(
+                        title: String(localized: "Word suggestions"),
+                        detail: String(localized: "Whole words above the keys as you type. Never in password, email or address fields."),
+                        isOn: binding(\.wordSuggestions)
+                    )
+
+                    SettingsDivider()
+
+                    SettingsToggleRow(
                         title: String(localized: "Emoji suggestions"),
                         detail: String(localized: "Suggests 😭 as you type cry"),
                         isOn: binding(\.emojiSuggestions)

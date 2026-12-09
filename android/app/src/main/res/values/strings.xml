@@ -221,6 +221,8 @@
     <string name="hex_key_place_needs_arrows">Turn on the arrows ← → above</string>
     <string name="hex_key_place_hidden">Hidden</string>
     <string name="hex_key_place_only_menu">Dictation will be available only from Enter’s menu</string>
+    <string name="settings_word_suggestions">Word suggestions</string>
+    <string name="settings_word_suggestions_detail">While you type a word, whole words to finish it show above the keys. Never in password, email or address fields.</string>
     <string name="settings_autocorrect">Autocorrect</string>
     <string name="settings_autocorrect_detail">Fixes typos when you press space</string>
     <string name="settings_spatial">Spatial autocorrect</string>
