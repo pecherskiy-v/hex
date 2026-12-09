@@ -1499,7 +1499,7 @@ Selected mode                            // replaces Global's rewrite and transf
   -> Labs > Neutral voice, in a mode that opts in  // macOS; replaces the rewrite and cleanup; transformations still run
   -> Labs > Rewrite by voice's phrase          // Labs off, or no phrase, processes as before
      -> one spoken instruction replaces the rewrite, with the mode's model and deadline (labs.md)
-  -> OpenCode transformation             // optional provider-backed rewrite; an unset model is Hex's ranked pick, shown Automatic
+  -> Rewrite                             // optional; OpenCode by default, or Ollama with Labs > Local rewrite
   -> Dictation style                     // Labs › Dictation style on: Polished, Casual, Notes, or Verbatim, after the rewrite and before transformations (labs.md)
   -> Transformations                     // ordered text chain
   -> Paste or Send
@@ -2184,6 +2184,21 @@ Checks: `policy::tests`, `a_managed_lock_reads_off_and_never_rewrites_the_saved_
 redirect off the computer and a non-loopback address both fail before
 connecting). Not yet observed: a real configuration profile on a managed Mac,
 or the managed rows in the window.
+
+## Process Text With Modes
+
+OpenCode is the default rewrite provider. Enable Labs › Local rewrite and set
+`dictation_processing.rewrite.provider` to `local` to send the same rewrite
+prompt directly to the configured Ollama server. A mode uses its
+`post_processing.model` as the Ollama model name, or the configured default
+model when the field is empty. The default `local_base_url` is
+`http://127.0.0.1:11434`. The other defaults are `ministral-3:3b`, a 300 ms
+connection timeout, and a 30-minute model keep-alive.
+
+If the connection fails, the server returns an error or unusable text, the
+mode's rewrite deadline expires, or the request is cancelled, the rewrite
+stage preserves its input. Selecting `local` with the lab off also preserves
+the stage's input. Hex sends one request to the configured endpoint per rewrite.
 
 ## Other Platforms And Consumers
 

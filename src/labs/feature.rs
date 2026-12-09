@@ -130,7 +130,9 @@ macro_rules! define_features {
             pub const fn lock(self) -> Option<crate::policy::Lock> {
                 match self {
                     Self::Meetings => Some(crate::policy::Lock::Meetings),
-                    Self::VoicePrompt => Some(crate::policy::Lock::OpenCodeProcessing),
+                    Self::VoicePrompt | Self::LocalRewrite => {
+                        Some(crate::policy::Lock::OpenCodeProcessing)
+                    }
                     _ if matches!(self.group(), Group::Annotate) => {
                         Some(crate::policy::Lock::Annotate)
                     }
@@ -213,6 +215,13 @@ define_features! {
     MoreDictationShortcuts => labs(more_dictation_shortcuts), "more-dictation-shortcuts", Shortcuts, Everyone, MACOS, 20261109;
     PauseMenu => labs(pause_menu), "pause-menu", Shortcuts, Everyone, MACOS, 20261110;
     VoicePrompt => labs(voice_prompt), "voice-prompt", Output, Everyone, EVERY, 20261112, extra: ["labs.voice_prompt_phrase"];
+    LocalRewrite => labs(local_rewrite), "local-rewrite", Output, Everyone, EVERY, 20261209, extra: [
+        "dictation_processing.rewrite.provider",
+        "dictation_processing.rewrite.local_base_url",
+        "dictation_processing.rewrite.local_default_model",
+        "dictation_processing.rewrite.local_connect_timeout_ms",
+        "dictation_processing.rewrite.local_keep_alive",
+    ];
     CopyCaptureZip => labs(copy_capture_zip), "copy-capture-zip", Annotate, Everyone, EVERY, 20261112;
     YoloMode => labs(yolo_mode), "yolo-mode", Output, Everyone, EVERY, 20261113, extra: ["labs.yolo_mode_apps"];
     CursorContext => labs(cursor_context), "cursor-context", Output, Everyone, MACOS, 20261113;

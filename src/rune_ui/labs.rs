@@ -908,6 +908,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
     // The Modes editor's card carries its pane.
     rows.push(row(Feature::ModesEditor, Some(Pane::Modes.icon())));
     rows.push(row(Feature::VoicePrompt, None));
+    rows.push(row(Feature::LocalRewrite, None));
     // macOS's Accessibility reads the text element's caret and nearby text.
     if caps.os == super::platform::Os::Macos {
         rows.push(Row {
@@ -1139,6 +1140,7 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::SpeakersOnly => "lab-speakers-only",
         Feature::KeepMicrophoneOpen => "lab-keep-microphone-open",
         Feature::VoicePrompt => "lab-voice-prompt",
+        Feature::LocalRewrite => "lab-local-rewrite",
         Feature::CursorContext => "lab-cursor-context",
         Feature::StopPhrase => "lab-stop-phrase",
         Feature::ConfirmLongCancels => "lab-confirm-long-cancels",

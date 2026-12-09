@@ -1412,6 +1412,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Call recording controls on GNOME", "Hívásfelvétel-vezérlők GNOME-on"),
     ("Annotate last 15 seconds", "Utolsó 15 másodperc annotálása"),
     ("Dictation for a command", "Diktálás egy parancshoz"),
+    ("Local rewrite", "Helyi átfogalmazás"),
+    ("Allow dictation rewrites through a configured Ollama server", "Diktálások átfogalmazásának engedélyezése beállított Ollama-kiszolgálón"),
     ("Rewrite by voice", "Átfogalmazás hanggal"),
     ("Copy a capture as one file", "Rögzítés másolása egy fájlként"),
     ("Tab completion for hex", "Tab-kiegészítés a hexhez"),

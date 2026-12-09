@@ -37,7 +37,8 @@ mod typing_speed;
 #[cfg(hex_capture)]
 pub use capture::*;
 pub use dictation_processing::{
-    DictationMode, DictationPostProcessing, DictationProcessingSettings,
+    DictationMode, DictationPostProcessing, DictationProcessingSettings, RewriteProvider,
+    RewriteSettings,
 };
 pub use extra_shortcuts::*;
 pub use home_assistant::*;

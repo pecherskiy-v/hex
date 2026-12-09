@@ -1423,6 +1423,8 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Call recording controls on GNOME", "Commandes d'enregistrement d'appel sous GNOME"),
     ("Annotate last 15 seconds", "Les 15 dernières secondes dans Annotate"),
     ("Dictation for a command", "Dictée pour une commande"),
+    ("Local rewrite", "Réécriture locale"),
+    ("Allow dictation rewrites through a configured Ollama server", "Autoriser la réécriture des dictées via un serveur Ollama configuré"),
     ("Rewrite by voice", "Réécrire à la voix"),
     ("Copy a capture as one file", "Copier une capture en un fichier"),
     ("Tab completion for hex", "Complétion de hex avec Tab"),

@@ -783,6 +783,19 @@
       "title": "Rewrite by voice"
     },
     {
+      "added": "2026-12-09",
+      "group": "output",
+      "groupTitle": "Output",
+      "id": "local-rewrite",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Allow dictation rewrites through a configured Ollama server",
+      "title": "Local rewrite"
+    },
+    {
       "added": "2026-11-13",
       "group": "output",
       "groupTitle": "Output",

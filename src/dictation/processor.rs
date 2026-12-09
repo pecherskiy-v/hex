@@ -1,11 +1,12 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use color_eyre::eyre::{Result, WrapErr, eyre};
 use serde::{Deserialize, Serialize};
 
-use crate::app_settings::DictationStyle;
+use crate::app_settings::{DictationStyle, RewriteProvider, RewriteSettings};
 use crate::desktop::opencode_service::Service;
 use crate::dictation::context::{ContextSelector, ContextSnapshot};
 use crate::dictation::numbers::numbers_only;
@@ -13,6 +14,7 @@ use crate::dictation::text_replacements::ReplacementSet;
 use crate::dictation::vocabulary::VocabularyEntry;
 
 mod generation;
+mod local_generation;
 mod processed;
 
 pub use self::processed::{Processed, ProcessingObservation};
@@ -52,12 +54,13 @@ impl Source {
     }
 }
 
-/// The speech-only Labs steps, read once per processing run.
+/// The Labs switches used while processing text.
 #[derive(Clone, Copy, Debug, Default)]
 struct DictationLabs {
     spoken_formatting: bool,
     spoken_symbols: bool,
     filler_words: bool,
+    local_rewrite: bool,
     /// Labs › Dictation style's choice while on; None leaves the text as
     /// the corrections and rewrite wrote it.
     dictation_style: Option<DictationStyle>,
@@ -70,6 +73,7 @@ impl DictationLabs {
             spoken_formatting: crate::labs::spoken_formatting(),
             spoken_symbols: crate::labs::spoken_symbols(),
             filler_words: crate::labs::filler_words(),
+            local_rewrite: crate::labs::local_rewrite(),
             dictation_style: crate::labs::dictation_style(),
         }
     }
@@ -81,6 +85,7 @@ pub struct Profile {
     ai_enabled: bool,
     prompt: String,
     model: Option<Model>,
+    local_rewrite: Option<Arc<RewriteSettings>>,
     deadline: Duration,
     replacements: ReplacementSet,
     transformations: Vec<String>,
@@ -101,6 +106,7 @@ impl Profile {
             ai_enabled: false,
             prompt: prompt.into(),
             model: None,
+            local_rewrite: None,
             deadline: Duration::from_secs(30),
             replacements: ReplacementSet::default(),
             transformations: Vec::new(),
@@ -182,6 +188,25 @@ impl Profile {
         .speech(mode.speech.clone());
         profile.neutral_voice = mode.neutral_voice;
         profile
+    }
+
+    fn with_local_rewrite(
+        mut self,
+        mode: &crate::app_settings::DictationMode,
+        settings: &Arc<RewriteSettings>,
+    ) -> Self {
+        if settings.provider == RewriteProvider::Local {
+            let model = mode
+                .post_processing
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+                .unwrap_or_else(|| settings.local_default_model.trim());
+            self = self.model("local", model);
+            self.local_rewrite = Some(Arc::clone(settings));
+        }
+        self
     }
 
     /// Builds a runtime profile from persisted settings. A malformed model key
@@ -333,12 +358,14 @@ impl Profiles {
     pub(crate) fn from_settings(
         settings: &crate::app_settings::DictationProcessingSettings,
     ) -> Self {
-        let mut global = Profile::from_mode(&settings.default_mode);
+        let rewrite = Arc::new(settings.rewrite.clone());
+        let mut global = Profile::from_mode(&settings.default_mode)
+            .with_local_rewrite(&settings.default_mode, &rewrite);
         global.name = "Global".into();
         let replacements = std::mem::take(&mut global.replacements);
         let mut profiles = Self::new(global).global_replacements(replacements);
         for mode in &settings.modes {
-            let profile = Profile::from_mode(mode);
+            let profile = Profile::from_mode(mode).with_local_rewrite(mode, &rewrite);
             for application in &mode.applications {
                 let selector = if cfg!(target_os = "macos") {
                     ContextSelector::application(application.clone())
@@ -589,7 +616,14 @@ impl Profiles {
                 crate::dictation::voice_prompt::instruction(&corrected, phrase)
         {
             return with_style(
-                voice_prompt_processed(profile, &instruction, &corrected, context, cancelled),
+                voice_prompt_processed(
+                    profile,
+                    &instruction,
+                    &corrected,
+                    context,
+                    cancelled,
+                    labs.local_rewrite,
+                ),
                 style,
                 language,
             );
@@ -603,11 +637,11 @@ impl Profiles {
         if !profile.ai_enabled {
             tracing::info!(
                 profile = profile.name,
-                "dictation post-processing skipped: the OpenCode rewrite is off for this mode"
+                "dictation post-processing skipped: the rewrite is off for this mode"
             );
         }
         if !profile.ai_enabled || numbers_only {
-            // A mode with no OpenCode rewrite leaves the corrections alone
+            // A mode with no rewrite leaves the corrections alone
             // for one on-device pass; a mode that rewrites keeps its model.
             let (text, observation) = if profile.ai_enabled || source != Source::Dictation {
                 (corrected, None)
@@ -635,14 +669,8 @@ impl Profiles {
             ),
             source,
         );
-        let (text, observation) = generate_observed(
-            &prompt,
-            profile.model.as_ref(),
-            profile.deadline,
-            cancelled,
-            &profile.name,
-            Instant::now(),
-        );
+        let (text, observation) =
+            generate_observed(&prompt, profile, cancelled, labs.local_rewrite);
         let model = model_label(&observation);
         match &observation.fallback {
             None => tracing::info!(
@@ -694,6 +722,7 @@ fn voice_prompt_processed(
     corrected: &str,
     context: &ContextSnapshot,
     cancelled: &AtomicBool,
+    local_enabled: bool,
 ) -> Processed {
     use crate::dictation::voice_prompt::Instruction;
     if matches!(instruction, Instruction::Nothing) {
@@ -721,14 +750,7 @@ fn voice_prompt_processed(
     );
     // A voice prompt is one request: the mode's own rewrite never runs, even
     // while its switch is off, with its model and deadline when it names one.
-    let (text, observation) = generate_observed(
-        &request,
-        profile.model.as_ref(),
-        profile.deadline,
-        cancelled,
-        &profile.name,
-        Instant::now(),
-    );
+    let (text, observation) = generate_observed(&request, profile, cancelled, local_enabled);
     let model = model_label(&observation);
     match &observation.fallback {
         None => tracing::info!(
@@ -879,18 +901,24 @@ pub(crate) fn generate_text_with(
 /// observation.
 fn generate_observed(
     prompt: &str,
-    model: Option<&Model>,
-    deadline: Duration,
+    profile: &Profile,
     cancelled: &AtomicBool,
-    profile_name: &str,
-    started: Instant,
+    local_enabled: bool,
 ) -> (Option<String>, ProcessingObservation) {
-    observed(
-        generate_cancellable(prompt, model, deadline, cancelled),
-        model,
-        profile_name,
-        started.elapsed(),
-    )
+    let started = Instant::now();
+    let model = profile.model.as_ref();
+    let result = match (&profile.local_rewrite, model) {
+        (Some(settings), Some(model)) if local_enabled => {
+            local_generation::generate(prompt, &model.id, settings, profile.deadline, cancelled)
+                .map(|text| Generated {
+                    text,
+                    model: Some(model.clone()),
+                })
+        }
+        (Some(_), _) => Err(eyre!("Local rewrite requires the Local rewrite lab")),
+        (None, model) => generate_cancellable(prompt, model, profile.deadline, cancelled),
+    };
+    observed(result, model, &profile.name, started.elapsed())
 }
 
 /// The text and observation for one generation. The observation names the
@@ -2035,6 +2063,7 @@ mod tests {
             "rewrite this thanks",
             &context("Zed", None),
             &AtomicBool::new(false),
+            false,
         );
         assert_eq!(processed.text, "");
         assert!(processed.transformations.is_empty());
@@ -2047,6 +2076,7 @@ mod tests {
             spoken_formatting: true,
             spoken_symbols: true,
             filler_words: true,
+            local_rewrite: false,
             dictation_style: None,
         };
         let speech = "um first new line done comma thanks";
@@ -2206,6 +2236,7 @@ mod tests {
                 replacements: vec![pair("thank you", "cheers")],
                 ..Default::default()
             }],
+            ..Default::default()
         });
         let profile = profiles.select(&context("Notes", None));
         let labs = DictationLabs {
