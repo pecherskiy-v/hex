@@ -23,7 +23,8 @@ Start dictation                               // dictate.network-server
     ├── file=audio.wav, model (empty means whisper-1), response_format=json
     ├── language omitted for Auto; prompt = vocabulary terms, at most 800 characters
     ├── Optional Authorization: Bearer; redirects disabled
-    ├── Nonempty JSON {text: ...} or text/plain -> normal processing and paste
+    ├── Nonempty JSON {text: ...} or text/plain -> Vocabulary "Sounds like"
+    │   corrections (unless boost is Off) -> normal processing and paste
     └── Connection/timeout/HTTP/nonempty-text validation failure -> warn with reason
         ├── Selected installed local GGUF -> same clip, normal local transcription
         └── Missing/unavailable fallback, or its inference fails -> normal Hex error path

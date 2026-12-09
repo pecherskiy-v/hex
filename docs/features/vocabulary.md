@@ -124,6 +124,9 @@ Context prompt (Whisper incl. ivrit.ai, NB-Whisper and KB-Whisper, Qwen3-ASR, Qw
 ├── Prompt models such as Whisper and Qwen3-ASR, after a whole-clip run only:
 │   dictation, meetings, captures, and the local API; never a live stream's
 │   text
+├── Labs › Network server applies it after a whole-clip answer from the
+│   server. Its local fallback follows the selected fallback model's rule;
+│   live text is never corrected by this pass
 ├── Parakeet does it in the engine (above). Other models and Apple Speech
 │   don't: a model without a vocabulary slot never reads the list, so the
 │   Settings note and `hex status` stay accurate for them

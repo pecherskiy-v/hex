@@ -320,7 +320,7 @@ pub(crate) fn sounds_like_corrections() -> Option<SoundsLikeCorrections> {
 }
 
 /// `sounds_like_corrections` without the globals, with the boost check.
-fn corrections_for_boost(
+pub(crate) fn corrections_for_boost(
     boost: VocabularyBoost,
     entries: &[VocabularyEntry],
 ) -> Option<SoundsLikeCorrections> {
@@ -401,11 +401,11 @@ fn spelling_is_usable(spelling: &str) -> bool {
 }
 
 /// Replaces each listed "sounds like" spelling in `transcript` with its term.
-/// Called after a whole-clip run whose model read the vocabulary as a prompt
-/// (Whisper, Qwen3-ASR). Parakeet's engine already swaps the exact spelling,
-/// and a model with no vocabulary slot never read the list, so neither is
-/// corrected here. The text and its segments get every spelling; the timed
-/// words get only single-word spellings and keep their times.
+/// Called after a whole-clip run with a vocabulary prompt (Whisper, Qwen3-ASR)
+/// or a whole-clip answer from Network server. Parakeet's engine already swaps
+/// the exact spelling, and a model with no vocabulary slot never read the list,
+/// so neither is corrected here. The text and its segments get every spelling;
+/// the timed words get only single-word spellings and keep their times.
 pub(crate) fn correct_sounds_like(transcript: &mut transcribe_cpp::Transcript) {
     let Some(corrections) = sounds_like_corrections() else {
         return;
@@ -413,7 +413,10 @@ pub(crate) fn correct_sounds_like(transcript: &mut transcribe_cpp::Transcript) {
     correct(transcript, &corrections);
 }
 
-fn correct(transcript: &mut transcribe_cpp::Transcript, corrections: &SoundsLikeCorrections) {
+pub(crate) fn correct(
+    transcript: &mut transcribe_cpp::Transcript,
+    corrections: &SoundsLikeCorrections,
+) {
     transcript.text = corrections.phrases.replace(&transcript.text);
     for segment in &mut transcript.segments {
         segment.text = corrections.phrases.replace(&segment.text);
