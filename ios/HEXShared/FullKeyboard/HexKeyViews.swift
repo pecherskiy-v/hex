@@ -245,9 +245,8 @@ enum StripMotion {
     }
 }
 
-/// While recording, this replaces the suggestion strip only, so the keys stay put: a Dot
-/// Scope well that takes the rest of the strip, then ✕ and Done, ✓ where the Hex key was.
-/// With the Hex key on the left it mirrors: ✓, ✕, then the well.
+/// While recording, this replaces the suggestion strip only, so the keys stay put.
+/// ✕ sits to the left of the Dot Scope well, and ✓ takes the Hex key's place.
 @MainActor
 final class HexKeyRecordingPanel: UIView {
     var palette = FullKeyboardPalette(isDark: false) { didSet { if palette != oldValue { applyPalette() } } }
@@ -325,7 +324,7 @@ final class HexKeyRecordingPanel: UIView {
         currentPhase = phase
         showsSpinner = phase == .starting || phase == .processing
         scope.phase = phase
-        // The scope, then two round buttons, ✕ and ✓; while starting (waiting for the first
+        // While starting (waiting for the first
         // audio buffer) and while transcribing, ✓'s spot shows the spinner so there's one place
         // to look and no checkmark before the mic is live, while ✕ still cancels.
         doneButton.isPrimary = true
@@ -361,8 +360,7 @@ final class HexKeyRecordingPanel: UIView {
         setNeedsLayout()
     }
 
-    /// ✕ and ✓ at rest (shown), or gone: ✓ a little smaller in the Hex key's spot, and ✕ tucked
-    /// under it, so ✕ slides out from ✓ as it comes. With Reduce Motion they only fade.
+    /// ✕ and ✓ scale and fade in place. With Reduce Motion they only fade.
     func setControls(shown: Bool) {
         let moves = !StripMotion.reduced
         let s = StripMotion.controlScale
@@ -370,8 +368,7 @@ final class HexKeyRecordingPanel: UIView {
         doneButton.alpha = shown ? 1 : 0
         cancelButton.alpha = shown ? 1 : 0
         doneButton.transform = shown || !moves ? .identity : small
-        let tuck = doneButton.center.x - cancelButton.center.x
-        cancelButton.transform = shown || !moves ? .identity : CGAffineTransform(translationX: tuck, y: 0).scaledBy(x: s, y: s)
+        cancelButton.transform = shown || !moves ? .identity : small
         // The spinner in ✓'s spot leaves with it, into the Hex key's spot.
         doneSpinner.alpha = shown && showsSpinner ? 1 : 0
         doneSpinner.transform = shown || !moves ? .identity : small
@@ -450,7 +447,7 @@ final class HexKeyRecordingPanel: UIView {
             cancelRect = CGRect(x: doneRect.maxX + 6, y: rowY, width: rowH, height: rowH)
         } else {
             doneRect = CGRect(x: innerRight - rowH, y: rowY, width: rowH, height: rowH)
-            cancelRect = CGRect(x: doneRect.minX - 6 - rowH, y: rowY, width: rowH, height: rowH)
+            cancelRect = CGRect(x: innerLeft, y: rowY, width: rowH, height: rowH)
         }
         for (button, rect) in [(doneButton, doneRect), (cancelButton, cancelRect)] {
             button.bounds = CGRect(origin: .zero, size: rect.size)
@@ -460,8 +457,8 @@ final class HexKeyRecordingPanel: UIView {
 
         // No room for the style chip in the strip; the Hex key's menu sets the style.
         styleButton.isHidden = true
-        let wellLeft = hexOnLeading ? cancelRect.maxX + 6 : innerLeft
-        let wellRight = hexOnLeading ? innerRight : cancelRect.minX - 6
+        let wellLeft = cancelRect.maxX + 6
+        let wellRight = hexOnLeading ? innerRight : doneRect.minX - 6
         well.frame = CGRect(x: wellLeft, y: rowY, width: max(24, wellRight - wellLeft), height: rowH)
         scope.frame = well.bounds
     }
