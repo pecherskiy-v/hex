@@ -1,6 +1,7 @@
 package ly.anoma.hex.keyboard
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +90,32 @@ class KeyDesignsTest {
             val over = Contrast.blended(color, 127, 0xFF0D2036.toInt())
             assertTrue(Contrast.ratio(Contrast.inkOn(over), over) >= Contrast.ENOUGH)
         }
+    }
+
+    @Test fun thePaletteOffersBlackAndWhiteFirstOfItsColours() {
+        // «По умолчанию» ahead of them all is no colour at all, only in the palette the page draws;
+        // black and white come right after it, the basic pair before the hues.
+        assertEquals(0x000000, KeyDesigns.palette[0])
+        assertEquals(0xFFFFFF, KeyDesigns.palette[1])
+        assertEquals(0xDC2626, KeyDesigns.palette[2])
+    }
+
+    @Test fun aColourTakenBackKeepsTheAbsenceNotAThemeMatch() {
+        // A colour of one's own chosen, then «По умолчанию»: the fill is gone from what is kept — no
+        // "fill" written at all, never a colour that happens to match the theme — so the keys take the
+        // theme's colour again and move with it; the choice's other fields stand.
+        val chosen = KeyChoice(shape = KeyShape.Heart, fill = 0xFFDC2626.toInt())
+        val (kept, _) = KeyDesigns.parse(KeyDesigns.join(mapOf(KeyGroup.Letters to chosen), emptyMap()))
+        assertEquals(0xFFDC2626.toInt(), kept[KeyGroup.Letters]?.fill)
+        val takenBack = kept[KeyGroup.Letters]!!.copy(fill = null)
+        val json = KeyDesigns.join(mapOf(KeyGroup.Letters to takenBack), emptyMap())
+        assertFalse(json, json.contains("fill"))
+        val (read, _) = KeyDesigns.parse(json)
+        assertNull(read[KeyGroup.Letters]?.fill)
+        assertEquals(KeyShape.Heart, read[KeyGroup.Letters]?.shape)
+        // The label's ink the same way: taken back, nothing kept of it.
+        val inkBack = takenBack.copy(ink = null)
+        assertFalse(KeyDesigns.join(mapOf(KeyGroup.Letters to inkBack), emptyMap()).contains("ink"))
     }
 
     @Test fun aStarsPointsRunTipToTipAroundItsCentre() {

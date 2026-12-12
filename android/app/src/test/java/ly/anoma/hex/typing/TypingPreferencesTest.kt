@@ -14,6 +14,7 @@ import ly.anoma.hex.keyboard.StripTool
 import ly.anoma.hex.keyboard.TopRowTools
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -138,14 +139,28 @@ class TypingPreferencesTest {
         assertEquals(KeyboardBackground.Color, typing.background)
         typing.background = KeyboardBackground.Photo
         assertEquals(KeyboardBackground.Photo, typing.background)
-        // The colour choice's own colour, kept as the page writes it and read back opaque.
-        assertEquals(KeyboardBackground.FALLBACK_COLOR, typing.backgroundColor)
+        // The colour choice's own colour, kept as the page writes it and read back opaque — none of
+        // one's own while the page has never kept one, so the theme's board plays.
+        assertNull(typing.backgroundColor)
         typing.backgroundColor = 0xFF123456.toInt()
         assertEquals(0xFF123456.toInt(), typing.backgroundColor)
-        // A colour no one can read leaves the fallback.
+        // A colour no one can read reads as none of one's own.
         val memory = Memory()
         memory.values[TypingPreferences.BACKGROUND_COLOR] = "12 34"
-        assertEquals(KeyboardBackground.FALLBACK_COLOR, TypingPreferences(memory).backgroundColor)
+        assertNull(TypingPreferences(memory).backgroundColor)
+    }
+
+    @Test fun theBackgroundColourOfOneSOwnIsTakenBackAsTheKeySGone() {
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        // A colour kept writes its key; «По умолчанию» keeps the absence itself — the key gone, not a
+        // null or a colour matching the theme written — so the board follows the theme until a colour
+        // of one's own is kept again.
+        typing.backgroundColor = 0xFF123456.toInt()
+        assertTrue(memory.contains(TypingPreferences.BACKGROUND_COLOR))
+        typing.backgroundColor = null
+        assertNull(typing.backgroundColor)
+        assertFalse(memory.contains(TypingPreferences.BACKGROUND_COLOR))
     }
 
     @Test fun theThemeThatWasThePictureMovesToTheBackgroundOnce() {

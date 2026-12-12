@@ -214,6 +214,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Runs the keyboard's views in unit tests (the strip's recording bar), reading the app's own resources.
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // Runs Compose itself in unit tests (the settings pages): the rule that drives a composition, over Robolectric.
+    testImplementation(platform("androidx.compose:compose-bom:2025.05.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
     // The decode paths run on the JVM in tests, against the same model files the phone will have: the desktop
     // package's classes are the Android package's, so main's onnxruntime code resolves against them in tests.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")

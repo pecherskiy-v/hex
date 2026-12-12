@@ -224,10 +224,16 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
             return KeyboardBackground.of(prefs.getString(BACKGROUND, null))
         }
         set(value) { prefs.edit().putString(BACKGROUND, value.key).apply() }
-    /** Settings › Оформление › Keyboard background › Цвет: the board's own colour, written as #RRGGBB. */
-    var backgroundColor: Int
-        get() = prefs.getString(BACKGROUND_COLOR, null)?.let(KeyDesigns::color) ?: KeyboardBackground.FALLBACK_COLOR
-        set(value) { prefs.edit().putString(BACKGROUND_COLOR, "#%06X".format(value and 0xFFFFFF)).apply() }
+    /** Settings › Оформление › Keyboard background › Цвет: the board's own colour, written as #RRGGBB —
+     * null while none of one's own is kept (the key itself gone, not a colour that happens to match the
+     * theme), the theme's own board then, so it follows the theme as the keys' colours do. */
+    var backgroundColor: Int?
+        get() = prefs.getString(BACKGROUND_COLOR, null)?.let(KeyDesigns::color)
+        set(value) {
+            val edit = prefs.edit()
+            if (value == null) edit.remove(BACKGROUND_COLOR) else edit.putString(BACKGROUND_COLOR, "#%06X".format(value and 0xFFFFFF))
+            edit.apply()
+        }
     /** Settings › Оформление › Theme › Own photo: the veil's whole percents of black over the picture. */
     var photoDim: Int
         get() = prefs.getInt(PHOTO_DIM, 30)
