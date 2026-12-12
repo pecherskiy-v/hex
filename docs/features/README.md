@@ -3341,10 +3341,10 @@ Android keyboard -> English, Spanish, German, Bokmål, French and Italian typing
 ├── Keyboard > Height -> Extra short, Short, Mid-short, Normal (default), Mid-tall, Tall, Extra
 │   tall: 0.75 to 1.25 of the screen's row step, the gaps kept (Gboard 15.1's Resize spans
 │   0.69 to 1.62); touch targets, key centres and swipe follow the rows. InsertionTest.
-├── Labs › Keyboard › Hex key on the left (off, #2800) -> the strip's Hex key, ✕ and recording well
-│   mirror to its left end (`StripView.placeHexKey`, `TypingPreferences.hexKeyLeft`); hold, tap and
-│   slide work as on the right, the well grows rightwards out of ✓, and the idle row keeps its order.
-│   Off, the strip is laid out exactly as before. Checks: none automated; it was not compiled here (no
+├── Labs › Keyboard › Hex key on the left (off, #2800) -> the strip's Hex key moves to its left end
+│   (`StripView.placeHexKey`, `TypingPreferences.hexKeyLeft`); hold, tap and slide work as on the right.
+│   During dictation, ✕ sits to the left of the recording well and ✓ follows the Hex key's position.
+│   The idle row keeps its order. Checks: none automated; it was not compiled here (no
 │   Android SDK) and nothing was tried on a device or emulator. The repo has no Android CI.
 ├── Labs › Keyboard › Volume in the Hex menu (off, #2868) -> the Hex menu's Home page gets a Volume
 │   row that closes the menu and shows Android's own volume panel over the same field

@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * with Labs › Keyboard › Hex key on the left).
  * Idle it shows three suggestions (the likeliest, or the autocorrection in a small chip, in the
  * middle) or a hint and the Hex menu button. Dictating, the mark becomes ✓ and the strip becomes
- * the recording bar: the dot waveform's well grows out of it, with ✕ beside ✓. */
+ * the recording bar: the dot waveform's well grows out of it, with ✕ to the well's left. */
 internal class StripView(context: Context, private val ime: HexKeyboard, private val host: KeyboardView) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
@@ -281,7 +281,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
 
     /** The Hex key's place (Settings › Keyboard › Top row › Hex button): its usual one at the strip's end —
-     * right, where Gboard has its mic, or left for the other hand — where ✕ sits beside it and the recording
+     * right, where Gboard has its mic, or left for the other hand — where the recording
      * well grows out of it towards the other end; between the arrows ← and →, a key of their own line, the
      * recording bar then growing from the strip's middle; or hidden, its ✓ still coming for the dictation
      * itself. The idle row (hint, suggestions, menu key) keeps its order in whatever room the key leaves.
@@ -322,14 +322,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             marginStart = if (left) hexSide else otherSide; marginEnd = if (left) otherSide else hexSide
         }
         idleRow.layoutParams = (idleRow.layoutParams as LayoutParams).ends(side + hexEnd, side)
-        if (between) {
-            // The well grows out of the strip's middle, ✕ waiting at its start.
-            well.layoutParams = (well.layoutParams as LayoutParams).ends(side + px(KeyboardMetrics.GAP / 2), side + px(KeyboardMetrics.GAP / 2))
-            cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = Gravity.START }.ends(side, 0)
-        } else {
-            well.layoutParams = (well.layoutParams as LayoutParams).ends(
-                side + hexEnd + cancelWidth - (cancelWidth - pill) / 2 + dp(6), side + px(KeyboardMetrics.GAP / 2))
-            cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side + hexEnd, 0)
+        val cancelStart = side + if (left) hexEnd else 0
+        well.layoutParams = (well.layoutParams as LayoutParams).apply {
+            marginStart = cancelStart + cancelWidth - (cancelWidth - pill) / 2 + dp(6)
+            marginEnd = side + if (left || between) px(KeyboardMetrics.GAP / 2) else hexEnd + dp(6)
+        }
+        cancelKey.layoutParams = (cancelKey.layoutParams as LayoutParams).apply {
+            gravity = Gravity.START
+            marginStart = cancelStart
+            marginEnd = 0
         }
         if (!between) hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
         fitToolsLine(shownTools)
