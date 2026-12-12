@@ -210,6 +210,7 @@ impl Feature {
             Self::VoicePrompt => {
                 "Say \"rewrite this\" and then what you want; Hex redoes the text with the mode's AI model"
             }
+            Self::LocalRewrite => "Allow dictation rewrites through a configured Ollama server",
             Self::CursorContext => {
                 "The mode's OpenCode rewrite uses the text around the cursor to spell names and terms right and fit where it pastes. That text goes to the mode's model, which may be a cloud provider; password fields are never read"
             }

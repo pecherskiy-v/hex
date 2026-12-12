@@ -686,6 +686,12 @@ what it was. A cancelled capture discards a late read. See [labs.md](labs.md)
 for the prompt wording, bounds, and checks. Not observed: a real Mac reading a
 real text field, or a rewritten word corrected by the text around the cursor.
 
+### Local Rewrite (Labs)
+
+OpenCode is the default. Labs › Local rewrite allows choosing Ollama for mode
+rewrites and voice prompts. Ollama requests default to `http://127.0.0.1:11434`.
+See the [provider settings and fallback](README.md#process-text-with-modes).
+
 ### OpenCode Rewrite Models
 
 A dictation's OpenCode rewrite or voice prompt with no chosen model walks Hex's

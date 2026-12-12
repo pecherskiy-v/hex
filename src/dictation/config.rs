@@ -189,6 +189,7 @@ mod tests {
                     ..DictationMode::default()
                 },
             ],
+            ..Default::default()
         };
         let profiles = build_dictation_profiles(&settings);
         let speech = |application: &str, url: Option<&str>| {

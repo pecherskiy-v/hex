@@ -371,6 +371,39 @@ pub(super) const KEYS: &[Key] = &[
         "Modes for specific apps and websites, as a JSON array",
     ),
     key(
+        "dictation_processing.rewrite.provider",
+        Kind::Choice(&["opencode", "local"]),
+        "Provider for dictation rewrites. The local provider requires the Local rewrite lab.",
+    ),
+    key(
+        "dictation_processing.rewrite.local_base_url",
+        Kind::Text,
+        "Base HTTP or HTTPS URL for the local Ollama server",
+    ),
+    key(
+        "dictation_processing.rewrite.local_default_model",
+        Kind::Text,
+        "Ollama model used when a mode has no model selected",
+    ),
+    key(
+        "dictation_processing.rewrite.local_connect_timeout_ms",
+        Kind::Integer {
+            min: 1,
+            max: u64::MAX,
+        },
+        "Local rewrite connection timeout in milliseconds",
+    ),
+    key(
+        "dictation_processing.rewrite.local_keep_alive",
+        Kind::Text,
+        "How long Ollama keeps the model loaded, as a duration such as 30m",
+    ),
+    key(
+        "labs.local_rewrite",
+        Kind::Bool,
+        "Allow dictation rewrites through a configured Ollama server",
+    ),
+    key(
         "history_retention",
         Kind::Choice(&["off", "day", "week", "month", "forever"]),
         "How long dictation history is kept",

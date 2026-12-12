@@ -11,6 +11,7 @@ use crate::dictation::vocabulary::{VocabularyEntry, serialize_saved};
 pub struct DictationProcessingSettings {
     pub default_mode: DictationMode,
     pub modes: Vec<DictationMode>,
+    pub rewrite: RewriteSettings,
 }
 
 impl Default for DictationProcessingSettings {
@@ -21,6 +22,37 @@ impl Default for DictationProcessingSettings {
                 ..Default::default()
             },
             modes: Vec::new(),
+            rewrite: RewriteSettings::default(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RewriteProvider {
+    #[default]
+    OpenCode,
+    Local,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct RewriteSettings {
+    pub provider: RewriteProvider,
+    pub local_base_url: String,
+    pub local_default_model: String,
+    pub local_connect_timeout_ms: u64,
+    pub local_keep_alive: String,
+}
+
+impl Default for RewriteSettings {
+    fn default() -> Self {
+        Self {
+            provider: RewriteProvider::OpenCode,
+            local_base_url: "http://127.0.0.1:11434".into(),
+            local_default_model: "ministral-3:3b".into(),
+            local_connect_timeout_ms: 300,
+            local_keep_alive: "30m".into(),
         }
     }
 }
@@ -50,13 +82,13 @@ pub struct DictationMode {
     pub neutral_voice: bool,
 }
 
-/// Persisted OpenCode rewrite settings for one mode.
+/// Persisted rewrite settings for one mode.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct DictationPostProcessing {
     pub enabled: bool,
     pub prompt: String,
-    /// Optional `provider/model` key from the OpenCode catalog.
+    /// Optional OpenCode `provider/model` key or Ollama model name.
     pub model: Option<String>,
     pub variant: Option<String>,
     pub deadline_seconds: u64,

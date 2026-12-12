@@ -356,6 +356,8 @@ pub struct LabsSettings {
     /// A spoken trigger phrase inside a dictation hands the mode's OpenCode
     /// model a one-off instruction for that dictation.
     pub voice_prompt: bool,
+    /// Allow the local rewrite provider to send requests to the configured endpoint.
+    pub local_rewrite: bool,
     /// The words that start a voice prompt: at least two words and six
     /// letters, or the default. Another value fails to load, so the field
     /// returns to its default.
@@ -612,6 +614,7 @@ impl Default for LabsSettings {
             calendar_bulk_select: false,
             pause_menu: false,
             voice_prompt: false,
+            local_rewrite: false,
             voice_prompt_phrase: crate::dictation::voice_prompt::DEFAULT_PHRASE.to_owned(),
             dictation_style: false,
             dictation_style_choice: DictationStyle::Polished,

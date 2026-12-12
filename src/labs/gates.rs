@@ -205,6 +205,10 @@ pub fn neutral_voice() -> bool {
     feature_on(Feature::NeutralVoice)
 }
 
+pub fn local_rewrite() -> bool {
+    feature_on(Feature::LocalRewrite)
+}
+
 /// A pasted dictation gets one leading space when the character before the
 /// cursor asks for one (macOS; read as each paste commits).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

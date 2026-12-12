@@ -113,7 +113,7 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
 ├── YOLO mode no labs.yolo_mode (every OS) press Return after pasting a shortcut dictation in a chosen app (none chosen = everywhere); Escape after release skips Return on macOS
 ├── Return to app   no    labs.return_to_app           (macOS)   a dictation pastes into the app it started in, switching back to it first when another app came forward
 ├── Rewrite by voice    no    labs.voice_prompt + labs.voice_prompt_phrase ("rewrite this", every OS)
-│                                        a spoken phrase inside a dictation hands the mode's OpenCode model a one-off
+│                                        a spoken phrase inside a dictation hands the mode's rewrite model a one-off
 │                                        instruction for that dictation; without one, processing is unchanged
 │                                        // checks: the tests in dictation/voice_prompt.rs (whole-word matching, the last
 │                                        // occurrence, the outcome table, phrase validation); a_spoken_instruction_replaces_
@@ -125,6 +125,7 @@ Feature             Pane  Toggle (settings.json, hex settings)   On: what it doe
 │                                        // (app_settings/persistence/tests.rs); voice_prompt_shows_its_phrase_on_its_card_while_on
 │                                        // (rune_ui/tests/panes.rs); not observed with a real dictation, and no request
 │                                        // ran against a live model
+├── Local rewrite       no    labs.local_rewrite (every OS)   allows selecting Ollama for rewrites and voice prompts
 ├── Spoken formatting no labs.spoken_formatting      spoken "new line"/"line break", "new paragraph", "open/close quote", "quote … unquote" become line breaks and quotation marks; Spanish "nuevo párrafo", "nueva línea", "abre/cierra comillas", … too (#630, #1040)
 ├── Spoken symbols  no    labs.spoken_symbols          spoken "hashtag", "underscore", "comma", … become symbols joined to their words: "#release", "my_variable", "done, thanks"; Spanish "arroba", "guion bajo", "coma", … too (#678, #1040)
 ├── Remove filler words no labs.filler_words          English dictations lose um, umm, uh, uhh, erm, er, ah, with no model (#631)
@@ -1145,7 +1146,7 @@ with the Labs and Output card counts and were regenerated on Linux; the card
 itself sits in a folded group there.
 
 Rewrite by voice (`voice-prompt`, every OS): for giving one dictation a one-off
-instruction for the mode's OpenCode model. While on, `Profiles::process_cancellable`
+instruction for the mode's rewrite model. While on, `Profiles::process_cancellable`
 reads `labs::voice_prompt()` and the phrase as each dictation's processing starts,
 after speech preparation and replacements have run, and splits the transcript at
 the phrase's last whole-word occurrence. Matching ignores case, punctuation,
@@ -1166,10 +1167,12 @@ Dictate "we ship friday. rewrite this, make it formal."   // labs.voice_prompt +
 ```
 
 The one request replaces the mode's normal rewrite, including while the mode's
-rewrite switch is off, and uses that mode's model, variant, and deadline; no
-model means Hex's ranked default list. With the mode's rewrite on and a prompt
-saved, its prompt rides along as background instructions that the spoken one
-overrides. The vocabulary (the mode's terms before the shared list) and the
+rewrite switch is off, and uses that mode's model and deadline. OpenCode uses
+the mode's variant and Hex's ranked list when no model is selected. Ollama
+uses the configured default model when the mode has none. With the mode's
+rewrite on and a prompt saved, its prompt rides along as background
+instructions that the spoken one overrides. The vocabulary (the mode's terms
+before the shared list) and the
 foreground application and browser host are the same ones the rewrite carries,
 and the protocol still asks for paste-ready text only. A failed, empty, or
 timed-out request pastes the text before the phrase, with the punctuation it
@@ -1803,10 +1806,8 @@ rewritten on this Mac into plain, standard, neutral wording with the same
 meaning, after the speech Labs and the Global and mode corrections and before
 the transformations. The point is privacy: word choice, sentence structure,
 filler, and punctuation habits identify a person, so the pasted text should
-carry none of them. The stage replaces both the mode's OpenCode rewrite and
-Labs › Clean up with Apple Intelligence: a mode with Neutral voice on never
-sends its dictation to OpenCode, whatever its rewrite switch says, and also
-outranks Labs › Rewrite by voice, which is an OpenCode request too. The
+carry none of them. The stage takes precedence over the mode's rewrite,
+Labs › Clean up with Apple Intelligence, and Labs › Rewrite by voice. The
 neutral pass itself runs on Apple Intelligence's local model; the mode's
 transformations still run afterwards and may use the network if the person
 wrote them that way. Voice Action is a separate capture and still uses
