@@ -195,6 +195,7 @@ fn request_sends_auth_only_when_configured_and_keeps_the_normal_text() {
             &[0.1; 160],
             "ru",
             "Hex",
+            |_| {},
             |_, _| panic!("success needs no fallback"),
             |_, _| panic!("success needs no fallback"),
         );
@@ -210,6 +211,48 @@ fn request_sends_auth_only_when_configured_and_keeps_the_normal_text() {
     }
 }
 
+#[test]
+fn whole_clip_server_answers_follow_the_sounds_like_boost() {
+    use crate::dictation::vocabulary::{self, VocabularyBoost, VocabularyEntry};
+
+    let entries = [
+        VocabularyEntry {
+            term: "GitHub".into(),
+            sounds_like: vec!["jethub".into()],
+        },
+        VocabularyEntry {
+            term: "Redis".into(),
+            sounds_like: vec!["редис".into()],
+        },
+    ];
+    let text = "push to jethub, редис";
+    for (boost, expected) in [
+        (VocabularyBoost::Normal, "push to GitHub, Redis"),
+        (VocabularyBoost::Off, text),
+    ] {
+        let (url, worker) = server(200, "text/plain", text, Duration::ZERO);
+        let settings = Settings {
+            url,
+            ..Default::default()
+        };
+        let result = transcribe_or_fallback(
+            &settings,
+            &[0.1; 160],
+            "auto",
+            "",
+            |transcript| {
+                if let Some(corrections) = vocabulary::corrections_for_boost(boost, &entries) {
+                    vocabulary::correct(transcript, &corrections);
+                }
+            },
+            |_, _| panic!("success needs no fallback"),
+            |_, _| panic!("success needs no fallback"),
+        );
+        assert_eq!(result.unwrap().text, expected);
+        worker.join().unwrap();
+    }
+}
+
 fn assert_fallback(settings: &Settings) {
     let samples = [0.2; 320];
     let mut called = false;
@@ -218,6 +261,7 @@ fn assert_fallback(settings: &Settings) {
         &samples,
         "ru",
         "",
+        |_| panic!("local fallback handles its own corrections"),
         |model, language| {
             assert_eq!(model.id, TranscriptionModelId::GigaAmV3);
             assert_eq!(language, "ru");
@@ -293,6 +337,7 @@ fn missing_uninstalled_and_recursive_fallbacks_fail_normally() {
             &[0.1],
             "ru",
             "",
+            |_| panic!("no server answer to correct"),
             |_, _| false,
             |_, _| panic!("no fallback configured")
         )
