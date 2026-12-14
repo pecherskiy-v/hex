@@ -2036,8 +2036,8 @@ Model advertises streaming, GPU device             // dictate.streaming
   ├── ru: GigaAM-Dev and GigaAM-Dev 10K (alesha-pro's GigaAM v4 fine-tunes for
   │   developers' speech, IT terms in Latin script; Russian only, 255 MB, no
   │   hint; not timed or measured in Hex, and 10K experimental) follow without
-  │   a badge, but the pinned transcribe.cpp (60bed89) can't load their v4
-  │   Zapformer encoder, so neither transcribes in this build
+  │   a badge; the pinned transcribe.cpp 0.6.0 loads their v4 Zapformer
+  │   encoder, so both transcribe
   ├── no: NB-Whisper Medium Recommended (National Library of Norway, Norwegian
   │   only, always with the `no` hint, 539 MB; 6.68% WER on FLEURS Norwegian
   │   test against Whisper turbo's 8.94%, Hex's run), then Whisper turbo for

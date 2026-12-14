@@ -232,10 +232,8 @@ pub(super) const GIGAAM_V3_E2E_RNNT_ARTIFACT: GgufArtifact = GgufArtifact {
 // (Hex compared the two files). By its card the training speech was
 // synthetic (Silero TTS), and the encoder and tokenizer stayed frozen. The
 // pinned revision is alesha-pro's own, which ships the MIT licences beside
-// it. The pinned transcribe.cpp (60bed89) can't load this encoder: its
-// GigaAM reader stops at the first Conformer key it wants,
-// `stt.gigaam.encoder.n_heads`. 0.6.0 (upstream Hex 3.8.1's e5570b1e)
-// carries the v4 conversion.
+// it. The pinned transcribe.cpp 0.6.0 (e5570b1e) carries the v4 Zapformer
+// conversion, so this encoder loads.
 pub(super) const GIGAAM_DEV_ARTIFACT: GgufArtifact = GgufArtifact {
     filename: Cow::Borrowed("GigaAM-Dev-Q8_0.gguf"),
     stored_as: None,
