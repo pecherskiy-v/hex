@@ -3,6 +3,9 @@ built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra, CC BY 4.0 —
 format; copied to the phone's own files by hand, never bundled or downloaded. See cc-by-4.0.txt.
 GigaAM v3 CTC (Settings › Dictation › Model on the phone): model weights by the GigaAM authors, int8 ONNX conversion
 by Ivan Stupakov, MIT, downloaded from Hugging Face only when you ask. See gigaam-model.txt.
+GigaAM-Dev (Settings › Dictation › Model on the phone): GigaAM v4 E2E RNN-T by the GigaAM authors,
+fine-tuned for developer terminology by alesha-pro, MIT; Hex converts its Q8_0 GGUF to ONNX itself
+(the encoder int8), and downloads it from Hugging Face only when you ask. See gigaam-dev-model.txt.
 Whisper small and tiny (Settings › Dictation › Model on the phone): model weights by OpenAI, MIT; Q5_1 conversions
 distributed by Georgi Gerganov, downloaded from Hugging Face only when you ask. See whisper-model.txt.
 whisper.cpp and ggml, the code the Whisper models run on, by Georgi Gerganov and contributors. MIT.

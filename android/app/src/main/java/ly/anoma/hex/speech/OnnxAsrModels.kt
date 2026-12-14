@@ -197,59 +197,54 @@ internal object CustomTdt : NemoTdtModel("Своя модель", "custom") {
     const val DIR = "custom"
 }
 
-/** GigaAM v3 CTC (istupakov/gigaam-v3-onnx, int8): Russian only, ported from onnx-asr's GigaamV2Ctc. Loads lazily
- * once, on the transcription thread, and stays warm until Android asks for memory or another model is chosen. */
-internal object GigaAm : LocalRecognizer {
-    private const val LOG_TAG = "HexSpeech"
-    override val label = "GigaAM"
-    const val DIR = "gigaam"
-    /** The download's manifest, inside the APK: the weights come from istupakov/gigaam-v3-onnx on Hugging Face. */
-    const val MANIFEST_ASSET = "models/gigaam-manifest.json"
-    /** onnx-asr's 44 KB feature preprocessor (MIT), bundled in the APK and copied beside the weights. */
-    private const val PREPROCESSOR = "gigaam_v3.onnx"
-    private val files = listOf("v3_ctc.int8.onnx", "v3_vocab.txt", "config.json")
+/** Shared lifecycle for the GigaAM ONNX models ([GigaAm] v3 CTC and [GigaAmDev] v4 E2E RNN-T): Russian only,
+ * bundled 44 KB feature preprocessor copied beside the downloaded weights, loaded lazily once and kept warm until
+ * Android asks for memory or another model is chosen. */
+internal abstract class GigaAmModel(
+    override val label: String,
+    val dir: String,
+    private val preprocessorAsset: String,
+    private val files: List<String>,
+    private val ranOn: RanOn,
+) : LocalRecognizer {
+    private val LOG_TAG = "HexSpeech"
 
-    override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, DIR), files)
+    protected interface Loaded {
+        fun decode(pcm: ShortArray, count: Int, job: Long, abandoned: (Long) -> Boolean): String?
+        fun close()
+    }
+
+    protected abstract fun load(dir: File, features: File, threads: Int): Loaded
+
+    override fun present(app: Context) = OnnxModelFiles.present(OnnxModelFiles.dir(app, dir), files)
 
     /** Puts the bundled preprocessor beside the downloaded weights, once. */
     private fun preprocessor(app: Context): File {
-        val target = File(OnnxModelFiles.dir(app, DIR), PREPROCESSOR)
-        if (target.length() <= 0) app.assets.open("models/$PREPROCESSOR").use { input -> target.outputStream().use(input::copyTo) }
+        val target = File(OnnxModelFiles.dir(app, dir), preprocessorAsset)
+        if (target.length() <= 0) app.assets.open("models/$preprocessorAsset").use { input -> target.outputStream().use(input::copyTo) }
         return target
     }
 
     /** Its files for Settings' line: whether they are all there, and their combined size. */
     fun status(app: Context) =
-        OnnxModelFiles.dir(app, DIR).let { FluidSpeechPro.Status(OnnxModelFiles.present(it, files), OnnxModelFiles.footprint(it, files)) }
+        OnnxModelFiles.dir(app, dir).let { FluidSpeechPro.Status(OnnxModelFiles.present(it, files), OnnxModelFiles.footprint(it, files)) }
 
     /** Russian is all it writes. */
     override fun applies(options: SpeechOptions) = options.spoken == DictationLanguage.Russian
 
-    private class Model(dir: File, features: File, threads: Int) {
-        val vocab = AsrVocab(File(dir, "v3_vocab.txt").readText())
-        private val config = AsrConfig(File(dir, "config.json").readText())
-        private val preprocessor = OnnxAsr.session(features, threads)
-        private val model = OnnxAsr.session(File(dir, "v3_ctc.int8.onnx"), threads)
-
-        fun close() { preprocessor.close(); model.close() }
-
-        fun decode(pcm: ShortArray, count: Int): String? =
-            OnnxAsrDecode.ctc(OnnxAsr.environment, preprocessor, model, vocab, config, pcm, count)
-    }
-
-    private var model: Model? = null
+    private var model: Loaded? = null
     private var failed = false
     @Volatile private var discarded = 0L
     private var spent: Spent? = null
-    private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex ${GigaAm.DIR} release").apply { isDaemon = true } }
+    private val release = Executors.newSingleThreadExecutor { Thread(it, "Hex $dir release").apply { isDaemon = true } }
 
     @Synchronized override fun prepare(app: Context): Boolean {
         if (model != null || failed) return false
         return try {
-            model = Model(OnnxModelFiles.dir(app, DIR), preprocessor(app), SpeechThreads.threads.coerceAtLeast(1))
+            model = load(OnnxModelFiles.dir(app, dir), preprocessor(app), SpeechThreads.threads.coerceAtLeast(1))
             true
         } catch (t: Throwable) {
-            Log.w(LOG_TAG, "GigaAM didn't load", t)
+            Log.w(LOG_TAG, "$label didn't load", t)
             failed = true
             false
         }
@@ -260,11 +255,11 @@ internal object GigaAm : LocalRecognizer {
         val loaded = prepare(app)
         val before = cpuMs()
         val text = model?.let { m ->
-            try { m.decode(pcm, count) } catch (t: Throwable) { Log.w(LOG_TAG, "GigaAM decode failed", t); null }
-        }?.takeIf { discarded != job } // One encoder run can't stop halfway; an aborted job is simply not delivered.
+            try { m.decode(pcm, count, job) { j -> discarded == j } } catch (t: Throwable) { Log.w(LOG_TAG, "$label decode failed", t); null }
+        }?.takeIf { discarded != job }
         val after = cpuMs()
         spent = Spent(job, started, System.nanoTime(), if (before < 0 || after < 0) -1L else after - before, loaded,
-            RanOn.GigaAm, SpeechThreads.threads)
+            ranOn, SpeechThreads.threads)
         return when {
             model == null -> OnnxRun.LoadFailed
             text == null -> OnnxRun.Failed
@@ -277,4 +272,55 @@ internal object GigaAm : LocalRecognizer {
     override fun spent(job: Long) = spent?.takeIf { it.job == job }
     @Synchronized override fun unload() { model?.close(); model = null; failed = false }
     override fun releaseSoon() { release.execute(::unload) }
+}
+
+/** GigaAM v3 CTC (istupakov/gigaam-v3-onnx, int8): Russian only, ported from onnx-asr's GigaamV2Ctc. */
+internal object GigaAm : GigaAmModel(
+    label = "GigaAM",
+    dir = "gigaam",
+    preprocessorAsset = "gigaam_v3.onnx",
+    files = listOf("v3_ctc.int8.onnx", "v3_vocab.txt", "config.json"),
+    ranOn = RanOn.GigaAm,
+) {
+    const val DIR = "gigaam"
+    /** The download's manifest, inside the APK: the weights come from istupakov/gigaam-v3-onnx on Hugging Face. */
+    const val MANIFEST_ASSET = "models/gigaam-manifest.json"
+
+    override fun load(dir: File, features: File, threads: Int): Loaded = object : Loaded {
+        private val vocab = AsrVocab(File(dir, "v3_vocab.txt").readText())
+        private val config = AsrConfig(File(dir, "config.json").readText())
+        private val preprocessor = OnnxAsr.session(features, threads)
+        private val model = OnnxAsr.session(File(dir, "v3_ctc.int8.onnx"), threads)
+
+        override fun close() { preprocessor.close(); model.close() }
+        override fun decode(pcm: ShortArray, count: Int, job: Long, abandoned: (Long) -> Boolean): String? =
+            OnnxAsrDecode.ctc(OnnxAsr.environment, preprocessor, model, vocab, config, pcm, count)
+    }
+}
+
+/** GigaAM-Dev (alesha-pro/GigaAM-Dev-GGUF, fine-tuned ai-sage/GigaAM-v4 E2E RNN-T, int8 encoder + fp32 head):
+ * Russian with developer terminology, ported from onnx-asr's GigaamV2Rnnt. */
+internal object GigaAmDev : GigaAmModel(
+    label = "GigaAM-Dev",
+    dir = "gigaam-dev",
+    preprocessorAsset = "gigaam_v4.onnx",
+    files = listOf("encoder.int8.onnx", "decoder.onnx", "joint.onnx", "vocab.txt", "config.json"),
+    ranOn = RanOn.GigaAmDev,
+) {
+    const val DIR = "gigaam-dev"
+    /** The download's manifest, inside the APK. */
+    const val MANIFEST_ASSET = "models/gigaam-dev-manifest.json"
+
+    override fun load(dir: File, features: File, threads: Int): Loaded = object : Loaded {
+        private val vocab = AsrVocab(File(dir, "vocab.txt").readText())
+        private val config = AsrConfig(File(dir, "config.json").readText())
+        private val preprocessor = OnnxAsr.session(features, threads)
+        private val encoder = OnnxAsr.session(File(dir, "encoder.int8.onnx"), threads)
+        private val decoder = OnnxAsr.session(File(dir, "decoder.onnx"), threads)
+        private val joint = OnnxAsr.session(File(dir, "joint.onnx"), threads)
+
+        override fun close() { preprocessor.close(); encoder.close(); decoder.close(); joint.close() }
+        override fun decode(pcm: ShortArray, count: Int, job: Long, abandoned: (Long) -> Boolean): String? =
+            OnnxAsrDecode.rnnt(OnnxAsr.environment, preprocessor, encoder, decoder, joint, vocab, config, pcm, count, abandoned, job)
+    }
 }

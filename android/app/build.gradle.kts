@@ -136,6 +136,8 @@ android {
     sourceSets["main"].assets.srcDir(rootProject.file("play/policy"))
     // The Hex words file's shared cases, read by path rather than copied (docs/specs/hex-words.md).
     sourceSets["test"].resources.srcDir("../../tests/fixtures/hex-words")
+    // GigaAM-Dev's five Russian clips (tests/fixtures/gigaam-dev), decoded against ~/hex-models/gigaam-dev-onnx when it is there.
+    sourceSets["test"].resources.srcDir("../../tests/fixtures/gigaam-dev")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -46,6 +46,7 @@ internal class FluidDictation(private val app: Context) : Recognizer {
  * keyboard and the app both read. */
 internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer) {
     Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm),
+    GigaAmDev("gigaam-dev", ly.anoma.hex.speech.GigaAmDev),
     Whisper("whisper", ly.anoma.hex.speech.WhisperSmall), WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny),
     Custom("custom", CustomTdt), None("none", NoLocalModel);
 

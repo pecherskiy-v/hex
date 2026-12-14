@@ -567,6 +567,7 @@
     <string name="dictation_local_model">Модель на телефоне</string>
     <string name="dictation_local_fluid_detail">Русский и английский, с пунктуацией</string>
     <string name="dictation_local_gigaam_detail">Только русский, быстрая</string>
+    <string name="dictation_local_gigaam_dev_detail">Только русский, термины разработчика</string>
     <string name="dictation_local_whisper_detail">Все языки диктовки, около 190 МБ</string>
     <string name="dictation_local_whisper_tiny_detail">Все языки диктовки, около 32 МБ, наименее точная</string>
     <string name="dictation_local_not_downloaded">не скачана</string>

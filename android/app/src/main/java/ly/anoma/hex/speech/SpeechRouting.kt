@@ -35,7 +35,7 @@ internal object NoLocalModel : LocalRecognizer, Recognizer {
 }
 
 /** The model that wrote a dictation, for Labs › Diagnostics' last dictation. */
-internal enum class RanOn { Server, Fluid, GigaAm, Whisper }
+internal enum class RanOn { Server, Fluid, GigaAm, GigaAmDev, Whisper }
 
 /** Custom vocabulary as the recognizers' prompt: the terms themselves, as the network server's request takes them. */
 internal fun dictationPrompt(vocabulary: List<String>) = vocabulary.takeIf { it.isNotEmpty() }?.joinToString(", ")

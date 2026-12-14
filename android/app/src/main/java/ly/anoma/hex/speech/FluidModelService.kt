@@ -44,7 +44,7 @@ internal class FluidModelService : Service() {
         const val RETRIES = 12
         const val CHUNK = 64 * 1024
         /** The manifests that ship inside the APK, whose files download straight from their pinned servers. */
-        private val ASSET_MANIFESTS = setOf(GigaAm.MANIFEST_ASSET, WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET)
+        private val ASSET_MANIFESTS = setOf(GigaAm.MANIFEST_ASSET, GigaAmDev.MANIFEST_ASSET, WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET)
     }
 
     @Volatile private var running = false
@@ -69,6 +69,7 @@ internal class FluidModelService : Service() {
                 val wifiOnly = SpeechPreferences(app).modelWifiOnly && !allowMetered(intent)
                 val source = when (FluidModelDownload.target) {
                     GigaAm.DIR -> GigaAm.MANIFEST_ASSET
+                    GigaAmDev.DIR -> GigaAmDev.MANIFEST_ASSET
                     WhisperSmall.DIR -> WhisperSmall.MANIFEST_ASSET
                     WhisperTiny.DIR -> WhisperTiny.MANIFEST_ASSET
                     CustomTdt.DIR -> LocalModel.customUrl(app)

@@ -252,6 +252,7 @@ internal fun ranOn(ran: RanOn) = when (ran) {
     RanOn.Server -> "the network server"
     RanOn.Fluid -> "Fluid Speech Pro on this phone"
     RanOn.GigaAm -> "GigaAM on this phone"
+    RanOn.GigaAmDev -> "GigaAM-Dev on this phone"
     RanOn.Whisper -> "Whisper on this phone"
 }
 
