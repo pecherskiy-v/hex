@@ -107,6 +107,7 @@ pub(super) fn merged(
         .chain(sections.iter().flat_map(|section| section.iter()))
         .copied()
         .chain(super::network_asr::extra(language))
+        .chain(super::speech_models::extra(language))
         .collect()
 }
 

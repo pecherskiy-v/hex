@@ -39,6 +39,7 @@ mod routing;
 mod russian;
 mod screenshots;
 mod signature;
+mod speech_models;
 mod strings;
 mod style;
 mod text_language;
@@ -403,7 +404,8 @@ fn tables() -> &'static [HashMap<&'static str, &'static str>; 6] {
 
 /// Every translated string: the main, Meetings, Labs, microphone mute,
 /// Dictation style, failure, first-run, menu bar, History, Screenshots, and
-/// Annotate Agents rows.
+/// Annotate Agents rows, then the fork's Network server and speech-model
+/// picker rows.
 pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str, [&'static str; 6])>
 {
     TRANSLATIONS
@@ -428,6 +430,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(screenshots::TRANSLATIONS)
         .chain(routing::TRANSLATIONS)
         .chain(network_asr::TRANSLATIONS)
+        .chain(speech_models::TRANSLATIONS)
 }
 
 #[cfg(test)]

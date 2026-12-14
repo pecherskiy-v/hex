@@ -15,6 +15,8 @@ export const MODEL_IDS = [
   "parakeet_ultra",
   "nemotron_3_5_asr",
   "gigaam_v3",
+  "gigaam_dev",
+  "gigaam_dev_10k",
   "nb_whisper_medium",
   "kb_whisper_medium",
   "granite_speech_5",

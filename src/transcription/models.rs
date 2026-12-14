@@ -45,6 +45,8 @@ pub enum TranscriptionModelId {
     ParakeetUltra,
     Nemotron35Asr,
     GigaAmV3,
+    GigaAmDev,
+    GigaAmDev10K,
     NbWhisperMedium,
     KbWhisperMedium,
     GraniteSpeech5,
@@ -85,6 +87,8 @@ impl TranscriptionModelId {
             Self::ParakeetUltra => "parakeet_ultra",
             Self::Nemotron35Asr => "nemotron_3_5_asr",
             Self::GigaAmV3 => "gigaam_v3",
+            Self::GigaAmDev => "gigaam_dev",
+            Self::GigaAmDev10K => "gigaam_dev_10k",
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
@@ -130,6 +134,8 @@ impl FromStr for TranscriptionModelId {
             "parakeet_ultra" => Ok(Self::ParakeetUltra),
             "nemotron_3_5_asr" => Ok(Self::Nemotron35Asr),
             "gigaam_v3" => Ok(Self::GigaAmV3),
+            "gigaam_dev" => Ok(Self::GigaAmDev),
+            "gigaam_dev_10k" => Ok(Self::GigaAmDev10K),
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
@@ -1257,6 +1263,47 @@ mod tests {
     }
 
     #[test]
+    fn russian_also_lists_gigaam_dev_without_a_hint_or_a_badge() {
+        use TranscriptionModelId::{GigaAmDev, GigaAmDev10K};
+        // Two files of one size under different names: each keeps its own.
+        let dev = definition(GigaAmDev);
+        let ten_k = definition(GigaAmDev10K);
+        let (ModelRuntime::Gguf(dev_file), ModelRuntime::Gguf(ten_k_file)) =
+            (&dev.runtime, &ten_k.runtime)
+        else {
+            unreachable!("both GigaAM-Dev files are GGUF models")
+        };
+        assert_eq!(dev_file.bytes, ten_k_file.bytes);
+        assert_ne!(dev_file.sha256, ten_k_file.sha256);
+        assert_ne!(dev_file.local_name(), ten_k_file.local_name());
+        for model in [&dev, &ten_k] {
+            // The files declare `en` too, but Hex offers the fine-tune for
+            // Russian only, with no language input and no vocabulary.
+            assert_eq!(model.language_choices(), ["ru"]);
+            assert!(!model.supports_language("en"));
+            assert!(!model.supports_language(AUTO_LANGUAGE));
+            assert_eq!(model.runtime_language_hint("ru"), None);
+            assert_eq!(model.vocabulary_use(), VocabularyUse::None);
+            // Not measured in Hex: no error rate and no benchmark record.
+            assert!(model.word_error_rate.is_none());
+            assert!(benchmark(model).is_none());
+        }
+        // Under Russian they follow the two badged picks, one after the
+        // other, with no badge of their own.
+        let russian = picker_models("ru");
+        let position = |id| russian.iter().position(|(model, _)| model.id == id);
+        let dev_position = position(GigaAmDev).unwrap();
+        assert_eq!(position(GigaAmDev10K), Some(dev_position + 1));
+        assert!(russian[..2].iter().all(|(_, badge)| badge.is_some()));
+        assert!(
+            russian[dev_position..=dev_position + 1]
+                .iter()
+                .all(|(_, badge)| badge.is_none())
+        );
+        assert!(dev_position >= 2);
+    }
+
+    #[test]
     fn recommendations_are_language_specific() {
         let english = choices_for_runtime("en");
         assert_eq!(
@@ -1481,6 +1528,8 @@ mod tests {
             (TranscriptionModelId::ParakeetUltra, "parakeet_ultra"),
             (TranscriptionModelId::Nemotron35Asr, "nemotron_3_5_asr"),
             (TranscriptionModelId::GigaAmV3, "gigaam_v3"),
+            (TranscriptionModelId::GigaAmDev, "gigaam_dev"),
+            (TranscriptionModelId::GigaAmDev10K, "gigaam_dev_10k"),
             (TranscriptionModelId::NbWhisperMedium, "nb_whisper_medium"),
             (TranscriptionModelId::KbWhisperMedium, "kb_whisper_medium"),
             (TranscriptionModelId::AppleSpeech, "apple_speech"),

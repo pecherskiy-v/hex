@@ -222,6 +222,45 @@ pub(super) const GIGAAM_V3_E2E_RNNT_ARTIFACT: GgufArtifact = GgufArtifact {
     architecture: "gigaam",
     variant: Cow::Borrowed("gigaam-v3-e2e-rnnt"),
 };
+// alesha-pro's GigaAM-Dev (MIT), a community fine-tune of ai-sage's GigaAM
+// v4 E2E RNN-T for Russian developers' speech, which keeps IT terms in Latin
+// script instead of transliterating them. Its file is handy-computer's v4
+// Q8_0 conversion (`stt.variant` gigaam-v4-e2e-rnnt, a Zapformer encoder)
+// with the same 69 metadata values and 348-tensor directory as the stock
+// one, and only eight tensors changed against it: the RNN-T predictor's
+// embedding and LSTM, and the joint's prediction and output projections
+// (Hex compared the two files). By its card the training speech was
+// synthetic (Silero TTS), and the encoder and tokenizer stayed frozen. The
+// pinned revision is alesha-pro's own, which ships the MIT licences beside
+// it. The pinned transcribe.cpp (60bed89) can't load this encoder: its
+// GigaAM reader stops at the first Conformer key it wants,
+// `stt.gigaam.encoder.n_heads`. 0.6.0 (upstream Hex 3.8.1's e5570b1e)
+// carries the v4 conversion.
+pub(super) const GIGAAM_DEV_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("GigaAM-Dev-Q8_0.gguf"),
+    stored_as: None,
+    revision: "102584fc3d286fb9bbfdffdec223141fe8000a2f",
+    repository: "alesha-pro/GigaAM-Dev-GGUF",
+    bytes: 255_076_352,
+    sha256: Cow::Borrowed("058bf20a7e3ad2184b25178aa4ec00fcaf6f7622d4563641521d0e98f6b7448b"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-v4-e2e-rnnt"),
+};
+// The same fine-tune's experimental run, GigaAM-Dev 10K (MIT): the card
+// says it was trained on 10,000 more technical spellings (150,121 synthetic
+// utterances against 18,016), so it recalls rarer libraries and CLI flags
+// better and switches to Latin more readily on ordinary speech. The same
+// file layout, size, and revision as GigaAM-Dev, with other weights.
+pub(super) const GIGAAM_DEV_10K_ARTIFACT: GgufArtifact = GgufArtifact {
+    filename: Cow::Borrowed("GigaAM-Dev-10K-Q8_0.gguf"),
+    stored_as: None,
+    revision: "102584fc3d286fb9bbfdffdec223141fe8000a2f",
+    repository: "alesha-pro/GigaAM-Dev-GGUF",
+    bytes: 255_076_352,
+    sha256: Cow::Borrowed("357dd506d0b4420600d8167e0beccdfceadc522a018622a406a3a03d9d22cc85"),
+    architecture: "gigaam",
+    variant: Cow::Borrowed("gigaam-v4-e2e-rnnt"),
+};
 // The National Library of Norway's NB-Whisper Medium (Apache-2.0), a
 // Whisper medium fine-tune for Norwegian: NbAiLab's own whisper.cpp Q5_0
 // file at nb-whisper-medium 0ed074d5, which transcribe.cpp loads as Whisper.
