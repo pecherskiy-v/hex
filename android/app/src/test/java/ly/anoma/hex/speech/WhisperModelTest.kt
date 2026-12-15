@@ -38,8 +38,8 @@ class WhisperModelTest {
         assertNull(FluidModelManifest.parse(tiny))
         assertNull(FluidModelManifest.parse(small, WhisperTiny.DIR))
         assertNull(FluidModelManifest.parse(tiny, WhisperSmall.DIR))
-        assertNull(FluidModelManifest.parse(small, GigaAm.DIR))
-        assertNull(FluidModelManifest.parse(File(assets, "gigaam-manifest.json").readText(), WhisperSmall.DIR))
+        assertNull(FluidModelManifest.parse(small, GigaAmV4.DIR))
+        assertNull(FluidModelManifest.parse(File(assets, "gigaam-v4-manifest.json").readText(), WhisperSmall.DIR))
     }
 
     @Test fun theManifestsSizesHoldThePinnedChecksums() {

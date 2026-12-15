@@ -10,8 +10,8 @@ internal const val MODEL_FAILED_NOTE = "The dictation model didn’t load. Try a
 /** Fluid Speech Pro writes Russian and English; anything else needs the network server. */
 internal const val LANGUAGE_NOTE = "This language needs the network server (Settings › Dictation)."
 
-/** The local half of dictation: the model Settings › Dictation › Model on the phone chose (Fluid Speech Pro, GigaAM,
- * Whisper small or tiny, or the person's own), its files downloaded from Settings or pushed by hand to
+/** The local half of dictation: the model Settings › Dictation › Model on the phone chose (Fluid Speech Pro, GigaAM
+ * v4 or one of its fine-tunes, Whisper small or tiny, or the person's own), its files downloaded from Settings or pushed by hand to
  * Android/data/ru.pecherskiy_v.hex/files/models/. [speechRecognizer] puts [NetworkSpeech] in front of it; when the
  * server can't be reached, this is what answers. A dictation the model can't write (another language) or couldn't run
  * (its files missing, or a load that failed) says so in its note rather than falling silent. */
@@ -40,20 +40,34 @@ internal class FluidDictation(private val app: Context) : Recognizer {
     override fun spent(job: Long) = model.spent(job)
 }
 
-/** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM (Russian only), Whisper small or
+/** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM v4 (Russian with punctuation),
+ * GigaAM-Dev or GigaAM-Dev 10K (Russian with developer terminology; the 10K one experimental), Whisper small or
  * tiny (every dictation language, ggml files from whisper.cpp), a person's own model, or none at all — the choice
  * to dictate only while the network server answers ([NoLocalModel]). Kept in the "speech" preferences, which the
  * keyboard and the app both read. */
 internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer) {
-    Fluid("fluid", FluidSpeechPro), GigaAm("gigaam", ly.anoma.hex.speech.GigaAm),
+    Fluid("fluid", FluidSpeechPro), GigaAmV4("gigaam-v4", ly.anoma.hex.speech.GigaAmV4),
+    GigaAmDev("gigaam-dev", ly.anoma.hex.speech.GigaAmDev),
+    GigaAmDev10K("gigaam-dev-10k", ly.anoma.hex.speech.GigaAmDev10K),
     Whisper("whisper", ly.anoma.hex.speech.WhisperSmall), WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny),
     Custom("custom", CustomTdt), None("none", NoLocalModel);
 
     companion object {
         const val PREF = "localModel"
-        fun read(context: Context): LocalModel = context.applicationContext
-            .getSharedPreferences("speech", Context.MODE_PRIVATE).getString(PREF, null)
-            .let { key -> entries.firstOrNull { it.key == key } ?: Fluid }
+        /** GigaAM v3 CTC's key, from before v4 took its place in the list: a phone still holding it gets v4 — the
+         * choice rewritten once, and v3's files (models/gigaam, which nothing reads any more) freed on a thread of
+         * their own, as Delete would. */
+        const val RETIRED_V3_KEY = "gigaam"
+        fun read(context: Context): LocalModel {
+            val prefs = context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
+            val key = prefs.getString(PREF, null)
+            if (key == RETIRED_V3_KEY) {
+                write(context, GigaAmV4)
+                Thread({ FluidModelDownload.delete(context.applicationContext, RETIRED_V3_KEY) }, "Hex GigaAM v3 cleanup").start()
+                return GigaAmV4
+            }
+            return entries.firstOrNull { it.key == key } ?: Fluid
+        }
         fun write(context: Context, model: LocalModel) {
             context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
                 .edit().putString(PREF, model.key).apply()

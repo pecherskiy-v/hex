@@ -1,0 +1,21 @@
+GigaAM-Dev / GigaAM-Dev 10K — notice from the fine-tune's model card
+====================================================================
+
+The fine-tuned weights converted in this repository come from
+https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF (revision 102584fc3d286fb9bbfdffdec223141fe8000a2f),
+by alesha-pro. Below is the "License & Attributions" section of that model card, reproduced verbatim:
+
+    Released under the **MIT License**, preserving upstream MIT notices (see `licenses/`):
+
+    - Base model: [ai-sage/GigaAM-v4](https://huggingface.co/ai-sage/GigaAM-v4) (MIT)
+    - Base GGUF conversion: [handy-computer/gigaam-v4-e2e-rnnt-gguf](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf) (MIT)
+    - Synthetic TTS generator: [Silero V5 CIS Base](https://github.com/snakers4/silero-models) (MIT)
+    - Client: [Hex](https://github.com/anomalyco/hex) & [transcribe.cpp](https://github.com/anomalyco/transcribe.cpp) (MIT)
+
+    Independent community fine-tune, not affiliated with or endorsed by upstream authors.
+
+The MIT licence texts that repository ships under licenses/ are carried unmodified in
+licenses/alesha-pro-GigaAM-Dev-GGUF/ beside this notice. The author's model card is the authoritative source for the
+licence and attributions of the fine-tune; this repository (the ONNX conversion) only adds the onnx-asr layout
+and preprocessor notice in licenses/onnx-asr-MIT.txt.
+

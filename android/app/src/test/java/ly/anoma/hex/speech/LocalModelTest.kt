@@ -29,6 +29,15 @@ class LocalModelTest {
         }
     }
 
+    @Test fun theRetiredGigaAmV3ChoiceBecomesV4() {
+        // A phone that chose GigaAM v3 CTC before v4 took its place reads as v4, and the key is rewritten to say so;
+        // v3's own files, under models/gigaam, are what the cleanup thread removes.
+        context.getSharedPreferences("speech", Context.MODE_PRIVATE).edit().putString(LocalModel.PREF, "gigaam").commit()
+        assertEquals(LocalModel.GigaAmV4, LocalModel.read(context))
+        assertEquals("gigaam-v4", context.getSharedPreferences("speech", Context.MODE_PRIVATE).getString(LocalModel.PREF, null))
+        assertEquals(LocalModel.GigaAmV4, LocalModel.read(context))
+    }
+
     @Test fun nothingChosenOrUnknownMeansFluid() {
         assertEquals(LocalModel.Fluid, LocalModel.read(context))
         LocalModel.write(context, LocalModel.WhisperTiny)

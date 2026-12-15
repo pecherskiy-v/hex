@@ -1,0 +1,36 @@
+{
+  "model": "gigaam-v4",
+  "version": "v4-e2e-rnnt-int8",
+  "files": [
+    {
+      "name": "encoder.int8.onnx",
+      "size": 246693030,
+      "sha256": "7d9a91d04c996e65f18faeaf3e8d9290b0a9e0fe1a75585b3741c3bdb687eed9",
+      "url": "https://huggingface.co/Valeriy-P/gigaam-v4-onnx/resolve/main/encoder.int8.onnx"
+    },
+    {
+      "name": "decoder.onnx",
+      "size": 4604445,
+      "sha256": "355dea20c6a65a3348d5cacbc178d4d30cb844fba76f3005868557a6dc4c0d36",
+      "url": "https://huggingface.co/Valeriy-P/gigaam-v4-onnx/resolve/main/decoder.onnx"
+    },
+    {
+      "name": "joint.onnx",
+      "size": 2714634,
+      "sha256": "f9016c52b86a12477ede87689217d1825b4f6989b6127af685b6454d793e12b9",
+      "url": "https://huggingface.co/Valeriy-P/gigaam-v4-onnx/resolve/main/joint.onnx"
+    },
+    {
+      "name": "vocab.txt",
+      "size": 9982,
+      "sha256": "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923",
+      "url": "https://huggingface.co/Valeriy-P/gigaam-v4-onnx/resolve/main/vocab.txt"
+    },
+    {
+      "name": "config.json",
+      "size": 135,
+      "sha256": "24fff75ee57b1c33364279eb1187fdc3efe04cdfb4dfdd491dcfcafefacf7068",
+      "url": "https://huggingface.co/Valeriy-P/gigaam-v4-onnx/resolve/main/config.json"
+    }
+  ]
+}
