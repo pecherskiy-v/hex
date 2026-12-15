@@ -44,12 +44,19 @@ internal class FluidDictation(private val app: Context) : Recognizer {
  * GigaAM-Dev or GigaAM-Dev 10K (Russian with developer terminology; the 10K one experimental), Whisper small or
  * tiny (every dictation language, ggml files from whisper.cpp), a person's own model, or none at all — the choice
  * to dictate only while the network server answers ([NoLocalModel]). Kept in the "speech" preferences, which the
- * keyboard and the app both read. */
-internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer) {
-    Fluid("fluid", FluidSpeechPro), GigaAmV4("gigaam-v4", ly.anoma.hex.speech.GigaAmV4),
-    GigaAmDev("gigaam-dev", ly.anoma.hex.speech.GigaAmDev),
-    GigaAmDev10K("gigaam-dev-10k", ly.anoma.hex.speech.GigaAmDev10K),
-    Whisper("whisper", ly.anoma.hex.speech.WhisperSmall), WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny),
+ * keyboard and the app both read. [dir] is the models/ folder a model's files live in (the person's own depends
+ * on its link, so it has none here); [manifestAsset] names the download manifest bundled in the APK, which
+ * Settings' model list reads the model's size from without the network — null for the person's own and none. */
+internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer,
+                               val dir: String? = null, val manifestAsset: String? = null) {
+    Fluid("fluid", FluidSpeechPro, FluidSpeechPro.DIR, FluidSpeechPro.MANIFEST_ASSET),
+    GigaAmV4("gigaam-v4", ly.anoma.hex.speech.GigaAmV4, ly.anoma.hex.speech.GigaAmV4.DIR, ly.anoma.hex.speech.GigaAmV4.MANIFEST_ASSET),
+    GigaAmDev("gigaam-dev", ly.anoma.hex.speech.GigaAmDev, ly.anoma.hex.speech.GigaAmDev.DIR, ly.anoma.hex.speech.GigaAmDev.MANIFEST_ASSET),
+    GigaAmDev10K("gigaam-dev-10k", ly.anoma.hex.speech.GigaAmDev10K, ly.anoma.hex.speech.GigaAmDev10K.DIR,
+        ly.anoma.hex.speech.GigaAmDev10K.MANIFEST_ASSET),
+    Whisper("whisper", ly.anoma.hex.speech.WhisperSmall, ly.anoma.hex.speech.WhisperSmall.DIR, ly.anoma.hex.speech.WhisperSmall.MANIFEST_ASSET),
+    WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny, ly.anoma.hex.speech.WhisperTiny.DIR,
+        ly.anoma.hex.speech.WhisperTiny.MANIFEST_ASSET),
     Custom("custom", CustomTdt), None("none", NoLocalModel);
 
     companion object {

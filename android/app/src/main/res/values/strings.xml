@@ -586,8 +586,11 @@
     <string name="dictation_local_gigaam_v4_detail">Russian, with punctuation</string>
     <string name="dictation_local_gigaam_dev_detail">Russian, developer terms in Latin script</string>
     <string name="dictation_local_gigaam_dev_10k_detail">Experimental, more terms</string>
-    <string name="dictation_local_whisper_detail">All dictation languages, about 190 MB</string>
-    <string name="dictation_local_whisper_tiny_detail">All dictation languages, about 32 MB, the least exact</string>
+    <string name="dictation_local_whisper_detail">All dictation languages</string>
+    <string name="dictation_local_whisper_tiny_detail">All dictation languages, the least exact</string>
+    <string name="dictation_local_size_approx">~%1$d MB</string>
+    <string name="dictation_local_size_downloaded">downloaded · %1$d MB</string>
+    <string name="dictation_local_size_shared">only ~%1$d MB to download</string>
     <string name="dictation_local_not_downloaded">not downloaded</string>
     <string name="dictation_local_downloading">Downloading %1$s</string>
     <string name="network_fallback_note">If the server can’t be reached: %1$s on the phone</string>

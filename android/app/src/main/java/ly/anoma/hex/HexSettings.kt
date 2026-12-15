@@ -719,18 +719,32 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     ?: CustomTdt.status(context)
                             }
                             val customProblem = remember(customUrl) { customUrl.trim().takeIf { it.isNotEmpty() }?.let { NetworkAsr.urlProblem(it) } }
+                            // Each model's files on the phone, for its row's readiness and its size.
+                            fun statusOf(m: LocalModel): FluidSpeechPro.Status? = when (m) {
+                                LocalModel.Fluid -> fluid
+                                LocalModel.GigaAmV4 -> gigaV4
+                                LocalModel.GigaAmDev -> gigaDev
+                                LocalModel.GigaAmDev10K -> gigaDev10K
+                                LocalModel.Whisper -> whisper
+                                LocalModel.WhisperTiny -> tiny
+                                LocalModel.Custom -> custom
+                                LocalModel.None -> null
+                            }
+                            // What each row says about its size: the files' footprint when they are on the phone, else
+                            // its bundled manifest's sum (about, to the nearest 10 MB), and for a GigaAM variant whose
+                            // encoder a sibling already holds, only the bytes still to fetch.
+                            val sizes = remember(page, modelState, modelCheck, customUrl) {
+                                if (page != Page.Dictation) null
+                                else LocalModel.entries.associateWith { ModelSizes.of(context, it, statusOf(it)) }
+                            }
                             Label(stringResource(R.string.dictation_local_model), muted = true, size = 14,
                                 mod = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
                             LocalModel.entries.forEachIndexed { i, m ->
                                 if (i > 0) Rule()
-                                val ready = when (m) {
-                                    LocalModel.Fluid -> fluid?.present; LocalModel.GigaAmV4 -> gigaV4?.present
-                                    LocalModel.GigaAmDev -> gigaDev?.present; LocalModel.GigaAmDev10K -> gigaDev10K?.present
-                                    LocalModel.Whisper -> whisper?.present; LocalModel.WhisperTiny -> tiny?.present
-                                    LocalModel.Custom -> custom?.present
-                                    // Nothing to download, and its readiness is the choice itself.
-                                    LocalModel.None -> true
-                                } == true
+                                // Nothing to download, and None's readiness is the choice itself.
+                                val ready = m == LocalModel.None || statusOf(m)?.present == true
+                                val note = sizes?.get(m)?.let { ModelSizes.note(context, it) }
+                                    ?: if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded)
                                 Entry(if (m == LocalModel.None) stringResource(R.string.dictation_local_none) else m.recognizer.label,
                                     stringResource(when (m) {
                                         LocalModel.Fluid -> R.string.dictation_local_fluid_detail
@@ -741,7 +755,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         LocalModel.WhisperTiny -> R.string.dictation_local_whisper_tiny_detail
                                         LocalModel.Custom -> R.string.dictation_local_custom_detail
                                         LocalModel.None -> R.string.dictation_local_none_detail
-                                    }) + if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded),
+                                    }) + note,
                                     value = if (m == localModel) "✓" else if (!ready && m.let {
                                             it == LocalModel.GigaAmV4 || it == LocalModel.GigaAmDev || it == LocalModel.GigaAmDev10K ||
                                                 it == LocalModel.Whisper || it == LocalModel.WhisperTiny
@@ -749,14 +763,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     action = {
                                         // A model that isn't on the phone yet starts its download (its progress shows
                                         // below, as Fluid's does); it is chosen either way and runs once it is there.
-                                        val dir = when (m) {
-                                            LocalModel.GigaAmV4 -> GigaAmV4.DIR
-                                            LocalModel.GigaAmDev -> GigaAmDev.DIR
-                                            LocalModel.GigaAmDev10K -> GigaAmDev10K.DIR
-                                            LocalModel.Whisper -> WhisperSmall.DIR
-                                            LocalModel.WhisperTiny -> WhisperTiny.DIR
-                                            else -> null
-                                        }
+                                        val dir = m.dir?.takeIf { m != LocalModel.Fluid }
                                         if (!ready && dir != null && !modelState.active) FluidModelDownload.start(context, model = dir)
                                         LocalModel.write(context, m); localModel = m
                                     })
@@ -764,13 +771,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             // A downloaded GigaAM, Whisper or own model can go again, its files freed; Fluid's own
                             // Delete is in its card below.
                             val chosenDir = when (localModel) {
-                                LocalModel.GigaAmV4 -> GigaAmV4.DIR
-                                LocalModel.GigaAmDev -> GigaAmDev.DIR
-                                LocalModel.GigaAmDev10K -> GigaAmDev10K.DIR
-                                LocalModel.Whisper -> WhisperSmall.DIR
-                                LocalModel.WhisperTiny -> WhisperTiny.DIR
                                 LocalModel.Custom -> if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR
                                 LocalModel.Fluid, LocalModel.None -> null
+                                else -> localModel.dir
                             }
                             if (chosenDir != null && !(FluidModelDownload.target == chosenDir && modelState.active) &&
                                 FluidModelDownload.hasFiles(context, chosenDir)) {

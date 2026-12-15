@@ -581,8 +581,11 @@
     <string name="dictation_local_gigaam_v4_detail">Русский, с пунктуацией</string>
     <string name="dictation_local_gigaam_dev_detail">Русский, термины разработчика латиницей</string>
     <string name="dictation_local_gigaam_dev_10k_detail">Экспериментальная, больше терминов</string>
-    <string name="dictation_local_whisper_detail">Все языки диктовки, около 190 МБ</string>
-    <string name="dictation_local_whisper_tiny_detail">Все языки диктовки, около 32 МБ, наименее точная</string>
+    <string name="dictation_local_whisper_detail">Все языки диктовки</string>
+    <string name="dictation_local_whisper_tiny_detail">Все языки диктовки, наименее точная</string>
+    <string name="dictation_local_size_approx">около %1$d МБ</string>
+    <string name="dictation_local_size_downloaded">скачана · %1$d МБ</string>
+    <string name="dictation_local_size_shared">скачать нужно лишь ~%1$d МБ</string>
     <string name="dictation_local_not_downloaded">не скачана</string>
     <string name="dictation_local_downloading">Скачивается %1$s</string>
     <string name="network_fallback_note">Если сервер недоступен — %1$s на телефоне</string>

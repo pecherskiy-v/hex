@@ -188,6 +188,9 @@ internal open class NemoTdtModel(override val label: String, val dir: String) : 
 /** Fluid Speech Pro (FluidVoice-Labs/fluid-speech-pro, packaged as Valeriy-P/fluid-speech-pro-onnx): the default model. */
 internal object FluidSpeechPro : NemoTdtModel("Fluid Speech Pro", "fluid-speech-pro") {
     const val DIR = "fluid-speech-pro"
+    /** The default source's manifest, inside the APK — Settings' model list reads the model's size from it
+     * without the network; the download itself still asks the source Settings names. */
+    const val MANIFEST_ASSET = "models/fluid-speech-pro-manifest.json"
     class Status(val present: Boolean, val bytes: Long)
 }
 
