@@ -302,7 +302,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     // Home's card reads the same files for the same reasons, on the page a fresh install lands on.
     val homeFluid = remember(page, modelState, modelCheck) { if (page == Page.Home) FluidSpeechPro.status(context) else null }
     val modelFiles = remember(modelCheck, modelState) { FluidModelDownload.hasFiles(context) }
-    var deletingModel by remember { mutableStateOf(false) }
+    // The model whose deletion is asked — the list's Delete and Fluid Speech Pro's card both come to the one
+    // question ([AskDialog]), and the deed is done only on its Delete.
+    var askingDelete by remember { mutableStateOf<LocalModel?>(null) }
     // Settings › Dictation › Fluid Speech Pro's Model source: the manifest's address, empty for the default,
     // kept as the vocabulary editor keeps its terms and checked as it is typed like the server's.
     var modelSourceDraft by remember { mutableStateOf(speech.modelSource) }
@@ -430,6 +432,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val autoCapitalize = remember(revision) { typing.autoCapitalize }
     val russianLayout = remember(revision) { typing.russianLayout }
     val rememberLanguage = remember(revision) { typing.rememberAppLanguage }
+    // Forget the remembered languages asks first: what each app was last typed in can't be brought back.
+    var forgettingLanguages by remember { mutableStateOf(false) }
     val autocorrect = remember(revision) { typing.autocorrect }
     val swearWords = remember(revision) { typing.suggestSwearWords }
     val wordSuggestions = remember(revision) { typing.wordSuggestions }
@@ -705,15 +709,15 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // own — or none, dictation then only while the server answers.
                         Card {
                             var localModel by remember { mutableStateOf(LocalModel.read(context)) }
-                            val gigaV4 = remember(page, modelState) { if (page == Page.Dictation) GigaAmV4.status(context) else null }
-                            val gigaDev = remember(page, modelState) { if (page == Page.Dictation) GigaAmDev.status(context) else null }
-                            val gigaDev10K = remember(page, modelState) { if (page == Page.Dictation) GigaAmDev10K.status(context) else null }
-                            val whisper = remember(page, modelState) { if (page == Page.Dictation) WhisperSmall.status(context) else null }
-                            val tiny = remember(page, modelState) { if (page == Page.Dictation) WhisperTiny.status(context) else null }
+                            val gigaV4 = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmV4.status(context) else null }
+                            val gigaDev = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmDev.status(context) else null }
+                            val gigaDev10K = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmDev10K.status(context) else null }
+                            val whisper = remember(page, modelState, modelCheck) { if (page == Page.Dictation) WhisperSmall.status(context) else null }
+                            val tiny = remember(page, modelState, modelCheck) { if (page == Page.Dictation) WhisperTiny.status(context) else null }
                             var customUrl by remember { mutableStateOf(LocalModel.customUrl(context)) }
                             // The person's own model is either a NeMo Conformer TDT manifest or a direct link to a
                             // Whisper ggml file, and its row's readiness and buttons follow whichever the link names.
-                            val custom = remember(page, modelState, customUrl) {
+                            val custom = remember(page, modelState, modelCheck, customUrl) {
                                 if (page != Page.Dictation) null
                                 else LocalModel.customWhisperFile(customUrl)?.let { OwnWhisper.model(it).status(context) }
                                     ?: CustomTdt.status(context)
@@ -745,7 +749,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 val ready = m == LocalModel.None || statusOf(m)?.present == true
                                 val note = sizes?.get(m)?.let { ModelSizes.note(context, it) }
                                     ?: if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded)
-                                Entry(if (m == LocalModel.None) stringResource(R.string.dictation_local_none) else m.recognizer.label,
+                                Entry(m.title(context),
                                     stringResource(when (m) {
                                         LocalModel.Fluid -> R.string.dictation_local_fluid_detail
                                         LocalModel.GigaAmV4 -> R.string.dictation_local_gigaam_v4_detail
@@ -768,19 +772,17 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         LocalModel.write(context, m); localModel = m
                                     })
                             }
-                            // A downloaded GigaAM, Whisper or own model can go again, its files freed; Fluid's own
-                            // Delete is in its card below.
+                            // A downloaded GigaAM, Whisper or own model can go again, its files freed — after the one
+                            // question every model's deletion asks; Fluid's own Delete is in its card below.
                             val chosenDir = when (localModel) {
-                                LocalModel.Custom -> if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR
+                                LocalModel.Custom -> localModel.folder(context)
                                 LocalModel.Fluid, LocalModel.None -> null
                                 else -> localModel.dir
                             }
                             if (chosenDir != null && !(FluidModelDownload.target == chosenDir && modelState.active) &&
                                 FluidModelDownload.hasFiles(context, chosenDir)) {
                                 Rule()
-                                Entry(stringResource(R.string.dictation_model_delete), action = {
-                                    FluidModelDownload.delete(context, chosenDir); modelCheck++
-                                })
+                                Entry(stringResource(R.string.dictation_model_delete), action = { askingDelete = localModel })
                             }
                             // A person's own model: the address of its manifest (onnx-asr's NeMo Conformer TDT, the
                             // same files as Fluid Speech Pro's) or a direct link to a Whisper ggml file, checked as
@@ -806,6 +808,21 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                             model = if (LocalModel.customWhisperFile(customUrl) != null) OwnWhisper.DIR else CustomTdt.DIR)
                                     }
                                 }
+                            }
+                            // The one question every model's deletion asks — the list's Delete and Fluid Speech Pro's
+                            // card's: the model by name and by what it takes on the phone, what dictation switches to
+                            // when it was the chosen one, and the red Delete that does it. Nothing goes before that.
+                            askingDelete?.let { model ->
+                                val chosen = LocalModel.read(context) == model
+                                val fallback = if (chosen) ModelDeletion.fallback(context, model) else null
+                                AskDialog(stringResource(R.string.dictation_model_delete_title),
+                                    ModelDeletion.question(context, model, ModelDeletion.bytes(context, model, statusOf(model)), chosen, fallback),
+                                    confirm = stringResource(R.string.dictation_model_delete_action),
+                                    doIt = {
+                                        ModelDeletion.delete(context, model, fallback ?: ModelDeletion.fallback(context, model))
+                                        localModel = LocalModel.read(context); askingDelete = null; modelCheck++
+                                    },
+                                    dismiss = { askingDelete = null })
                             }
                         }
                         Card {
@@ -872,19 +889,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         }
                                     }
                                 }
+                                // The same question the list's Delete asks, over the same dialog.
                                 if (modelFiles) {
                                     Rule()
-                                    if (deletingModel) {
-                                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Label(stringResource(R.string.dictation_model_delete_confirm), size = 14, lines = 2,
-                                                mod = Modifier.weight(1f))
-                                            Action(stringResource(R.string.learn_fixes_cancel)) { deletingModel = false }
-                                            Action(stringResource(R.string.learn_fixes_delete_action)) {
-                                                FluidModelDownload.delete(context); deletingModel = false; modelCheck++
-                                            }
-                                        }
-                                    } else Entry(stringResource(R.string.dictation_model_delete), action = { deletingModel = true })
+                                    Entry(stringResource(R.string.dictation_model_delete), action = { askingDelete = LocalModel.Fluid })
                                 }
                             }
                             Rule()
@@ -940,7 +948,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (rememberLanguage) {
                                 Rule(); Entry(stringResource(R.string.settings_forget_languages),
                                     stringResource(R.string.settings_forget_languages_detail),
-                                    action = { AppLanguages(context).clear() })
+                                    action = { forgettingLanguages = true })
                             }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
@@ -963,6 +971,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                         // With Labs › Keyboard › Test keyboard on Home, the field is on Home instead.
                         if (!testOnHome) PracticeCard(practice) { practice = it }
+                        if (forgettingLanguages) AskDialog(stringResource(R.string.settings_forget_languages_confirm_title),
+                            stringResource(R.string.settings_forget_languages_confirm_text),
+                            confirm = stringResource(R.string.settings_forget_languages_action),
+                            doIt = { AppLanguages(context).clear(); forgettingLanguages = false },
+                            dismiss = { forgettingLanguages = false })
                     }
                     // Settings › Оформление: how the keys look, sound and feel, and the shape they take — every
                     // change tries itself in the practice field below.
@@ -1571,6 +1584,30 @@ private fun percent(state: FluidModelState.Downloading): Int =
     Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center) { Label(text, weight = FontWeight.Medium, size = 15) }
 }
+/** An action in the app's one red: the Delete of a question, the one tap of a dialog that can't be taken back. */
+@Composable internal fun DangerAction(text: String, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center) {
+        BasicText(text, style = TextStyle(fontFamily = inter, fontWeight = FontWeight.Medium, fontSize = 15.sp,
+            lineHeight = 20.sp, color = hexColor(R.color.danger)))
+    }
+}
+/** The question before something can't be taken back: its title, what it costs, and the way out. The deed's own
+ * button is red ([DangerAction]); Отмена, Back or a tap outside leave everything as it was. */
+@Composable internal fun AskDialog(title: String, text: String, confirm: String, doIt: () -> Unit, dismiss: () -> Unit) {
+    Dialog(onDismissRequest = dismiss) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label(title, weight = FontWeight.Medium, size = 17, lines = 3)
+                Label(text, size = 14, lines = Int.MAX_VALUE)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Action(stringResource(R.string.words_cancel), onClick = dismiss)
+                    DangerAction(confirm, onClick = doIt)
+                }
+            }
+        }
+    }
+}
 @Composable internal fun Card(mod: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(mod.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.sheet)), content = content)
 }
@@ -2032,6 +2069,8 @@ private fun percent(state: FluidModelState.Downloading): Int =
     var letter by remember { mutableStateOf("") }
     var options by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<OwnHoldProblem?>(null) }
+    // The holds asked to be removed, until Remove or Cancel in the dialog.
+    var removing by remember { mutableStateOf<Char?>(null) }
     Label(stringResource(R.string.own_holds_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
     Card {
         OwnHoldField(letter, stringResource(R.string.own_holds_key_hint)) { typed ->
@@ -2061,9 +2100,18 @@ private fun percent(state: FluidModelState.Downloading): Int =
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Label(key.uppercaseChar() + " → " + holds.joinToString(" · "), lines = 3, mod = Modifier.weight(1f))
-                Action(stringResource(R.string.words_remove)) { own.drop(key) }
+                Action(stringResource(R.string.words_remove)) { removing = key }
             }
         }
+    }
+    // The holds go for good: the dialog names the key and what it holds.
+    removing?.let { key ->
+        AskDialog(stringResource(R.string.own_holds_remove_confirm_title, key.uppercaseChar()),
+            stringResource(R.string.own_holds_remove_confirm_text,
+                key.uppercaseChar() + " → " + kept.firstOrNull { it.first == key }?.second.orEmpty().joinToString(" · ")),
+            confirm = stringResource(R.string.words_remove),
+            doIt = { own.drop(key); removing = null },
+            dismiss = { removing = null })
     }
 }
 
@@ -2101,6 +2149,9 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
 /** A single key's scope in the Key constructor, before its group's own key. */
 private const val KEY_SCOPE = "key:"
 
+/** What the Key constructor asks to reset: the scope picked in the board, or every key's choice. */
+private enum class Resetting { Choice, Everything }
+
 /** Settings › Оформление › Key constructor: the board's rows live above the editor of the scope picked
  * in them — a group, or the one key tapped — where the shape, the colour, the transparency and the label
  * ink each take their turn, and an empty choice takes the scope back to the board's own keys. */
@@ -2122,6 +2173,8 @@ private const val KEY_SCOPE = "key:"
     var scope by rememberSaveable { mutableStateOf(KeyGroup.Letters.key) }
     val group = KeyGroup.entries.firstOrNull { scope == it.key } ?: KeyGroup.Letters
     val key = scope.removePrefix(KEY_SCOPE).takeIf { scope.startsWith(KEY_SCOPE) }
+    // A reset asks first: a choice made by hand has no way back.
+    var resetting by remember { mutableStateOf<Resetting?>(null) }
     Label(stringResource(R.string.key_forge_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
     KeyForgePreview(paints, scope) { picked, pickedKey -> scope = if (pickedKey == null) picked.key else KEY_SCOPE + pickedKey }
     Card {
@@ -2172,9 +2225,21 @@ private const val KEY_SCOPE = "key:"
             put(kept.copy(ink = if (color == null || color and 0xFFFFFF == kept.ink?.and(0xFFFFFF)) null else whole(color)))
         }
         Rule()
-        Action(stringResource(R.string.key_forge_reset)) { put(KeyChoice()) }
+        Action(stringResource(R.string.key_forge_reset)) { resetting = Resetting.Choice }
     }
-    Card { Action(stringResource(R.string.key_forge_reset_all)) { designs.clear() } }
+    Card { Action(stringResource(R.string.key_forge_reset_all)) { resetting = Resetting.Everything } }
+    resetting?.let { what ->
+        val everything = what == Resetting.Everything
+        AskDialog(stringResource(if (everything) R.string.key_forge_reset_all_confirm_title else R.string.key_forge_reset_confirm_title),
+            stringResource(if (everything) R.string.key_forge_reset_all_confirm_text else R.string.key_forge_reset_confirm_text,
+                key?.let { stringResource(R.string.key_forge_this_key, it) } ?: stringResource(group.label)),
+            confirm = stringResource(R.string.key_forge_reset_action),
+            doIt = {
+                if (everything) designs.clear() else designs.put(group, key, KeyChoice())
+                resetting = null
+            },
+            dismiss = { resetting = null })
+    }
 }
 
 /** One of the Key constructor's section names. */

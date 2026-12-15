@@ -112,10 +112,19 @@ internal object FluidModelDownload {
         dir(app, model)?.listFiles()?.isNotEmpty() == true || staging(app, model)?.listFiles()?.isNotEmpty() == true
 
     /** The Удалить модель action: the finished files and any waiting parts, gone at once (a running download is
-     * cancelled first, or it would keep writing as its files went). */
-    fun delete(app: Context, model: String = FluidSpeechPro.DIR) {
+     * cancelled first, or it would keep writing as its files went). Whether the phone held anything of the model
+     * and it is gone now — false when there was nothing there, or something stayed. */
+    fun delete(app: Context, model: String = FluidSpeechPro.DIR): Boolean {
+        val had = hasFiles(app, model)
         if (target == model) cancel(app)
         dir(app, model)?.deleteRecursively()
         staging(app, model)?.deleteRecursively()
+        return had && !hasFiles(app, model)
     }
+
+    /** Everything of the model on the phone, in bytes: its finished files and any parts a download left. */
+    fun footprint(app: Context, model: String = FluidSpeechPro.DIR): Long =
+        listOfNotNull(dir(app, model), staging(app, model)).sumOf { place ->
+            if (place.isDirectory) place.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+        }
 }

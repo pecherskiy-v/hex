@@ -1,6 +1,7 @@
 package ly.anoma.hex.speech
 
 import android.content.Context
+import ly.anoma.hex.R
 
 /** The notes a Fluid Speech Pro dictation fails with, as MicCapture's are: English sentences, shown in the
  * person's language by speechNote's map. The model's files not being on the phone is said plainly — never a
@@ -59,18 +60,41 @@ internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer,
         ly.anoma.hex.speech.WhisperTiny.MANIFEST_ASSET),
     Custom("custom", CustomTdt), None("none", NoLocalModel);
 
+    /** The recognizer a dictation on the phone runs this model with: the entry's own — except the person's own
+     * model, whose address says whether it is a manifest of a NeMo Conformer TDT or a direct link to a Whisper
+     * ggml file ([CustomTdt] or [OwnWhisper.model]). */
+    fun resolver(context: Context): LocalRecognizer = if (this == Custom) customRecognizer(context) else recognizer
+
+    /** The models/ folder whose files this model's deletion takes: [dir], or for the person's own model the one
+     * its link names — a Whisper file's own, else the NeMo layout's. Null for no model at all. */
+    fun folder(context: Context): String? = when (this) {
+        Custom -> if (customWhisperFile(customUrl(context)) != null) OwnWhisper.DIR else CustomTdt.DIR
+        None -> null
+        else -> dir
+    }
+
+    /** The model's name as Settings' list shows it: the recognizer's own label — the person's own Whisper model
+     * named by its file — or, for a model of the person's own in the NeMo layout and for no model at all, the
+     * list's own words. */
+    fun title(context: Context): String = when (this) {
+        Custom -> if (customWhisperFile(customUrl(context)) != null) resolver(context).label
+            else context.getString(R.string.dictation_local_custom_name)
+        None -> context.getString(R.string.dictation_local_none)
+        else -> recognizer.label
+    }
+
     companion object {
         const val PREF = "localModel"
         /** GigaAM v3 CTC's key, from before v4 took its place in the list: a phone still holding it gets v4 — the
          * choice rewritten once, and v3's files (models/gigaam, which nothing reads any more) freed on a thread of
-         * their own, as Delete would. */
+         * their own, as Delete would, with one message saying so ([ModelDeletion.retireV3]). */
         const val RETIRED_V3_KEY = "gigaam"
         fun read(context: Context): LocalModel {
             val prefs = context.applicationContext.getSharedPreferences("speech", Context.MODE_PRIVATE)
             val key = prefs.getString(PREF, null)
             if (key == RETIRED_V3_KEY) {
                 write(context, GigaAmV4)
-                Thread({ FluidModelDownload.delete(context.applicationContext, RETIRED_V3_KEY) }, "Hex GigaAM v3 cleanup").start()
+                ModelDeletion.retireV3(context.applicationContext)
                 return GigaAmV4
             }
             return entries.firstOrNull { it.key == key } ?: Fluid
@@ -88,10 +112,7 @@ internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer,
         }
         /** The model a dictation on the phone runs on: the entry's own — except the person's own model, whose
          * address says whether it is a manifest of a NeMo Conformer TDT or a direct link to a Whisper ggml file. */
-        fun recognizer(context: Context): LocalRecognizer = when (read(context)) {
-            Custom -> customRecognizer(context)
-            else -> read(context).recognizer
-        }
+        fun recognizer(context: Context): LocalRecognizer = read(context).resolver(context)
         fun customRecognizer(context: Context): LocalRecognizer {
             val file = customWhisperFile(customUrl(context)) ?: return CustomTdt
             return OwnWhisper.model(file)

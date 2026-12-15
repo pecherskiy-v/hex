@@ -134,4 +134,7 @@
     <string name="settings_remember_language_detail">Каждое приложение открывается на языке, на котором в нём печатали в последний раз; хранится только на этом телефоне</string>
     <string name="settings_forget_languages">Сбросить запомненные языки</string>
     <string name="settings_forget_languages_detail">Все приложения начинают на языке, на котором осталась клавиатура</string>
+    <string name="settings_forget_languages_confirm_title">Сбросить запомненные языки?</string>
+    <string name="settings_forget_languages_confirm_text">Язык, на котором в каждом приложении печатали в последний раз, забудется, и все приложения начинают на языке, на котором осталась клавиатура; Hex запомнит их заново по мере набора.</string>
+    <string name="settings_forget_languages_action">Сбросить</string>
 </resources>

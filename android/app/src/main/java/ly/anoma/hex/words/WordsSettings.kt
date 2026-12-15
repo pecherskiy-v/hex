@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import ly.anoma.hex.Action
+import ly.anoma.hex.AskDialog
 import ly.anoma.hex.Card
 import ly.anoma.hex.Entry
 import ly.anoma.hex.Label
@@ -52,6 +53,8 @@ internal fun WordReplacementsPage(speech: SpeechPreferences, store: WordsStore, 
     var heard by remember { mutableStateOf("") }
     var write by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<WordReplacements.Problem?>(null) }
+    // The entry asked to be removed, until Remove or Cancel in the dialog.
+    var removing by remember { mutableStateOf<Int?>(null) }
     Label(stringResource(R.string.words_replacements_intro), muted = true, size = 14, lines = Int.MAX_VALUE)
     Card {
         Field(heard, stringResource(R.string.words_heard_hint)) { heard = it; problem = null }
@@ -78,11 +81,21 @@ internal fun WordReplacementsPage(speech: SpeechPreferences, store: WordsStore, 
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Label(entry.heard + " → " + entry.write, lines = 3, mod = Modifier.weight(1f))
-                Action(stringResource(R.string.words_remove)) {
-                    speech.wordReplacements = list.filterIndexed { i, _ -> i != index }
-                    store.edited()
-                }
+                Action(stringResource(R.string.words_remove)) { removing = index }
             }
+        }
+    }
+    // A removed replacement is gone for good: the dialog names it first.
+    removing?.let { index ->
+        list.getOrNull(index)?.let { entry ->
+            AskDialog(stringResource(R.string.words_replacement_remove_confirm_title),
+                stringResource(R.string.words_replacement_remove_confirm_text, entry.heard + " → " + entry.write),
+                confirm = stringResource(R.string.words_remove),
+                doIt = {
+                    speech.wordReplacements = list.filterIndexed { i, _ -> i != index }
+                    store.edited(); removing = null
+                },
+                dismiss = { removing = null })
         }
     }
 }
