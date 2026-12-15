@@ -15,7 +15,7 @@ by alesha-pro. Below is the "License & Attributions" section of that model card,
     Independent community fine-tune, not affiliated with or endorsed by upstream authors.
 
 The MIT licence texts that repository ships under licenses/ are carried unmodified in
-licenses/alesha-pro-GigaAM-Dev-GGUF/ beside this notice. His model card is the authoritative source for the
+licenses/alesha-pro-GigaAM-Dev-GGUF/ beside this notice. The author's model card is the authoritative source for the
 licence and attributions of the fine-tune; this repository (the ONNX conversion) only adds the onnx-asr layout
 and preprocessor notice in licenses/onnx-asr-MIT.txt.
 

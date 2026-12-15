@@ -29,7 +29,7 @@ ONNX files of the **experimental** GigaAM-Dev 10K variant of [alesha-pro/GigaAM-
 
 In Hex RU it is the model that Settings › Dictation › Model on the phone lists as **GigaAM-Dev 10K — Experimental, more terms**, beside the stock [GigaAM v4](https://huggingface.co/Valeriy-P/gigaam-v4-onnx) and the everyday [GigaAM-Dev](https://huggingface.co/Valeriy-P/gigaam-dev-onnx). It switches to Latin script on ordinary speech more readily than GigaAM-Dev; see the trade-offs below.
 
-This repository is only a conversion of the fine-tune to ONNX. The fine-tune itself — the training data, the method and its benchmarks — is alesha-pro's work; the summary below is quoted from his card, and his card remains the authoritative description.
+This repository is only a conversion of the fine-tune to ONNX. The fine-tune itself — the training data, the method and its benchmarks — is alesha-pro's work; the summary below is quoted from the author's card, and the author's card remains the authoritative description.
 
 ## Files
 
@@ -73,9 +73,9 @@ Because the encoder is untouched, it comes out byte-identical to the GigaAM v4 a
 
 - As with GigaAM-Dev, only 8 tensors in the RNN-T prediction network and joint projections were trained — 1,581,505 parameters — with RNN-T loss plus KL regularization toward the frozen v4 head, followed by weight-delta scaling. The acoustic encoder, the acoustic projection and the SentencePiece tokenizer were frozen.
 - The training speech is 100% synthetic: 150,121 utterances (about 128 hours) generated with Silero V5 CIS Base, adding 10,000 technical spellings plus ordinary-speech controls.
-- His benchmarks: on the extended 10,000-term synthetic test set, 3,278 exact spellings against 1,911 for GigaAM-Dev and 936 for stock v3; 3.62% Russian FLEURS WER; 12.20% CS-FLEURS mixed WER, against 10.66% for GigaAM-Dev.
-- His file table describes it as *"Experimental (+10,000 technical spellings). Stronger recall on rare libraries, packages, and CLI flags, but slightly more aggressive with Latin switches on mixed/ordinary speech."*
-- His known trade-off: *"GigaAM-Dev 10K can occasionally force Latin transliteration on rare non-technical phrases when code-switching."*
+- alesha-pro's benchmarks: on the extended 10,000-term synthetic test set, 3,278 exact spellings against 1,911 for GigaAM-Dev and 936 for stock v3; 3.62% Russian FLEURS WER; 12.20% CS-FLEURS mixed WER, against 10.66% for GigaAM-Dev.
+- The author's file table describes it as *"Experimental (+10,000 technical spellings). Stronger recall on rare libraries, packages, and CLI flags, but slightly more aggressive with Latin switches on mixed/ordinary speech."*
+- The author's known trade-off: *"GigaAM-Dev 10K can occasionally force Latin transliteration on rare non-technical phrases when code-switching."*
 
 ## Validation
 
@@ -83,10 +83,10 @@ Five short Russian clips with developer terms (16 kHz, synthesized speech; under
 
 ## Attribution
 
-- **The fine-tune**: [alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF) by **alesha-pro**, **MIT** — an independent community fine-tune, not affiliated with or endorsed by the upstream authors. The "License & Attributions" section of his card is reproduced in `licenses/GigaAM-Dev-GGUF-NOTICE.txt`; the MIT texts he ships under `licenses/` are carried unmodified in `licenses/alesha-pro-GigaAM-Dev-GGUF/`.
+- **The fine-tune**: [alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF) by **alesha-pro**, **MIT** — an independent community fine-tune, not affiliated with or endorsed by the upstream authors. The "License & Attributions" section of the author's card is reproduced in `licenses/GigaAM-Dev-GGUF-NOTICE.txt`; the MIT texts shipped under `licenses/` are carried unmodified in `licenses/alesha-pro-GigaAM-Dev-GGUF/`.
 - **Base model**: [ai-sage/GigaAM-v4](https://huggingface.co/ai-sage/GigaAM-v4) by the GigaAM authors — SberDevices' GigaChat team ([salute-developers/GigaAM](https://github.com/salute-developers/GigaAM)) — **MIT**. Licence text: `licenses/GigaAM-v4-MIT.txt`.
 - **Base GGUF conversion**: [handy-computer/gigaam-v4-e2e-rnnt-gguf](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf), MIT.
-- **Synthetic speech the fine-tune was trained on**: [Silero V5 CIS Base](https://github.com/snakers4/silero-models), MIT (per his card).
+- **Synthetic speech the fine-tune was trained on**: [Silero V5 CIS Base](https://github.com/snakers4/silero-models), MIT (per the author's card).
 - **ONNX layout and the feature preprocessor**: [onnx-asr](https://github.com/istupakov/onnx-asr) by Ilya Stupakov, **MIT**. Licence text: `licenses/onnx-asr-MIT.txt`.
 - **Conversion script and these ONNX files**: Hex RU ([github.com/pecherskiy-v/hex](https://github.com/pecherskiy-v/hex), `tools/gigaam-dev-onnx`), MIT.
 
@@ -100,7 +100,7 @@ The ONNX files are published under MIT, as the fine-tune and the base model are.
 
 В Hex RU это модель, которую Настройки › Диктовка › Модель на телефоне показывают как **«GigaAM-Dev 10K — экспериментальная, больше терминов»**, рядом с исходным [GigaAM v4](https://huggingface.co/Valeriy-P/gigaam-v4-onnx) и повседневным [GigaAM-Dev](https://huggingface.co/Valeriy-P/gigaam-dev-onnx). На обычной речи она переходит на латиницу охотнее, чем GigaAM-Dev; см. ограничения ниже.
 
-Этот репозиторий — только конвертация дообучения в ONNX. Само дообучение — данные, метод и его бенчмарки — работа alesha-pro; ниже — пересказ его карточки, а его карточка остаётся основным описанием.
+Этот репозиторий — только конвертация дообучения в ONNX. Само дообучение — данные, метод и его бенчмарки — работа alesha-pro; ниже — пересказ карточки автора, а карточка автора остаётся основным описанием.
 
 ## Файлы
 
@@ -144,9 +144,9 @@ The ONNX files are published under MIT, as the fine-tune and the base model are.
 
 - Как и у GigaAM-Dev, обучались только 8 тензоров в сети предсказания и проекциях joint — 1 581 505 параметров — с RNN-T-лоссом и KL-регуляризацией к замороженной голове v4, затем масштабированием дельты весов. Акустический энкодер, акустическая проекция и токенизатор SentencePiece были заморожены.
 - Речь для обучения на 100% синтетическая: 150 121 фраза (около 128 часов), сгенерированная Silero V5 CIS Base, — с добавлением 10 000 технических написаний и фраз обычной речи для контроля.
-- Его бенчмарки: на расширенном синтетическом наборе из 10 000 терминов — 3 278 точных написаний против 1 911 у GigaAM-Dev и 936 у исходной v3; WER на русском FLEURS — 3,62%; смешанный WER на CS-FLEURS — 12,20% против 10,66% у GigaAM-Dev.
-- В его таблице файлов: *«Experimental (+10,000 technical spellings). Stronger recall on rare libraries, packages, and CLI flags, but slightly more aggressive with Latin switches on mixed/ordinary speech»* — экспериментальная, сильнее вспоминает редкие библиотеки, пакеты и флаги CLI, но чуть агрессивнее переключается на латиницу на смешанной и обычной речи.
-- Его слово об ограничениях: *«GigaAM-Dev 10K can occasionally force Latin transliteration on rare non-technical phrases when code-switching»* — то есть изредка может писать латиницей редкие нетехнические фразы при переключении языка.
+- Бенчмарки alesha-pro: на расширенном синтетическом наборе из 10 000 терминов — 3 278 точных написаний против 1 911 у GigaAM-Dev и 936 у исходной v3; WER на русском FLEURS — 3,62%; смешанный WER на CS-FLEURS — 12,20% против 10,66% у GigaAM-Dev.
+- В таблице файлов автора: *«Experimental (+10,000 technical spellings). Stronger recall on rare libraries, packages, and CLI flags, but slightly more aggressive with Latin switches on mixed/ordinary speech»* — экспериментальная, сильнее вспоминает редкие библиотеки, пакеты и флаги CLI, но чуть агрессивнее переключается на латиницу на смешанной и обычной речи.
+- Слово автора об ограничениях: *«GigaAM-Dev 10K can occasionally force Latin transliteration on rare non-technical phrases when code-switching»* — то есть изредка может писать латиницей редкие нетехнические фразы при переключении языка.
 
 ## Проверка
 
@@ -154,10 +154,10 @@ The ONNX files are published under MIT, as the fine-tune and the base model are.
 
 ## Атрибуция
 
-- **Дообучение**: [alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF) — **alesha-pro**, **MIT**; независимое дообучение от участника сообщества, не связанное с авторами исходной модели и не одобренное ими. Раздел «License & Attributions» его карточки воспроизведён в `licenses/GigaAM-Dev-GGUF-NOTICE.txt`; MIT-тексты, которые он кладёт в `licenses/`, перенесены без изменений в `licenses/alesha-pro-GigaAM-Dev-GGUF/`.
+- **Дообучение**: [alesha-pro/GigaAM-Dev-GGUF](https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF) — **alesha-pro**, **MIT**; независимое дообучение от участника сообщества, не связанное с авторами исходной модели и не одобренное ими. Раздел «License & Attributions» карточки автора воспроизведён в `licenses/GigaAM-Dev-GGUF-NOTICE.txt`; MIT-тексты, которые автор кладёт в `licenses/`, перенесены без изменений в `licenses/alesha-pro-GigaAM-Dev-GGUF/`.
 - **Исходная модель**: [ai-sage/GigaAM-v4](https://huggingface.co/ai-sage/GigaAM-v4) от авторов GigaAM — команды GigaChat компании SberDevices ([salute-developers/GigaAM](https://github.com/salute-developers/GigaAM)), — **MIT**. Текст лицензии: `licenses/GigaAM-v4-MIT.txt`.
 - **Исходная GGUF-конвертация**: [handy-computer/gigaam-v4-e2e-rnnt-gguf](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf), MIT.
-- **Синтетическая речь, на которой обучалось дообучение**: [Silero V5 CIS Base](https://github.com/snakers4/silero-models), MIT (по его карточке).
+- **Синтетическая речь, на которой обучалось дообучение**: [Silero V5 CIS Base](https://github.com/snakers4/silero-models), MIT (по карточке автора).
 - **Раскладка ONNX и предобработчик признаков**: [onnx-asr](https://github.com/istupakov/onnx-asr) Ильи Ступакова, **MIT**. Текст лицензии: `licenses/onnx-asr-MIT.txt`.
 - **Скрипт конвертации и эти ONNX-файлы**: Hex RU ([github.com/pecherskiy-v/hex](https://github.com/pecherskiy-v/hex), `tools/gigaam-dev-onnx`), MIT.
 
