@@ -26,8 +26,10 @@ import ly.anoma.hex.R
  * request; a server that answers the whole file instead is obeyed), hashed against the manifest's SHA-256 — a file
  * that fails it is fetched once more from nothing — and only when every file has verified does each part become
  * its file in models/fluid-speech-pro/ by a rename on the same storage, so the model is never half-present under
- * its own name. The manifest, the hashes, the resume offsets and the space check are [FluidModelManifest] and
- * [FluidModelFiles], which the unit tests cover; this is the I/O around them. */
+ * its own name. A file another model on the phone already holds, by hash, is copied into its part instead of
+ * fetched (the GigaAM v4 variants share one encoder), and verified the same way. The manifest, the hashes, the
+ * resume offsets, the shared files and the space check are [FluidModelManifest] and [FluidModelFiles], which the
+ * unit tests cover; this is the I/O around them. */
 internal class FluidModelService : Service() {
     companion object {
         const val EXTRA_RUN = "run"
@@ -44,7 +46,8 @@ internal class FluidModelService : Service() {
         const val RETRIES = 12
         const val CHUNK = 64 * 1024
         /** The manifests that ship inside the APK, whose files download straight from their pinned servers. */
-        private val ASSET_MANIFESTS = setOf(GigaAm.MANIFEST_ASSET, GigaAmDev.MANIFEST_ASSET, WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET)
+        private val ASSET_MANIFESTS = setOf(GigaAmV4.MANIFEST_ASSET, GigaAmDev.MANIFEST_ASSET, GigaAmDev10K.MANIFEST_ASSET,
+            WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET)
     }
 
     @Volatile private var running = false
@@ -68,8 +71,9 @@ internal class FluidModelService : Service() {
                 // setting itself is never changed behind the person's back.
                 val wifiOnly = SpeechPreferences(app).modelWifiOnly && !allowMetered(intent)
                 val source = when (FluidModelDownload.target) {
-                    GigaAm.DIR -> GigaAm.MANIFEST_ASSET
+                    GigaAmV4.DIR -> GigaAmV4.MANIFEST_ASSET
                     GigaAmDev.DIR -> GigaAmDev.MANIFEST_ASSET
+                    GigaAmDev10K.DIR -> GigaAmDev10K.MANIFEST_ASSET
                     WhisperSmall.DIR -> WhisperSmall.MANIFEST_ASSET
                     WhisperTiny.DIR -> WhisperTiny.MANIFEST_ASSET
                     CustomTdt.DIR -> LocalModel.customUrl(app)
@@ -108,6 +112,10 @@ internal class FluidModelService : Service() {
         if (FluidModelFiles.spaceProblem(dir.parentFile!!.usableSpace, manifest.bytes))
             return fail(run, FluidModelFailure.Space, getString(R.string.dictation_model_failed_space, mb(FluidModelFiles.neededFree(manifest.bytes))))
         val total = manifest.bytes
+        // A file another model on the phone already holds — the same bytes, by hash — is copied in place of its
+        // download (the GigaAM v4 variants share one encoder); the copy is verified like anything fetched, and a
+        // copy that fails leaves the part as it was for the download to resume.
+        for (file in manifest.files) copyShared(dir.parentFile!!, file, staging)?.let { announce(run, FluidModelState.Verifying) }
         var done = manifest.files.sumOf { File(staging, it.name + FluidModelFiles.PART).length().coerceAtMost(it.size) }
         for (file in manifest.files) {
             val part = File(staging, file.name + FluidModelFiles.PART)
@@ -116,13 +124,14 @@ internal class FluidModelService : Service() {
                 var failures = 0
                 while (true) {
                     if (FluidModelDownload.stale(run)) return stopped(run)
+                    // A part already as long as the file has nothing to fetch, whatever the network: its hash
+                    // decides below whether it stays.
+                    if (part.isFile && part.length() >= file.size) break
                     if (wifiOnly && metered(app)) {
                         announce(run, FluidModelState.WaitingForWifi)
                         if (!wait(3_000)) return stopped(run)
                         continue
                     }
-                    // A part already as long as the file has nothing to fetch; its hash decides below whether it stays.
-                    if (part.isFile && part.length() >= file.size) break
                     val address = FluidModelManifest.url(source, file)
                         ?: return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_manifest))
                     if (!privateEnough(address)) return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_private))
@@ -155,6 +164,15 @@ internal class FluidModelService : Service() {
                 return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_move))
         staging.delete()
         announce(run, FluidModelState.Done)
+    }
+
+    /** Brings a file another model under [models] already has into this download's staging as its part, unless the
+     * part is whole already: true when it did (nothing of this file is left to fetch). */
+    private fun copyShared(models: File, file: FluidModelManifest.File, staging: File): Boolean {
+        val part = File(staging, file.name + FluidModelFiles.PART)
+        if (part.isFile && part.length() >= file.size) return false
+        val shared = FluidModelFiles.alreadyOnPhone(models, FluidModelDownload.target, file.name, file.size, file.sha256) ?: return false
+        return try { shared.copyTo(part, overwrite = true); true } catch (_: IOException) { false }
     }
 
     /** Reads the manifest itself, waiting for Wi-Fi and retrying a lost connection as its files do. Null when the

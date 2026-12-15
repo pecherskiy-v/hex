@@ -251,8 +251,9 @@ internal fun frequency(khz: Long): String? = when {
 internal fun ranOn(ran: RanOn) = when (ran) {
     RanOn.Server -> "the network server"
     RanOn.Fluid -> "Fluid Speech Pro on this phone"
-    RanOn.GigaAm -> "GigaAM on this phone"
+    RanOn.GigaAmV4 -> "GigaAM v4 on this phone"
     RanOn.GigaAmDev -> "GigaAM-Dev on this phone"
+    RanOn.GigaAmDev10K -> "GigaAM-Dev 10K on this phone"
     RanOn.Whisper -> "Whisper on this phone"
 }
 

@@ -8,8 +8,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** GigaAM-Dev's download manifest ships in the APK; it must read as GigaAM-Dev's (and never as Fluid's or GigaAM's),
- * and each file must name its Hugging Face address. The bundled v4 preprocessor must be there beside it. */
+/** GigaAM-Dev's download manifest ships in the APK; it must read as GigaAM-Dev's (and never as Fluid's, GigaAM v4's,
+ * the 10K's or Whisper's), and each file must name its Hugging Face address. */
 class GigaAmDevModelTest {
     private val assets = File("src/main/assets/models")
     private val text = File(assets, "gigaam-dev-manifest.json").readText()
@@ -17,14 +17,11 @@ class GigaAmDevModelTest {
     @Test fun bundledManifestReadsAsGigaAmDev() {
         val manifest = assertNotNull(FluidModelManifest.parse(text, GigaAmDev.DIR))
             .let { FluidModelManifest.parse(text, GigaAmDev.DIR)!! }
-        assertEquals(
-            listOf("encoder.int8.onnx", "decoder.onnx", "joint.onnx", "vocab.txt", "config.json"),
-            manifest.files.map { it.name },
-        )
+        assertEquals(GigaAmModel.FILES, manifest.files.map { it.name })
         manifest.files.forEach { file ->
             assertTrue(
                 FluidModelManifest.url("asset:models/gigaam-dev-manifest.json", file)!!
-                    .startsWith("https://huggingface.co/pecherskiy-v/gigaam-dev-onnx/resolve/main/"),
+                    .startsWith("https://huggingface.co/Valeriy-P/gigaam-dev-onnx/resolve/main/"),
             )
             assertTrue(file.size > 0)
         }
@@ -32,12 +29,9 @@ class GigaAmDevModelTest {
 
     @Test fun gigaAmDevManifestIsNotOthers() {
         assertNull(FluidModelManifest.parse(text))
-        assertNull(FluidModelManifest.parse(text, GigaAm.DIR))
-        assertNull(FluidModelManifest.parse(File(assets, "gigaam-manifest.json").readText(), GigaAmDev.DIR))
-    }
-
-    @Test fun preprocessorIsBundled() {
-        assertTrue(File(assets, "gigaam_v4.onnx").length() > 10_000)
+        assertNull(FluidModelManifest.parse(text, GigaAmV4.DIR))
+        assertNull(FluidModelManifest.parse(text, GigaAmDev10K.DIR))
+        assertNull(FluidModelManifest.parse(File(assets, "gigaam-dev-10k-manifest.json").readText(), GigaAmDev.DIR))
     }
 
     @Test fun appliesOnlyToRussian() {

@@ -22,6 +22,19 @@ internal object FluidModelFiles {
     /** Whether [usable] free bytes are enough to download [bytes]. */
     fun spaceProblem(usable: Long, bytes: Long): Boolean = usable < neededFree(bytes)
 
+    /** A file of a manifest the phone already holds under another model: the same name, size and SHA-256 among the
+     * finished models beside [model] under [models] (the three GigaAM v4 variants share one encoder, and their
+     * vocab.txt and config.json are the same too). Its path, for the download to copy in place of fetching; null
+     * when no sibling has it, or when the one that looks like it hashes to something else. Only a finished model's
+     * files count: each was verified when it downloaded, where a staging directory's parts were not. */
+    fun alreadyOnPhone(models: File, model: String, name: String, size: Long, sha256: String): File? {
+        val own = File(models, model)
+        val siblings = models.listFiles()?.filter { it.isDirectory && it != own && !it.name.startsWith(STAGING) }
+            ?: return null
+        return siblings.asSequence().map { File(it, name) }
+            .firstOrNull { it.isFile && it.length() == size && sha256(it) == sha256 }
+    }
+
     /** A file's SHA-256 as 64 lowercase hex digits, streamed so a 750 MB file never sits in memory. */
     fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")

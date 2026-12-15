@@ -7,10 +7,10 @@ import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.LongBuffer
 
-/** The two models' decode paths, on their onnxruntime sessions alone: no Android dependency, so a JVM unit test runs
+/** The models' decode paths, on their onnxruntime sessions alone: no Android dependency, so a JVM unit test runs
  * the same code on the same model files as the phone will. Both start as onnx-asr does — int16 samples to [-1, 1)
- * floats, its bundled preprocessor ONNX for the features — then part: the Conformer TDT's greedy loop, or the CTC
- * collapse. */
+ * floats, its bundled preprocessor ONNX for the features — then part: the Conformer TDT's greedy loop (Fluid Speech
+ * Pro and a person's own NeMo model), or GigaAM v4's RNN-T (the stock model and its two fine-tunes). */
 internal object OnnxAsrDecode {
     private fun features(environment: OrtEnvironment, preprocessor: OrtSession, pcm: ShortArray, count: Int):
             Pair<OnnxTensor, OnnxTensor> {
@@ -70,26 +70,6 @@ internal object OnnxAsrDecode {
                         } } } } }
                     }
                     return asrText(vocab, ids).ifBlank { null }
-                }
-            }
-        } }
-    }
-
-    /** GigaAM's CTC (onnx-asr's GigaamV2Ctc): log-probabilities over the features, then greedy collapsing. */
-    fun ctc(environment: OrtEnvironment, preprocessor: OrtSession, model: OrtSession, vocab: AsrVocab, config: AsrConfig,
-            pcm: ShortArray, count: Int): String? {
-        val size = vocab.tokens.size
-        val (audio, lens) = features(environment, preprocessor, pcm, count)
-        audio.use { audioIn -> lens.use { lensIn ->
-            preprocessor.run(mapOf("waveforms" to audioIn, "waveforms_lens" to lensIn)).use { out ->
-                model.run(mapOf("features" to out.get("features").get() as OnnxTensor,
-                    "feature_lengths" to out.get("features_lens").get() as OnnxTensor)).use { decoded ->
-                    val logits = floats(decoded.get("log_probs").get() as OnnxTensor)
-                    val rows = logits.size / size
-                    // onnx-asr masks the frames past the subsampled feature length, as the model may pad.
-                    val featuresLens = (out.get("features_lens").get() as OnnxTensor).longBuffer.get().toInt()
-                    val frames = ((featuresLens - 1) / config.subsamplingFactor + 1).coerceIn(0, rows)
-                    return asrText(vocab, ctcTokens(logits, frames, size, vocab.blank)).ifBlank { null }
                 }
             }
         } }

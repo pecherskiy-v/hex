@@ -9,10 +9,11 @@ import java.io.File
 /** Fluid Speech Pro's decode path runs here against the real int8 files, when they are on this machine
  * (~/hex-models/fluid-speech-pro, with onnx-asr's preprocessor ONNX beside them) and big-223254-16k.wav is in
  * /private/tmp/claude-501: the text is what onnx-asr's Python wrote for the same clip, so the port is checked
- * end to end before a phone ever runs it. GigaAM-Dev's runs against ~/hex-models/gigaam-dev-onnx (what
- * tools/gigaam-dev-onnx/convert.py builds) on the five clips in tests/fixtures/gigaam-dev, with the bundled v4
- * preprocessor: the texts are what the Q8_0 GGUF and the PyTorch model wrote for the same clips. Without the
- * files the tests skip, as a checkout without them must still build and pass. */
+ * end to end before a phone ever runs it. The three GigaAM v4 variants run against ~/hex-models/gigaam-onnx/{v4,
+ * dev,dev10k} (what tools/gigaam-dev-onnx/convert.py builds) on the five clips in tests/fixtures/gigaam-dev, with
+ * the bundled v4 preprocessor: the texts are what the int8 ONNX wrote beside the PyTorch model and the GGUF when
+ * convert.py --validate ran them. Without the files the tests skip, as a checkout without them must still build
+ * and pass. */
 class OnnxAsrModelsTest {
     private fun models() = File(System.getProperty("user.home"), "hex-models")
     private fun wav(): Pair<ShortArray, Int>? {
@@ -65,26 +66,22 @@ class OnnxAsrModelsTest {
         } } }
     }
 
-    @Test
-    fun gigaAmDevWritesWhatTheGgufWrote() {
-        val dir = File(models(), "gigaam-dev-onnx")
+    /** The GigaAM v4 RNN-T decode against the files tools/gigaam-dev-onnx/convert.py builds under
+     * ~/hex-models/gigaam-onnx/<variant>, with the bundled v4 preprocessor, on the five clips in
+     * tests/fixtures/gigaam-dev: the texts are what the int8 ONNX wrote when convert.py --validate ran the same
+     * clips through the PyTorch model and the GGUF (transcribe-cli) beside it. Without the files the test skips. */
+    private fun gigaAmWrites(dirName: String, expected: List<Pair<String, String>>) {
+        val dir = File(models(), "gigaam-onnx/$dirName")
         assumeTrue(dir.isDirectory)
         val assets = File("src/main/assets/models")
-        assumeTrue(File(assets, "gigaam_v4.onnx").isFile)
+        assumeTrue(File(assets, GigaAmModel.PREPROCESSOR_ASSET).isFile)
         val vocab = AsrVocab(File(dir, "vocab.txt").readText())
         val config = AsrConfig(File(dir, "config.json").readText())
         assertEquals(1025, vocab.tokens.size)
         assertEquals(1024, vocab.blank)
         assertEquals(64, config.featuresSize)
         assertEquals(10, config.maxTokensPerStep)
-        val expected = listOf(
-            "test1.wav" to "Запусти докер-контейнер и собери проект через Gre.",
-            "test2.wav" to "Открой пул реквест в гитхабе и проверь сию пайплей.",
-            "test3.wav" to "Модель VLM работает на VLLM.",
-            "test4.wav" to "Claude Code пишет код на Kotlin, а GitHub Actions запускает тесты.",
-            "test5.wav" to "Нужно дообучить трансформер на GPU и закоммитить изменения в репозиторий.",
-        )
-        session(assets, "gigaam_v4.onnx").use { preprocessor ->
+        session(assets, GigaAmModel.PREPROCESSOR_ASSET).use { preprocessor ->
         session(dir, "encoder.int8.onnx").use { encoder ->
         session(dir, "decoder.onnx").use { decoder ->
         session(dir, "joint.onnx").use { joint ->
@@ -93,8 +90,46 @@ class OnnxAsrModelsTest {
                 val (pcm, count) = requireNotNull(pcm(bytes)) { "no data chunk in $name" }
                 val heard = OnnxAsrDecode.rnnt(OrtEnvironment.getEnvironment(), preprocessor, encoder, decoder, joint,
                     vocab, config, pcm, count, { _ -> false }, 0)
-                assertEquals(name, text, heard)
+                assertEquals("$dirName/$name", text, heard)
             }
         } } } }
+    }
+
+    @Test
+    fun gigaAmV4WritesWhatTheStockModelWrote() {
+        // The stock v4: PyTorch, the int8 ONNX and the stock Q8_0 GGUF all wrote these (5/5).
+        gigaAmWrites("v4", listOf(
+            "test1.wav" to "Запусти докер-контейнер и собери проект через.",
+            "test2.wav" to "Открой пул реквест в гитхабе и проверь сию пайплей.",
+            "test3.wav" to "Модель ВиЭЛМ работает на ВЛМ, а токенизатор Сент.",
+            "test4.wav" to "Claude Code пишет код на Kotlin, а GitHub Actions запускает тесты.",
+            "test5.wav" to "Нужно дообучить трансформер на GPU и закоммитить изменения в репозиторий.",
+        ))
+    }
+
+    @Test
+    fun gigaAmDevWritesWhatTheGgufWrote() {
+        // GigaAM-Dev: PyTorch with the fine-tuned tensors, the int8 ONNX and the Q8_0 GGUF all wrote these (5/5).
+        gigaAmWrites("dev", listOf(
+            "test1.wav" to "Запусти докер-контейнер и собери проект через Gre.",
+            "test2.wav" to "Открой пул реквест в гитхабе и проверь сию пайплей.",
+            "test3.wav" to "Модель VLM работает на VLLM.",
+            "test4.wav" to "Claude Code пишет код на Kotlin, а GitHub Actions запускает тесты.",
+            "test5.wav" to "Нужно дообучить трансформер на GPU и закоммитить изменения в репозиторий.",
+        ))
+    }
+
+    @Test
+    fun gigaAmDev10KWritesWhatTheInt8OnnxWrote() {
+        // GigaAM-Dev 10K: 4/5 as the others. On test3 the int8 encoder stops at "vLLM." where PyTorch and the
+        // Q8_0 GGUF go on to hallucinate "окенизатор Сент-Спис" over the clip's spelled-out letters; every int8
+        // recipe tried did the same, so the phone's text is this one — the reference sentence, in fact.
+        gigaAmWrites("dev10k", listOf(
+            "test1.wav" to "Запусти докер-контейнер и собери проект через Gridle.",
+            "test2.wav" to "Открой пул реквест в гитхабе и проверь сию пайплей.",
+            "test3.wav" to "Модель ВЛМ работает на vLLM.",
+            "test4.wav" to "Claude Code пишет код на Kotlin, а GitHub Actions запускает тесты.",
+            "test5.wav" to "Нужно дообучить трансформер на GPU и закоммитить изменения в репозиторий.",
+        ))
     }
 }

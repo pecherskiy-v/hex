@@ -1,13 +1,17 @@
-GigaAM-Dev: a fine-tune of GigaAM v4 (ai-sage/GigaAM-v4, E2E RNN-T) by alesha-pro
-(https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF), MIT. Only the prediction network and joint
-network were trained; the encoder, its projection and the tokenizer are those of GigaAM v4.
-Hex converts the Q8_0 GGUF to ONNX itself (tools/gigaam-dev-onnx/convert.py in Hex's source):
-the encoder int8, the decoder and joint in fp32.
+GigaAM-Dev and GigaAM-Dev 10K (Settings › Dictation › Model on the phone): fine-tunes of GigaAM v4's E2E RNN-T head
+by alesha-pro (https://huggingface.co/alesha-pro/GigaAM-Dev-GGUF), MIT — an independent community fine-tune, released
+under the MIT License with the upstream notices kept: the base model ai-sage/GigaAM-v4 (MIT, the GigaAM authors), and
+the Q8_0 GGUF it was fine-tuned from, handy-computer/gigaam-v4-e2e-rnnt-gguf (MIT, inherited from the base). Only the
+prediction network and joint network were trained (eight tensors); the encoder, its projection and the tokenizer are
+those of GigaAM v4. The training speech was synthesized with Silero V5 CIS Base (MIT). Hex converts the Q8_0 GGUFs to
+ONNX itself (tools/gigaam-dev-onnx/convert.py --variant dev and --variant dev10k in Hex's source): the encoder int8,
+the decoder and joint in fp32, in onnx-asr's layout (MIT; see onnx-asr.txt). The files are downloaded from Hugging
+Face (Valeriy-P/gigaam-dev-onnx, Valeriy-P/gigaam-dev-10k-onnx) only when you ask.
 
 MIT License
 
-Copyright (c) 2024 GigaChat Team
-Copyright (c) 2025 alesha-pro
+Copyright (c) 2026 Giga
+Copyright (c) 2026 alesha-pro
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

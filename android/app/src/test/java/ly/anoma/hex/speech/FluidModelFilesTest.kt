@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +64,49 @@ class FluidModelFilesTest {
         // A manifest that shrank since the part was written: what the file now is cannot begin mid-part.
         val part = temp("small.part", ByteArray(5))
         assertEquals(0L, FluidModelFiles.resumeOffset(part, 4L))
+    }
+
+    // A file another model already has ---------------------------------------------------------------------------------
+
+    @Test fun aFileAnotherModelHoldsByHashIsFoundToBeCopiedInsteadOfFetched() {
+        val models = Files.createTempDirectory("models").toFile()
+        val encoder = ByteArray(300_000) { (it % 251).toByte() }
+        val sha = FluidModelFiles.sha256(temp("encoder", encoder))
+        val size = encoder.size.toLong()
+        fun held(dir: String, bytes: ByteArray = encoder) = File(models, dir).apply { mkdirs() }
+            .resolve("encoder.int8.onnx").apply { writeBytes(bytes) }
+        fun find(model: String, name: String = "encoder.int8.onnx", length: Long = size, digest: String = sha) =
+            FluidModelFiles.alreadyOnPhone(models, model, name, length, digest)?.canonicalPath
+
+        held("gigaam-v4")
+        // The model's own directory is not a sibling's: nothing to copy for v4 itself...
+        assertNull(find("gigaam-v4"))
+        // ...while another model is given the same file by name, size and hash.
+        assertEquals(File(models, "gigaam-v4/encoder.int8.onnx").canonicalPath, find("gigaam-dev"))
+        // A staging directory's parts are not a model's verified files, whatever they hold.
+        File(models, "gigaam-v4").deleteRecursively()
+        held(FluidModelFiles.STAGING + "-gigaam-dev")
+        assertNull(find("gigaam-dev"))
+        assertNull(find("gigaam-v4"))
+        // Two models holding it: whichever asks, the other's copy is found; a third model gets one of them.
+        held("gigaam-dev")
+        held("gigaam-dev-10k")
+        assertEquals(File(models, "gigaam-dev-10k/encoder.int8.onnx").canonicalPath, find("gigaam-dev"))
+        assertEquals(File(models, "gigaam-dev/encoder.int8.onnx").canonicalPath, find("gigaam-dev-10k"))
+        assertTrue(
+            find("gigaam-v4") in setOf(
+                File(models, "gigaam-dev/encoder.int8.onnx").canonicalPath,
+                File(models, "gigaam-dev-10k/encoder.int8.onnx").canonicalPath,
+            ),
+        )
+        // Another name, another size or another hash is not the file.
+        assertNull(find("gigaam-v4", name = "decoder.onnx"))
+        assertNull(find("gigaam-v4", length = size + 1))
+        assertNull(find("gigaam-v4", digest = "0".repeat(64)))
+        // A file of the right size but other bytes is not it either: the hash, not the length, decides.
+        listOf("gigaam-dev", "gigaam-dev-10k").forEach { File(models, it).deleteRecursively() }
+        held("gigaam-dev", encoder.also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
+        assertNull(find("gigaam-v4"))
     }
 
     // Free space and the progress line ------------------------------------------------------------------------------
