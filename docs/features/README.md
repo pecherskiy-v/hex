@@ -467,7 +467,11 @@ Choose a supported language              // setup.language-conditioning; macOS +
 │   the run
 ├── Hebrew -> ivrit.ai Whisper large-v3-turbo, always with the `he` hint (it
 │   lost Whisper's language detection); stock Whisper turbo also offers it
-├── Russian -> GigaAM v3 (Russian only, no language input); Parakeet v3 and
+├── Russian -> GigaAM v3 (Russian only, no language input); GigaAM-Dev and
+│   GigaAM-Dev 10K (alesha-pro's GigaAM v4 fine-tunes for developers' speech,
+│   IT terms in Latin script, no hint, not timed or measured in Hex; 10K
+│   experimental) follow without a badge, and the pinned transcribe.cpp 0.6.0
+│   loads their v4 Zapformer encoder, so both transcribe; Parakeet v3 and
 │   Whisper turbo also offer it
 ├── Norwegian -> NB-Whisper Medium, always with the `no` hint (Bokmål is all
 │   Hex measured); stock Whisper turbo also offers it (#1150)

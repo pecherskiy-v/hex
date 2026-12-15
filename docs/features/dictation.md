@@ -2033,6 +2033,11 @@ Model advertises streaming, GPU device             // dictate.streaming
   ├── ru: GigaAM v3 Recommended (ai-sage's e2e RNN-T, Russian only, 274 MB, no
   │   hint; 5.37% WER on FLEURS Russian test against Parakeet v3's 6.52% and
   │   Whisper turbo's 5.36%, Hex's run), then Whisper turbo for Vocabulary (#952)
+  ├── ru: GigaAM-Dev and GigaAM-Dev 10K (alesha-pro's GigaAM v4 fine-tunes for
+  │   developers' speech, IT terms in Latin script; Russian only, 255 MB, no
+  │   hint; not timed or measured in Hex, and 10K experimental) follow without
+  │   a badge; the pinned transcribe.cpp 0.6.0 loads their v4 Zapformer
+  │   encoder, so both transcribe
   ├── no: NB-Whisper Medium Recommended (National Library of Norway, Norwegian
   │   only, always with the `no` hint, 539 MB; 6.68% WER on FLEURS Norwegian
   │   test against Whisper turbo's 8.94%, Hex's run), then Whisper turbo for

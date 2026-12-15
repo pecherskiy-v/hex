@@ -11,10 +11,11 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use super::artifacts::{
-    COHERE_ARTIFACT, COHERE_LANGUAGES, FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT,
-    GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES, IVRIT_WHISPER_ARTIFACT,
-    KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT,
-    NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
+    COHERE_ARTIFACT, COHERE_LANGUAGES, FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_DEV_10K_ARTIFACT,
+    GIGAAM_DEV_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT,
+    GRANITE_SPEECH_5_LANGUAGES, IVRIT_WHISPER_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT,
+    NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES,
+    NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
     PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
     PARAKEET_V3_LANGUAGES, QWEN_ARTIFACT, QWEN_LANGUAGES, QWENCLEO_ARTIFACT, SENSEVOICE_ARTIFACT,
     UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
@@ -505,6 +506,40 @@ pub const MODELS: &[ModelDefinition] = &[
         runtime: gguf(&GIGAAM_V3_E2E_RNNT_ARTIFACT),
         languages: languages(&["ru"]),
         // Russian only: it has no language input.
+        accepts_language_hint: false,
+        supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmDev,
+        name: text("GigaAM-Dev"),
+        // Not timed in Hex. Its card's "~214 ms per short utterance on
+        // Apple Silicon" names no method, and it is v4's Zapformer, not
+        // v3's Conformer, so v3's figure is not its.
+        realtime: "Unknown",
+        // None: the card's 3.66% on FLEURS Russian is its author's run
+        // through Hex's CLI with no split, hardware, or harness recorded,
+        // and the same table gives stock v3 4.48% where Hex measured
+        // 5.37%, so the two cannot be shown side by side. Hex has not
+        // run it (`model_benchmarks`).
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&GIGAAM_DEV_ARTIFACT),
+        // The file also declares `en`, but the fine-tune is Russian
+        // developers' speech; it has no language input either way.
+        languages: languages(&["ru"]),
+        accepts_language_hint: false,
+        supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::GigaAmDev10K,
+        name: text("GigaAM-Dev 10K"),
+        // The same graph as GigaAM-Dev, which Hex has not timed either.
+        realtime: "Unknown",
+        // None, as for GigaAM-Dev: the card's 3.62% is its author's run.
+        word_error_rate: None,
+        streams: false,
+        runtime: gguf(&GIGAAM_DEV_10K_ARTIFACT),
+        languages: languages(&["ru"]),
         accepts_language_hint: false,
         supports_language_detection: false,
     },

@@ -306,6 +306,7 @@ pub(crate) fn bias_for(
         transcribe_cpp::ParakeetVocabularyOptions {
             boost: Some(boost.nats()),
             sounds_like,
+            contextual_terms: Vec::new(),
         },
     ))
 }
