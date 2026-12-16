@@ -15,8 +15,8 @@ use rune_kit::{
 
 use super::controls::{ButtonKind, Paint, button, setting_row};
 use super::modes::Selection;
-use super::{Menu, Ui};
-use crate::app_settings::AppSettings;
+use super::{Menu, Pane, Ui, local_rewrite, platform_settings};
+use crate::app_settings::{AppSettings, RewriteProvider};
 use crate::desktop::i18n::tr;
 use crate::desktop::opencode_catalog::{
     ModelCatalogState, ModelDefault, OPENCODE_RETRY_INTERVAL, OpenCodeFeature, model_presentation,
@@ -214,7 +214,7 @@ impl Models {
     }
 }
 
-fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
+pub(super) fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
     match target {
         Target::Mode(selection) => {
             let Some(mode) = super::modes::mode(settings, selection) else {
@@ -234,7 +234,7 @@ fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&st
     }
 }
 
-fn set_model(
+pub(super) fn set_model(
     settings: &mut AppSettings,
     target: Target,
     model: Option<String>,
@@ -250,6 +250,27 @@ fn set_model(
             processing.variant = variant;
         }
         Target::MeetingSummary => settings.meetings.opencode_model = model,
+    }
+}
+
+/// The Ollama model a mode picks for itself (`post_processing.local_model`),
+/// apart from the OpenCode key [`selected`] names. Unset for meetings.
+pub(super) fn local_model(settings: &AppSettings, target: Target) -> Option<&str> {
+    match target {
+        Target::Mode(selection) => super::modes::mode(settings, selection)
+            .and_then(|mode| mode.post_processing.local_model.as_deref())
+            .map(str::trim)
+            .filter(|model| !model.is_empty()),
+        Target::MeetingSummary => None,
+    }
+}
+
+/// Saves a mode's Ollama model; None uses the provider's default.
+pub(super) fn set_local_model(settings: &mut AppSettings, target: Target, model: Option<String>) {
+    if let Target::Mode(selection) = target
+        && let Some(mode) = super::modes::mode_mut(settings, selection)
+    {
+        mode.post_processing.local_model = model;
     }
 }
 
@@ -293,6 +314,14 @@ fn close_menu(ui: &mut Ui) {
 
 /// The model row (and the thinking row when the model has variants).
 pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Vec<El> {
+    // Ollama's picker while modes rewrite through Ollama; with the lab off,
+    // a saved Local selection still rewrites through OpenCode, whose model
+    // shows as for any mode.
+    if catalog_provider(&ui.settings, target) == RewriteProvider::Local
+        && local_rewrite::uses_ollama(&ui.settings)
+    {
+        return vec![local_rewrite::model_row(ui, p, Some(target), layer)];
+    }
     let (model, variant) = selected(&ui.settings, target);
     let meeting = target == Target::MeetingSummary;
     // An unset meeting summary uses OpenCode's own default model, so the field
@@ -436,6 +465,29 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
         rows.push(setting_row(p, "thinking", tr("Thinking"), None, select));
     }
     rows
+}
+
+pub(super) fn catalog_provider(settings: &AppSettings, target: Target) -> RewriteProvider {
+    match target {
+        Target::Mode(_) => settings.dictation_processing.rewrite.provider,
+        Target::MeetingSummary => RewriteProvider::OpenCode,
+    }
+}
+
+/// Load the provider used by the visible pane. Meeting summaries keep OpenCode.
+pub(super) fn poll(ui: &mut Ui, on_screen: bool) -> bool {
+    let visible = ui.live() && on_screen;
+    let modes = visible && ui.pane == Pane::Modes && !platform_settings::opencode_managed();
+    let ollama = modes && local_rewrite::uses_ollama(&ui.settings);
+    let open_code = (modes && !ollama) || (visible && platform_settings::summary_model_shown(ui));
+    let ollama = ollama.then_some(
+        ui.settings
+            .dictation_processing
+            .rewrite
+            .local_base_url
+            .as_str(),
+    );
+    ui.models.poll(open_code) | ui.local_rewrite.poll(ollama)
 }
 
 /// The popover's unset entry: Hex's automatic ranked pick while the catalog

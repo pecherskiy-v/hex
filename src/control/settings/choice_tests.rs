@@ -11,8 +11,8 @@ use crate::app_settings::{
     DictationStyle, ExportSize, HotkeyKey, HotkeySlot, IndicatorPosition,
     KEEP_MICROPHONE_OPEN_SECONDS, MaxResolution, MeetingIndicatorCorner, MeetingPolicy,
     MeetingRetention, MeetingSummaries, RecordingAudioBehavior, RecordingCodec, RecordingQuality,
-    SCREENSHOT_FRAME_RATES, SCREENSHOT_TIMER_SECONDS, ScreenshotFormat, TranscriptionDevice,
-    UNLOAD_IDLE_MINUTES, UpdateChannel,
+    RewriteProvider, SCREENSHOT_FRAME_RATES, SCREENSHOT_TIMER_SECONDS, ScreenshotFormat,
+    TranscriptionDevice, UNLOAD_IDLE_MINUTES, UpdateChannel,
 };
 
 fn test_rules() -> ShortcutRules {
@@ -118,6 +118,9 @@ fn every_choice_key_matches_its_enum_serde_names() {
             "screenshots.export_size" => serde_names(&ExportSize::ALL),
             "screenshots.record_kind" => serde_names(&crate::app_settings::RecordKind::ALL),
             "vocabulary_boost" => serde_names(&crate::dictation::vocabulary::VocabularyBoost::ALL),
+            "dictation_processing.rewrite.provider" => {
+                serde_names(&[RewriteProvider::OpenCode, RewriteProvider::Local])
+            }
             "history_retention" => serde_names(&crate::history::HistoryRetention::ALL),
             "labs.caps_lock_light" => serde_names(&CapsLockLight::ALL),
             "labs.new_settings_window_icons" => {

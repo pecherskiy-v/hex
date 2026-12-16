@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -13,10 +14,13 @@ use crate::dictation::text_replacements::ReplacementSet;
 use crate::dictation::vocabulary::VocabularyEntry;
 
 mod generation;
+mod local_generation;
 mod processed;
 mod short_rewrite;
 mod voice_prompt;
 
+pub(crate) use self::local_generation::load_ollama_models;
+use self::local_generation::{LocalRewrite, generate_observed};
 pub use self::processed::{Processed, ProcessingObservation};
 use self::voice_prompt::voice_prompt_processed;
 #[cfg(test)]
@@ -57,7 +61,7 @@ impl Source {
     }
 }
 
-/// The speech-only Labs steps, read once per processing run.
+/// The Labs switches used while processing text.
 #[derive(Clone, Copy, Debug, Default)]
 struct DictationLabs {
     spoken_formatting: bool,
@@ -69,6 +73,7 @@ struct DictationLabs {
     /// Clean up what I say: the on-device tagger removes disfluencies and
     /// formats spoken numbers, emails, and links in English dictations.
     clean_up_what_i_say: bool,
+    local_rewrite: bool,
     /// Labs › Dictation style's choice while on; None leaves the text as
     /// the corrections and rewrite wrote it.
     dictation_style: Option<DictationStyle>,
@@ -89,6 +94,7 @@ impl DictationLabs {
             filler_words: crate::labs::filler_words(),
             italian_cleanup: crate::labs::italian_cleanup(),
             clean_up_what_i_say: crate::app_settings::clean_up_what_i_say(),
+            local_rewrite: crate::labs::local_rewrite(),
             dictation_style: crate::labs::dictation_style(),
             skip_short_rewrites: crate::labs::skip_short_rewrites(),
             tech_words: crate::labs::tech_words(),
@@ -101,7 +107,13 @@ pub struct Profile {
     name: String,
     ai_enabled: bool,
     prompt: String,
+    /// The OpenCode model this mode names, as every mode did before the
+    /// Local provider: the one OpenCode rewrites with while the Local rewrite
+    /// lab is off.
     model: Option<Model>,
+    /// Labs › Local rewrite while the provider is Local: Ollama's settings
+    /// and the model this mode asks for. Used only while the lab is on.
+    local_rewrite: Option<LocalRewrite>,
     deadline: Duration,
     replacements: ReplacementSet,
     transformations: Vec<String>,
@@ -128,6 +140,7 @@ impl Profile {
             ai_enabled: false,
             prompt: prompt.into(),
             model: None,
+            local_rewrite: None,
             deadline: Duration::from_secs(30),
             replacements: ReplacementSet::default(),
             transformations: Vec::new(),
@@ -367,16 +380,18 @@ impl Profiles {
     pub(crate) fn from_settings(
         settings: &crate::app_settings::DictationProcessingSettings,
     ) -> Self {
-        let mut global = Profile::from_mode(&settings.default_mode);
+        let rewrite = Arc::new(settings.rewrite.clone());
+        let mut global = Profile::from_mode(&settings.default_mode)
+            .with_local_rewrite(&settings.default_mode, &rewrite);
         global.name = "Global".into();
         let replacements = std::mem::take(&mut global.replacements);
         let mut profiles = Self::new(global).global_replacements(replacements);
         profiles.saved = std::iter::once(&settings.default_mode)
             .chain(&settings.modes)
-            .map(Profile::from_mode)
+            .map(|mode| Profile::from_mode(mode).with_local_rewrite(mode, &rewrite))
             .collect();
         for mode in &settings.modes {
-            let profile = Profile::from_mode(mode);
+            let profile = Profile::from_mode(mode).with_local_rewrite(mode, &rewrite);
             for application in &mode.applications {
                 let selector = if cfg!(target_os = "macos") {
                     ContextSelector::application(application.clone())
@@ -656,7 +671,14 @@ impl Profiles {
                 crate::dictation::voice_prompt::instruction(&corrected, phrase)
         {
             return with_style(
-                voice_prompt_processed(profile, &instruction, &corrected, context, cancelled),
+                voice_prompt_processed(
+                    profile,
+                    &instruction,
+                    &corrected,
+                    context,
+                    cancelled,
+                    labs.local_rewrite,
+                ),
                 style,
                 is_dictation,
                 language,
@@ -728,7 +750,7 @@ impl Profiles {
         if !profile.ai_enabled {
             tracing::info!(
                 profile = profile.name,
-                "dictation post-processing skipped: the OpenCode rewrite is off for this mode"
+                "dictation post-processing skipped: the rewrite is off for this mode"
             );
         }
         // Labs › Paste short dictations fast: under the mode's cutoff a
@@ -749,7 +771,7 @@ impl Profiles {
             );
         }
         if !profile.ai_enabled || numbers_only || short {
-            // A mode with no OpenCode rewrite leaves the corrections alone
+            // A mode with no rewrite leaves the corrections alone
             // for one on-device pass; a mode that rewrites keeps its model.
             let (text, observation) = if profile.ai_enabled || source != Source::Dictation {
                 (corrected, None)
@@ -781,14 +803,8 @@ impl Profiles {
             ),
             source,
         );
-        let (text, observation) = generate_observed(
-            &prompt,
-            profile.model.as_ref(),
-            profile.deadline,
-            cancelled,
-            &profile.name,
-            Instant::now(),
-        );
+        let (text, observation) =
+            generate_observed(&prompt, profile, cancelled, labs.local_rewrite);
         let model = model_label(&observation);
         match &observation.fallback {
             None => tracing::info!(
@@ -888,25 +904,6 @@ pub(crate) fn generate_text_with(
     cancelled: &AtomicBool,
 ) -> Result<Generated> {
     generate_cancellable(prompt, Some(model), deadline, cancelled)
-}
-
-/// Runs one generation and reports it as a processing observation. The text is
-/// `None` whenever the caller must fall back, with the reason recorded in the
-/// observation.
-fn generate_observed(
-    prompt: &str,
-    model: Option<&Model>,
-    deadline: Duration,
-    cancelled: &AtomicBool,
-    profile_name: &str,
-    started: Instant,
-) -> (Option<String>, ProcessingObservation) {
-    observed(
-        generate_cancellable(prompt, model, deadline, cancelled),
-        model,
-        profile_name,
-        started.elapsed(),
-    )
 }
 
 /// The text and observation for one generation. The observation names the
@@ -2073,6 +2070,7 @@ mod tests {
             "rewrite this thanks",
             &context("Zed", None),
             &AtomicBool::new(false),
+            false,
         );
         assert_eq!(processed.text, "");
         assert!(processed.transformations.is_empty());
@@ -2117,6 +2115,7 @@ mod tests {
             filler_words: true,
             italian_cleanup: false,
             clean_up_what_i_say: false,
+            local_rewrite: false,
             dictation_style: None,
             skip_short_rewrites: false,
             tech_words: true,
@@ -2562,6 +2561,7 @@ mod tests {
                 replacements: vec![pair("thank you", "cheers")],
                 ..Default::default()
             }],
+            ..Default::default()
         });
         let profile = profiles.select(&context("Notes", None));
         let labs = DictationLabs {

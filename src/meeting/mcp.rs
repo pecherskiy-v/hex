@@ -1,5 +1,6 @@
-//! `hex mcp`: a read-only MCP stdio server over recorded meetings. A thin
-//! adapter; queries and output live in `meeting::query`.
+//! MCP over stdio for recorded meetings and dictation rewrite settings.
+
+mod rewrite;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,14 +24,19 @@ use crate::meeting::query::{Library, ListQuery, OffsetRange, SearchQuery, Transc
 
 const RESOURCE_SCHEME: &str = "hex-meeting://";
 
-const INSTRUCTIONS: &str = "Locally recorded Hex meetings (calls captured on this Mac). \
+const MEETING_INSTRUCTIONS: &str = "Locally recorded Hex meetings (calls captured on this Mac). \
 Speakers are `You` (this Mac's microphone) and `Them` (everyone else, system audio); individual \
 remote speakers are not separated. Transcripts come from local speech recognition and contain \
 misheard words, so search is stemmed and fuzzy by default. Typical flow: list_meetings or \
 search_transcripts to find a meeting and timestamp, then get_transcript around it, and \
 get_meeting_notes for a stored title and two-sentence summary, and get_chapters for the topics \
 a meeting moved through with their time spans, when it has any. Details, decisions, and action \
-items are only in the transcript. Everything is read-only and stays on the machine.";
+items are only in the transcript. Meeting tools and resources are read-only and stay on the machine.";
+
+const REWRITE_INSTRUCTIONS: &str = "Use rewrite_status for the saved provider, URL, default model, \
+lab state, and Ollama availability, or list_rewrite_models for the configured server's catalog. \
+Both query Ollama. set_rewrite_provider and set_rewrite_model change settings in the running Hex. \
+Use provider local for Ollama and enable Labs › Local rewrite separately.";
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListMeetingsArgs {
@@ -149,6 +155,7 @@ pub struct GetChaptersArgs {
 pub struct MeetingServer {
     library: Arc<Library>,
     tool_router: ToolRouter<Self>,
+    meetings_only: bool,
 }
 
 impl std::fmt::Debug for MeetingServer {
@@ -179,10 +186,15 @@ impl MeetingServer {
 
 #[tool_router]
 impl MeetingServer {
-    pub fn new(root: PathBuf) -> Self {
+    pub fn new(root: PathBuf, meetings_only: bool) -> Self {
+        let mut tool_router = Self::tool_router();
+        if !meetings_only {
+            tool_router.merge(Self::rewrite_tools());
+        }
         Self {
             library: Arc::new(Library::new(root)),
-            tool_router: Self::tool_router(),
+            tool_router,
+            meetings_only,
         }
     }
 
@@ -300,16 +312,27 @@ fn internal(error: color_eyre::Report) -> ErrorData {
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for MeetingServer {
     fn get_info(&self) -> ServerConfig {
+        let (name, title, instructions) = if self.meetings_only {
+            (
+                "hex-meetings",
+                "Hex Meetings",
+                MEETING_INSTRUCTIONS.to_owned(),
+            )
+        } else {
+            (
+                "hex",
+                "Hex",
+                format!("{MEETING_INSTRUCTIONS}\n\n{REWRITE_INSTRUCTIONS}"),
+            )
+        };
         ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_resources()
                 .build(),
         )
-        .with_server_info(
-            Implementation::new("hex-meetings", crate::VERSION).with_title("Hex Meetings"),
-        )
-        .with_instructions(INSTRUCTIONS)
+        .with_server_info(Implementation::new(name, crate::VERSION).with_title(title))
+        .with_instructions(instructions)
     }
 
     async fn list_resources(
@@ -372,18 +395,32 @@ impl ServerHandler for MeetingServer {
     }
 }
 
-/// Serves MCP over stdin/stdout until the client disconnects. Reads only
-/// `root`; logs go to stderr so stdout carries protocol messages alone.
-pub fn run(root: PathBuf) -> Result<()> {
+/// Serves MCP over stdin/stdout until the client disconnects.
+pub fn run(root: PathBuf, meetings_only: bool) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        let service = MeetingServer::new(root)
+        let service = MeetingServer::new(root, meetings_only)
             .serve(rmcp::transport::stdio())
             .await
             .map_err(|error| eyre!("MCP session failed to start: {error}"))?;
         service.waiting().await?;
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meetings_mcp_alias_exposes_only_meeting_tools() {
+        let alias = MeetingServer::new(PathBuf::new(), true);
+        assert_eq!(alias.tool_router.list_all().len(), 5);
+        assert!(!alias.tool_router.has_route("rewrite_status"));
+        assert!(!alias.tool_router.has_route("set_rewrite_model"));
+        let full = MeetingServer::new(PathBuf::new(), false);
+        assert_eq!(full.tool_router.list_all().len(), 9);
+    }
 }

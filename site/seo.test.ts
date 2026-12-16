@@ -117,7 +117,10 @@ test("the MCP page is prerendered, complete, and truthful about the tools", () =
   expect(page).toContain('<link rel="canonical" href="https://anoma.ly/hex/mcp">')
   expect(page).toContain('<meta name="description" content="hex mcp is Hex')
   expect(page).toContain("Your meetings, readable by your agent.")
-  for (const tool of ["list_meetings", "search_transcripts", "get_transcript", "get_meeting_notes", "get_chapters"]) {
+  for (const tool of [
+    "list_meetings", "search_transcripts", "get_transcript", "get_meeting_notes", "get_chapters",
+    "rewrite_status", "list_rewrite_models", "set_rewrite_provider", "set_rewrite_model",
+  ]) {
     expect(page).toContain(tool)
   }
   for (const client of ["OpenCode", "Claude Code", "Claude Desktop", "Cursor"]) expect(page).toContain(client)

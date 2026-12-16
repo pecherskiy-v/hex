@@ -85,6 +85,101 @@ pub(super) fn a11y_value(rt: &Runtime<Ui>, key: &str) -> Option<String> {
     node(rt, key)["value"].as_str().map(str::to_owned)
 }
 
+#[test]
+fn rewrite_models_follow_the_selected_provider() {
+    use crate::app_settings::RewriteProvider;
+
+    let mut rt = runtime("modes-ollama");
+    assert!(rt.find("ollama-default-model-row").is_some());
+    assert!(rt.find("ollama-mode-model-row").is_some());
+    assert!(rt.find("opencode-model").is_none());
+    rt.state.open = Some(Menu::Pick("ollama-default-model"));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.accessibility_action("ollama-default-model-item1", Action::Click, None));
+    settle(&mut rt);
+    assert_eq!(
+        rt.state
+            .settings
+            .dictation_processing
+            .rewrite
+            .local_default_model,
+        "qwen3:4b",
+    );
+    rt.state.open = Some(Menu::Pick("ollama-mode-model"));
+    rt.invalidate();
+    settle(&mut rt);
+    for (index, expected) in [(1, Some("ministral-3:3b")), (0, None)] {
+        assert!(rt.accessibility_action(
+            &format!("ollama-mode-model-item{index}"),
+            Action::Click,
+            None,
+        ));
+        settle(&mut rt);
+        let processing = &rt.state.settings.dictation_processing.modes[0].post_processing;
+        assert_eq!(processing.local_model.as_deref(), expected);
+        // The mode's OpenCode key is its own, never what Ollama is asked for.
+        assert_eq!(
+            processing.model.as_deref(),
+            Some("anthropic/claude-sonnet-4-5")
+        );
+        rt.state.open = Some(Menu::Pick("ollama-mode-model"));
+        rt.invalidate();
+        settle(&mut rt);
+    }
+
+    rt.state.open = Some(Menu::Pick("rewrite-provider"));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.accessibility_action("rewrite-provider-item0", Action::Click, None));
+    settle(&mut rt);
+    assert_eq!(
+        rt.state.settings.dictation_processing.rewrite.provider,
+        RewriteProvider::OpenCode,
+    );
+    assert!(rt.find("opencode-model").is_some());
+    assert!(rt.find("ollama-mode-model-row").is_none());
+
+    rt.state.settings.labs.local_rewrite = false;
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("rewrite-provider-row").is_none());
+}
+
+/// Ollama saved while Labs › Local rewrite is off: the provider row warns
+/// that rewrites use OpenCode, whose model row shows, and no Ollama row does.
+#[test]
+fn local_rewrite_with_the_lab_off_warns_and_shows_opencode() {
+    use crate::app_settings::RewriteProvider;
+
+    let mut rt = runtime("modes-ollama");
+    rt.state.settings.labs.local_rewrite = false;
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(
+        rt.state.settings.dictation_processing.rewrite.provider,
+        RewriteProvider::Local,
+    );
+    assert!(rt.find("rewrite-provider-row").is_some());
+    assert!(rt.find("opencode-model").is_some());
+    assert!(rt.find("ollama-mode-model-row").is_none());
+    assert!(rt.find("ollama-default-model-row").is_none());
+    assert!(rt.find("ollama-lab-disabled").is_some());
+    let tree = rt.accessibility_json();
+    assert!(
+        nodes(&tree)
+            .iter()
+            .any(|(_, node)| name(node).contains("rewrites use OpenCode")),
+        "the provider row must say that rewrites use OpenCode while the lab is off"
+    );
+    // Only OpenCode is offered until the lab is on.
+    rt.state.open = Some(Menu::Pick("rewrite-provider"));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("rewrite-provider-item0").is_some());
+    assert!(rt.find("rewrite-provider-item1").is_none());
+}
+
 fn states(node: &Value) -> Vec<&str> {
     node["states"]
         .as_array()

@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::ControlError;
 use crate::app_settings::{
     AppSettings, HotkeyBinding, HotkeyKey, HotkeySlot, MAX_EXTRA_DICTATION_SHORTCUTS,
+    RewriteProvider,
 };
 
 mod access;
@@ -421,6 +422,12 @@ pub fn apply(
                     .map_err(|error| invalid(name, &error.to_string()))?;
             }
         }
+        super::rewrite::BASE_URL => {
+            crate::app_settings::RewriteSettings::validate_base_url(
+                &candidate.dictation_processing.rewrite.local_base_url,
+            )
+            .map_err(|error| invalid(name, &error.to_string()))?;
+        }
         "dictation_processing.default_mode" => {
             candidate.dictation_processing.default_mode.name = "Global".into();
             validate_mode_speech(name, &candidate.dictation_processing.default_mode)?;
@@ -476,6 +483,53 @@ pub fn apply(
         effects,
         message,
     })
+}
+
+/// Resolve the mode against the host's current settings and validate its
+/// updated value exactly as for `hex settings set`.
+pub(crate) fn set_rewrite_mode_model(
+    settings: &AppSettings,
+    mode: &str,
+    model: &str,
+    shortcuts: &ShortcutRules,
+) -> Result<Change, ControlError> {
+    const GLOBAL: &str = "dictation_processing.default_mode";
+    const MODES: &str = "dictation_processing.modes";
+    let mode = mode.trim().to_lowercase();
+    let model = model.trim();
+    if model.is_empty() {
+        return Err(invalid("model", "a rewrite model name is required"));
+    }
+    // The mode's model belongs to the provider in use: an Ollama name while
+    // the provider is Local, an OpenCode `provider/model` key otherwise.
+    let local = settings.dictation_processing.rewrite.provider == RewriteProvider::Local;
+    let set = |processing: &mut crate::app_settings::DictationPostProcessing| {
+        if local {
+            processing.local_model = Some(model.into());
+        } else {
+            processing.model = Some(model.into());
+        }
+    };
+    let (key, value) = if mode == "global" {
+        let mut global = settings.dictation_processing.default_mode.clone();
+        set(&mut global.post_processing);
+        (GLOBAL, serde_json::to_string(&global))
+    } else {
+        let mut modes = settings.dictation_processing.modes.clone();
+        let selected = modes
+            .iter_mut()
+            .find(|candidate| candidate.name.trim().to_lowercase() == mode)
+            .ok_or_else(|| {
+                ControlError::new("unknown-mode", format!("Unknown rewrite mode `{mode}`"))
+            })?;
+        set(&mut selected.post_processing);
+        (MODES, serde_json::to_string(&modes))
+    };
+    if let Some(error) = unavailable(key) {
+        return Err(error);
+    }
+    let value = value.map_err(|error| ControlError::new("internal", error.to_string()))?;
+    apply(settings, key, &value, shortcuts)
 }
 
 /// Validates every `key: value` in `values` against `settings` and returns

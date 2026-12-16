@@ -1,4 +1,4 @@
-// Hex MCP at /hex/mcp: a static page for the local, read-only MCP server
+// Hex MCP at /hex/mcp: a static page for the local MCP server
 // (`hex mcp`, src/meeting/mcp.rs), with where `hex` lives on each OS and the
 // setup each client needs. The tool names here are the ones the server
 // advertises. Every word is in the HTML a crawler or agent fetches: the client
@@ -11,7 +11,7 @@ export const MCP_PATH = withBase("/mcp")
 export const MCP_CARD_PATH = withBase("/mcp.png")
 
 const DESCRIPTION =
-  "hex mcp is Hex's local, read-only MCP server. It gives OpenCode, Claude Code, Claude Desktop, and Cursor your recorded meeting transcripts, chapters, and notes. No cloud, no account, no API key."
+  "hex mcp is Hex's local MCP server. It gives agents read-only access to recorded meetings and tools to inspect and configure dictation rewrites."
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
@@ -199,12 +199,16 @@ const TOOLS: [name: string, returns: string][] = [
   ["get_transcript", "Turns with <code>mm:ss</code> offsets, by time range or speaker."],
   ["get_meeting_notes", "The stored title and a two-sentence summary."],
   ["get_chapters", "Topics with start and end times."],
+  ["rewrite_status", "Saved provider, Ollama URL and default model, lab state, and Ollama availability."],
+  ["list_rewrite_models", "Installed models on the configured Ollama server or a supplied URL."],
+  ["set_rewrite_provider", "Save the rewrite provider and optionally the Ollama URL in the running Hex."],
+  ["set_rewrite_model", "Set the default Ollama model or a named mode's rewrite model in the running Hex."],
   ["hex-meeting://<meeting_id>", "A resource: one meeting as Markdown."],
 ]
 
 const FACTS: [label: string, value: string][] = [
   ["Read-only", "It never records, edits, or deletes a meeting."],
-  ["Local", "Reads the meetings folder on disk. No network, login, or running Hex."],
+  ["Local", "Meeting tools read the meetings folder on disk and work with Hex stopped."],
   ["Speakers", "Your microphone is <code>You</code>. System audio is <code>Them</code>."],
   ["Meetings", `On macOS, Windows, and Linux. Turn it on in Hex's <a href="${withBase("/meetings/")}">Meetings</a> tab.`],
   ["Elsewhere", "<code>hex mcp --meetings-dir &lt;path&gt;</code> reads a copied meetings folder."],
@@ -235,7 +239,7 @@ export function renderMcp(origin: string): string {
   const body = `<div class="mcp">
 <p class="eyebrow">Hex · MCP server</p>
 <h1>Your meetings, readable by your agent.</h1>
-<p class="lede"><code>hex mcp</code> is a read-only MCP server for the meetings Hex records. It runs over stdio on your machine, with no account, API key, or network.</p>
+<p class="lede"><code>hex mcp</code> serves recorded meetings and dictation rewrite tools over stdio. Meeting access is read-only. Rewrite tools can query your Ollama server and save settings through the running Hex.</p>
 
 <h2>Install</h2>
 <p class="sub">Get <a href="${withBase("/")}">Hex</a>, then check that <code>hex --version</code> runs in a terminal.</p>

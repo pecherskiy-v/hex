@@ -19,9 +19,14 @@ mod proxy;
 #[cfg(target_os = "windows")]
 mod tls12;
 
-use std::time::Duration;
+use std::net::IpAddr;
+use std::time::{Duration, Instant};
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{
+    ConnectionDetails, Connector, DefaultConnector, NextTimeout, Transport,
+};
 
 pub use download::{Download, download};
 pub use proxy::proxy_for;
@@ -46,6 +51,92 @@ fn with_tls(config: ureq::config::Config) -> ureq::Agent {
         ureq::unversioned::transport::DefaultConnector::new(),
         families::Interleaved,
     )
+}
+
+/// A request to the local network with platform TLS, no proxy, and no redirects.
+pub fn local_network_agent(
+    connect_timeout: Duration,
+    configure: impl FnOnce(Config) -> Config,
+) -> ureq::Agent {
+    let config = configure(
+        base()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_resolve(Some(connect_timeout))
+            .timeout_connect(Some(connect_timeout)),
+    );
+    ureq::Agent::with_parts(
+        config.build(),
+        DirectConnector {
+            started: Instant::now(),
+            connect_timeout,
+        },
+        LocalNetworkResolver,
+    )
+}
+
+pub(crate) fn is_local_ip(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
+#[derive(Debug)]
+struct LocalNetworkResolver;
+
+impl Resolver for LocalNetworkResolver {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let resolved = DefaultResolver::default().resolve(uri, config, timeout)?;
+        // Check the addresses that the connector will actually use.
+        if resolved.iter().all(|address| is_local_ip(address.ip())) {
+            Ok(resolved)
+        } else {
+            Err(ureq::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "Ollama hostname resolves outside the local network",
+            )))
+        }
+    }
+}
+
+#[derive(Debug)]
+struct DirectConnector {
+    started: Instant,
+    connect_timeout: Duration,
+}
+
+impl Connector for DirectConnector {
+    type Out = Box<dyn Transport>;
+
+    fn connect(
+        &self,
+        details: &ConnectionDetails<'_>,
+        _: Option<()>,
+    ) -> Result<Option<Self::Out>, ureq::Error> {
+        // DNS and socket setup spend the same budget.
+        let remaining = self.connect_timeout.saturating_sub(self.started.elapsed());
+        let after = details.timeout.after.min(remaining.into());
+        if after.is_zero() {
+            return Err(ureq::Error::Timeout(details.timeout.reason));
+        }
+        let details = ConnectionDetails {
+            addrs: details.addrs.clone(),
+            timeout: NextTimeout {
+                after,
+                ..details.timeout
+            },
+            current_time: details.current_time.clone(),
+            run_connector: details.run_connector.clone(),
+            ..*details
+        };
+        DefaultConnector::new().connect(&details, None)
+    }
 }
 
 /// An agent that only connects to this computer: no proxy, and every name,

@@ -339,8 +339,7 @@ impl AppSettings {
     /// Commit only edits made since this snapshot. Every production writer
     /// goes through this read/merge/write transaction and adopts its result.
     pub fn update(&self, candidate: &Self) -> Result<Self> {
-        let path = path()?;
-        self.update_at(candidate, &path, Policy::current())
+        self.update_at(candidate, &path()?, Policy::current())
     }
 
     pub(super) fn update_at(&self, candidate: &Self, path: &Path, policy: Policy) -> Result<Self> {
@@ -357,8 +356,11 @@ impl AppSettings {
         let mut merged = json(&current)?;
         merge(&mut merged, &json(self)?, &json(candidate)?);
         let mut merged: Self = serde_json::from_value(merged)?;
-        // The merge can land the dictation shortcut on a shortcut the file
-        // already had, so both are held to the same rule a load repairs.
+        let ollama_url = &merged.dictation_processing.rewrite.local_base_url;
+        if *ollama_url != current.dictation_processing.rewrite.local_base_url {
+            super::RewriteSettings::validate_base_url(ollama_url)?;
+        }
+        // Reapply shortcut repairs because the merge can introduce a conflict.
         merged.clear_shortcuts_sharing_dictation();
         merged.repair_translate_hotkey();
         merged.write_locked(path, policy)?;

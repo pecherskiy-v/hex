@@ -133,6 +133,8 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Call recording controls on GNOME", ["Elementy nagrywania rozmów w GNOME", "GNOME 上的通话录制控件", "GNOME の通話録音コントロール", "Anrufaufnahme-Steuerung unter GNOME", "Controles de grabación de llamadas en GNOME", "Елементи запису дзвінків у GNOME"]),
     ("Annotate last 15 seconds", ["Ostatnie 15 sekund w Adnotacjach", "Annotate 最近 15 秒", "Annotate の直近 15 秒", "Letzte 15 Sekunden in Annotate", "Últimos 15 segundos en Annotate", "Останні 15 секунд в Annotate"]),
     ("Dictation for a command", ["Dyktowanie dla polecenia", "为命令听写", "コマンド向け音声入力", "Diktat für einen Befehl", "Dictado para un comando", "Диктування для команди"]),
+    ("Local rewrite", ["Lokalne przeredagowanie", "本地改写", "ローカルで書き換え", "Lokales Umschreiben", "Reescritura local", "Локальне переписування"]),
+    ("Allow dictation rewrites through a configured Ollama server", ["Zezwalaj na przeredagowanie dyktowanego tekstu przez skonfigurowany serwer Ollama", "允许通过配置的 Ollama 服务器改写听写文本", "設定した Ollama サーバーで音声入力の書き換えを許可する", "Diktate über einen konfigurierten Ollama-Server umschreiben lassen", "Permitir reescribir dictados mediante un servidor Ollama configurado", "Дозволити переписувати диктований текст через налаштований сервер Ollama"]),
     ("Rewrite by voice", ["Przepisuj głosem", "用语音改写", "音声で書き換え", "Per Stimme umschreiben", "Reescribir por voz", "Переписувати голосом"]),
     ("Copy a capture as one file", ["Kopiuj zrzut jako jeden plik", "将捕获内容复制为一个文件", "キャプチャを 1 ファイルでコピー", "Aufnahme als eine Datei kopieren", "Copiar una captura como un archivo", "Копіювати запис як один файл"]),
     ("Tab completion for hex", ["Uzupełnianie hex klawiszem Tab", "hex 的 Tab 补全", "hex の Tab 補完", "Tab-Vervollständigung für hex", "Autocompletar hex con Tab", "Доповнення hex клавішею Tab"]),
@@ -258,4 +260,34 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Also stop an offered or by-hand call recording 30 s after its call app leaves the microphone, even with Stop when the call ends off", ["Zatrzymuje też nagranie rozpoczęte z propozycji lub ręcznie 30 s po tym, jak jego aplikacja rozmowy zwolni mikrofon, nawet gdy opcja Zatrzymuj po zakończeniu rozmowy jest wyłączona", "同样会在通话应用离开麦克风 30 秒后停止从提示或手动开始的通话录音，即使未开启“通话结束时停止”", "提案・手動で始めた通話録音も、通話アプリがマイクを離れて 30 秒後に停止します。「通話が終わったら停止」がオフでも動きます", "Beendet auch eine über ein Angebot oder von Hand gestartete Anrufaufnahme 30 s, nachdem ihre Anruf-App das Mikrofon freigibt, selbst wenn „Stoppen, wenn der Anruf endet“ aus ist", "También detiene una grabación iniciada desde un aviso o a mano 30 s después de que su app de llamada deje el micrófono, incluso con «Detener al terminar la llamada» desactivado", "Також зупиняє запис, початий із пропозиції або вручну, через 30 с після того, як його застосунок дзвінка відпускає мікрофон, навіть коли «Зупиняти, коли дзвінок завершиться» вимкнено"]),
     ("Meeting status in the API", ["Stan spotkania w API", "API 中的会议状态", "API での会議の状態", "Besprechungsstatus in der API", "Estado de la reunión en la API", "Стан зустрічі в API"]),
     ("Apps that use Hex's local API can read a recording meeting's microphone and system audio levels, and how far its transcript has got", ["Aplikacje korzystające z lokalnego API Hex mogą odczytać poziomy mikrofonu i dźwięku systemowego nagrywanego spotkania oraz postęp jego transkrypcji", "使用 Hex 本地 API 的应用可以读取正在录制的会议的麦克风和系统音频电平，以及其转写的进度", "Hex のローカル API を使うアプリが、録音中の会議のマイクとシステム音声のレベル、および文字起こしの進み具合を読み取れます", "Apps, die Hex' lokale API nutzen, können die Mikrofon- und Systemaudiopegel einer laufenden Besprechungsaufnahme lesen und sehen, wie weit ihr Transkript ist", "Las apps que usan la API local de Hex pueden leer los niveles del micrófono y del audio del sistema de una reunión en grabación, y cuánto lleva su transcripción", "Застосунки, що використовують локальний API Hex, можуть читати рівні мікрофона та системного звуку зустрічі, що записується, і бачити, наскільки просунулася її транскрипція"]),
+];
+
+#[rustfmt::skip]
+pub(super) const FRENCH: &[(&str, &str)] = &[
+    ("Local rewrite", "Réécriture locale"),
+    ("Allow dictation rewrites through a configured Ollama server", "Autoriser la réécriture des dictées via un serveur Ollama configuré"),
+];
+
+#[rustfmt::skip]
+pub(super) const PORTUGUESE: &[(&str, &str)] = &[
+    ("Local rewrite", "Reescrita local"),
+    ("Allow dictation rewrites through a configured Ollama server", "Permitir reescrever ditados por um servidor Ollama configurado"),
+];
+
+#[rustfmt::skip]
+pub(super) const RUSSIAN: &[(&str, &str)] = &[
+    ("Local rewrite", "Локальное переписывание"),
+    ("Allow dictation rewrites through a configured Ollama server", "Разрешить переписывание диктовок через настроенный сервер Ollama"),
+];
+
+#[rustfmt::skip]
+pub(super) const HUNGARIAN: &[(&str, &str)] = &[
+    ("Local rewrite", "Helyi átfogalmazás"),
+    ("Allow dictation rewrites through a configured Ollama server", "Diktálások átfogalmazásának engedélyezése beállított Ollama-kiszolgálón"),
+];
+
+#[rustfmt::skip]
+pub(super) const TURKISH: &[(&str, &str)] = &[
+    ("Local rewrite", "Yerel yeniden yazma"),
+    ("Allow dictation rewrites through a configured Ollama server", "Dikteyi yapılandırılmış bir Ollama sunucusuyla yeniden yazmaya izin ver"),
 ];

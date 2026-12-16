@@ -19,7 +19,7 @@ const assets = values.out ?? getWorkerAssetsDir(root)
 const site = (path: string) => join(assets, path.slice("/hex/".length))
 
 writeFileSync(site(`${MCP_PATH}.html`), renderMcp(origin).replaceAll("__HEX_VERSION__", data.version))
-writeFileSync(site(MCP_CARD_PATH), await card("Hex MCP", "Your agent can read your meetings.", "Local transcripts, chapters, and notes over stdio. Read-only.", `${origin.replace("https://", "")}/mcp`))
+writeFileSync(site(MCP_CARD_PATH), await card("Hex MCP", "Your agent can read your meetings.", "Read-only transcripts, chapters, and notes over stdio.", `${origin.replace("https://", "")}/mcp`))
 
 // The sitemap's committed copy names the page; add it only when it does not,
 // so a rebuild never lists the same URL twice.

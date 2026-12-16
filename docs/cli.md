@@ -22,8 +22,9 @@ On Windows a terminal runs `hex` as `hex.com`, a console program that runs
 the app's `hex.exe` and waits for it, so commands print, return their exit
 code, and can be captured like any other (`docs/windows.md`).
 
-The read-only `hex history` and `hex meetings list|show|chapters|search` commands, and
-`hex mcp`, read files rather than the running Hex; see `docs/transcript-cli.md`.
+The read-only `hex history` and `hex meetings list|show|chapters|search` commands
+and MCP meeting tools read files directly. The MCP rewrite setters need the
+running Hex. See [the MCP tool list](transcript-cli.md#mcp-server).
 `hex meetings tags add|remove` (Labs › Meeting tags) also work on the files
 directly, without the running Hex.
 
@@ -56,6 +57,11 @@ hex
 │   ├── get <key|prefix>           one setting, or every key under a prefix (`meetings`)
 │   ├── set <key> <value>
 │   └── apply <file|->              a JSON object of key: value, all or none
+├── rewrite
+│   ├── status [--json]            saved rewrite settings and Ollama availability
+│   ├── models [--url URL] [--json]  installed models on the Ollama server
+│   ├── use <opencode|local> [--url URL]  save the provider and optionally the Ollama URL
+│   └── model <name> [--mode NAME]  save the default Ollama model or a mode's rewrite model
 ├── model
 │   ├── list                       every model, its languages and size, installed or not
 │   ├── use <id> [--language L]    installed models only; never downloads or repairs (L may be en,es: Auto among those, Labs)
@@ -111,7 +117,7 @@ shows as transcribing.
 does, so a following `start` isn't blocked; only this command then waits, up
 to 60 s, for the transcript and writes it to stdout instead of pasting it. The
 text gets the same processing as a paste (global replacements, the mode's
-corrections, OpenCode rewriting, and transformations). History keeps it as
+corrections, rewriting, and transformations). History keeps it as
 `printed`, and Paste Last skips it. No speech (nothing recorded yet, a silent
 clip, or an empty transcript) exits 4 with code `no-speech` and prints
 nothing; with nothing recording it refuses with `not-recording`. A failure,
@@ -629,6 +635,7 @@ typed-text
 meeting-record {title?} | meeting-stop {id?} | meeting-copy-last | meeting-delete {id}
 meeting-retranscribe {id, language?} | meeting-retranscribe-cancel {id} | meeting-restore-transcript {id}
 settings-get {key?} | settings-set {key, value} | settings-apply {values}
+rewrite-set-mode-model {mode, model}
 model-list | model-use {model, language?} | model-switch {model, language?} | model-install {model, language?} | model-cancel
 window-show {pane?} | window-hide | screenshot {action?}
 onboarding-reset
@@ -748,6 +755,7 @@ outdated               Linux: an older Hex an update left running; run `hex rest
 transport              the request couldn't reach Hex or its reply was unreadable (CLI only)
 version-mismatch       this hex speaks another control version; use the running app's hex
 unknown-setting        no such key (the message suggests a near match)
+unknown-mode           no rewrite mode with that name
 read-only              the key can't be set here (the message says where)
 invalid-value          the value doesn't parse or is out of range
 confirmation-required  clears history; pass --yes
@@ -979,6 +987,68 @@ one. The list of apps and websites Hex has seen a call in
 
 A test (`control::settings::tests::every_persisted_setting_has_a_cli_key`)
 fails when a new persisted setting has no key here.
+
+### Local rewrite
+
+OpenCode is the default rewrite provider. Run `hex labs on local-rewrite` and
+`hex settings set dictation_processing.rewrite.provider local` to use Ollama
+for mode rewrites and spoken rewrite instructions.
+
+```sh
+hex rewrite status --json
+hex rewrite models
+hex rewrite models --url http://127.0.0.1:11434 --json
+hex rewrite use local --url http://127.0.0.1:11434
+hex rewrite model qwen3:4b
+hex rewrite model ministral-3:3b --mode 'Work Notes'
+```
+
+`status` reports the saved provider, URL, default model, effective lab state,
+and whether Ollama returned a valid catalog. An unavailable server appears as
+`ollama_available: false` with an `ollama_error` in JSON. `models` prints one
+installed model name per line, or a JSON object with `base_url` and `models`.
+A failed catalog request exits 1. Both commands query `GET /api/tags` and
+work with Hex stopped or the lab off. The URL passed to `models` applies
+only to that query.
+
+The `use` and `model` commands send validated settings changes to the running
+Hex, like `hex settings set`. `use --url` saves the provider and URL together.
+Mode names are case-insensitive. Pass `--mode Global` for the Global mode's own
+model. Omitting `--mode` sets the Ollama fallback for modes without their own
+model.
+
+Ollama URLs must use HTTP or HTTPS and point to a local network address.
+Hex accepts loopback addresses (`127.0.0.0/8`, `::1`), private IPv4 addresses
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), IPv4 and IPv6 link-local
+addresses, IPv6 unique local addresses (`fc00::/7`), `localhost`, and
+`*.local` names. Hex checks that allowed names resolve to local addresses
+before connecting. The same restriction applies to catalog queries,
+including `models --url`, and to rewrite requests.
+
+The server and model defaults are also available through `hex settings`.
+
+| Key | Default |
+|---|---|
+| `dictation_processing.rewrite.local_base_url` | `http://127.0.0.1:11434` |
+| `dictation_processing.rewrite.local_default_model` | `ministral-3:3b` |
+| `dictation_processing.rewrite.local_connect_timeout_ms` | `300` |
+| `dictation_processing.rewrite.local_keep_alive` | `30m` |
+
+A mode's `post_processing.local_model` takes precedence over the default.
+Its `post_processing.model` is an OpenCode `provider/model` key that never
+reaches Ollama: a mode that kept one from before the switch asks for the
+default model instead. `hex rewrite model --mode` and `set_rewrite_model`
+save the Ollama model while the provider is local and the OpenCode key while
+it is opencode. Hex sends one request to the configured endpoint per rewrite.
+With the lab off, a saved Local selection still rewrites through OpenCode,
+and the Modes pane says so under the provider. The rewrite stage keeps its
+input if the request fails or is cancelled, the deadline expires, or Ollama
+returns an unusable reply.
+
+The MCP tools `rewrite_status` and `list_rewrite_models` query the saved
+Ollama address and take no arguments. They report unavailable Ollama servers
+with a generic message. `set_rewrite_provider` accepts an optional `base_url`
+subject to the same local network restriction.
 
 ## Compatibility
 

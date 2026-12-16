@@ -460,8 +460,11 @@ fn mcp_alias_arguments(mut arguments: Vec<std::ffi::OsString>) -> Vec<std::ffi::
         .first()
         .and_then(|program| std::path::Path::new(program).file_stem())
         .is_some_and(|stem| stem == "hex-meetings-mcp");
-    if alias && arguments.get(1).is_none_or(|argument| argument != "mcp") {
-        arguments.insert(1, "mcp".into());
+    if alias {
+        if arguments.get(1).is_none_or(|argument| argument != "mcp") {
+            arguments.insert(1, "mcp".into());
+        }
+        arguments.insert(2, "--meetings-only".into());
     }
     arguments
 }
@@ -504,15 +507,28 @@ mod tests {
         };
         assert!(matches!(
             parse(&["/Users/alex/.local/bin/hex-meetings-mcp"]),
-            Some(Command::Control(ControlCli::Mcp { meetings_dir: None }))
+            Some(Command::Control(ControlCli::Mcp {
+                meetings_dir: None,
+                meetings_only: true
+            }))
         ));
         assert!(matches!(
             parse(&["hex-meetings-mcp", "--meetings-dir", "/tmp/mirror"]),
-            Some(Command::Control(ControlCli::Mcp { meetings_dir: Some(directory) })) if directory.ends_with("mirror")
+            Some(Command::Control(ControlCli::Mcp { meetings_dir: Some(directory), meetings_only: true })) if directory.ends_with("mirror")
         ));
         assert!(matches!(
             parse(&["hex-meetings-mcp", "mcp"]),
-            Some(Command::Control(ControlCli::Mcp { .. }))
+            Some(Command::Control(ControlCli::Mcp {
+                meetings_only: true,
+                ..
+            }))
+        ));
+        assert!(matches!(
+            parse(&["hex", "mcp"]),
+            Some(Command::Control(ControlCli::Mcp {
+                meetings_only: false,
+                ..
+            }))
         ));
         assert!(parse(&["hex"]).is_none());
     }

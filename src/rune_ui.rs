@@ -80,6 +80,7 @@ mod captures;
 mod meetings_host;
 pub(crate) use meetings::MeetingFailureKind;
 pub(crate) use meetings_host::{meeting_edit_failed, meeting_failed, meeting_settings_saved};
+mod local_rewrite;
 mod model_details;
 mod model_import;
 mod models;
@@ -563,6 +564,7 @@ pub(crate) struct Ui {
     draft_since: Option<Instant>,
     duck_volume_drag: Option<f32>,
     models: models::Models,
+    local_rewrite: local_rewrite::LocalRewrite,
     history: history::HistoryPane,
     /// Labs › Transcribe dropped audio: the drop target, its queue, and the
     /// toast of the file running or the last one's outcome.
@@ -728,6 +730,7 @@ impl Ui {
             draft_since: None,
             duck_volume_drag: None,
             models: models::Models::default(),
+            local_rewrite: local_rewrite::LocalRewrite::default(),
             history: history::HistoryPane::default(),
             drop: drop_transcribe::DropTranscribe::default(),
             #[cfg(hex_capture)]
@@ -1366,13 +1369,7 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
     let now = Instant::now();
     let mut changed = ui.save_drafts(now);
     changed |= paste_access::poll(ui);
-    // The OpenCode catalog is read only while a pane that uses it shows:
-    // Modes, or Meetings › Settings while OpenCode writes the summaries.
-    changed |= ui.models.poll(
-        ui.live()
-            && (ui.pane == Pane::Modes || platform_settings::summary_model_shown(ui))
-            && on_screen,
-    );
+    changed |= models::poll(ui, on_screen);
     changed |= history::poll(ui);
     #[cfg(hex_capture)]
     let mut changed = scrawl::poll_list(ui) | changed;

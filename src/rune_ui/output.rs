@@ -94,7 +94,7 @@ pub(super) fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
 }
 
 /// What runs a step: Hex itself, a script from the person's config, or
-/// OpenCode rewriting.
+/// rewriting by a model.
 #[derive(Clone, Copy, PartialEq)]
 enum Runner {
     BuiltIn,
@@ -109,7 +109,7 @@ struct Step {
 }
 
 /// A mode's steps in the order they run: the names it hears, its
-/// corrections, OpenCode rewriting when it is on, then its transformations.
+/// corrections, rewriting when it is on, then its transformations.
 fn steps(ui: &Ui, mode: &DictationMode) -> Vec<Step> {
     let mut steps = Vec::new();
     if !mode.vocabulary.is_empty() {
@@ -147,9 +147,24 @@ fn steps(ui: &Ui, mode: &DictationMode) -> Vec<Step> {
         });
     }
     if mode.post_processing.enabled {
+        let rewrite = &ui.settings.dictation_processing.rewrite;
+        let ollama = super::local_rewrite::uses_ollama(&ui.settings);
         steps.push(Step {
-            title: tr("Rewrite with OpenCode").into(),
-            detail: mode.post_processing.model.clone(),
+            title: if ollama {
+                tr("Rewrite with Ollama")
+            } else {
+                tr("Rewrite with OpenCode")
+            }
+            .into(),
+            detail: if ollama {
+                Some(
+                    mode.post_processing
+                        .ollama_model(&rewrite.local_default_model)
+                        .to_owned(),
+                )
+            } else {
+                mode.post_processing.model.clone()
+            },
             runner: Runner::Rewrite,
         });
     }

@@ -1,5 +1,5 @@
 //! The Modes pane: the Global mode and custom modes chosen by the frontmost
-//! application, each with corrections, optional OpenCode rewriting, and
+//! application, each with corrections, optional rewriting, and
 //! transformations, built in or from the user's config. Text fields are drafts saved when
 //! typing pauses; every other edit saves at once and asks the service to
 //! reload.
@@ -14,25 +14,24 @@ use std::time::{Duration, Instant};
 use rune::{
     Align, Drag, El, Phase, ScrollSpec, Side, TextEdit, Tx, Waker, col, edit_access, el, row, text,
 };
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, Switch, TextArea, TextInput};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, TextInput};
 
 use super::controls::{
     ButtonKind, DESCRIPTION, Highlight, METRICS, Paint, button, card, note, page, section,
     section_with, setting_row,
 };
 use super::lists::{list_row, remove_button, source_list};
-use super::models::{self, Target};
 use super::{Menu, Ui};
 use crate::app_settings::{AppSettings, DictationMode};
 use crate::application_catalog::InstalledApplication;
 use crate::desktop::file_dialog::{Choice, Dialog, Filter, Pending, Target as DialogTarget};
 use crate::desktop::i18n::{tr, tr_fill, tr_named};
-use crate::desktop::opencode_catalog::OpenCodeFeature;
 use crate::dictation::text_replacements::TextReplacement;
 use crate::personal_commands::{HostState, StatusSnapshot, StatusTransformation};
 use transformations::transformations;
 
 mod neutral_voice;
+mod processing;
 mod prompt_rewrite;
 mod short_rewrite;
 mod transformations;
@@ -849,7 +848,7 @@ fn detail(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
     let mut content = page(p, "mode-detail-content");
     content = content.child(basics(ui, p, selection, current, layer));
     content = content.child(corrections(ui, p));
-    content = content.child(processing(ui, p, selection, current, layer));
+    content = content.child(processing::processing(ui, p, selection, current, layer));
     content = content.child(transformations(ui, p, current, layer));
     if selection != Selection::Default {
         let action = if ui.modes.delete_armed.as_deref() == Some(&current.name) {
@@ -1260,101 +1259,6 @@ fn corrections(ui: &Ui, p: Paint) -> El {
         );
     }
     section_with(p, "corrections", tr("Corrections"), add, rows)
-}
-
-fn processing(
-    ui: &Ui,
-    p: Paint,
-    selection: Selection,
-    current: &DictationMode,
-    layer: &mut Vec<El>,
-) -> El {
-    if super::platform_settings::opencode_managed() {
-        let row = super::controls::managed_row(
-            p,
-            "processing-enabled",
-            None,
-            tr("Rewrite with OpenCode"),
-        );
-        let mut rows = vec![row];
-        rows.extend(neutral_voice::row(ui, p));
-        rows.extend(prompt_rewrite::row(ui, p));
-        return section(p, "processing", tr("Processing"), rows);
-    }
-    let enabled = current.post_processing.enabled;
-    let can_toggle = enabled || ui.models.available();
-    let toggle = Switch::new(enabled)
-        .disabled(!can_toggle)
-        .on_toggle(|ui: &mut Ui| {
-            let Some(current) = mode(&ui.settings, ui.modes.selected) else {
-                return;
-            };
-            let enabled = !current.post_processing.enabled;
-            update_mode(ui, |mode| mode.post_processing.enabled = enabled);
-        })
-        .build(p.k)
-        .key("processing-toggle")
-        .label(tr("Rewrite with OpenCode"));
-    let reason = if can_toggle {
-        Some(tr("Sends the transcript to your OpenCode model"))
-    } else {
-        models::unavailable_reason(ui, OpenCodeFeature::Transformation)
-    };
-    let mut rows = vec![setting_row(
-        p,
-        "processing-enabled",
-        tr("Rewrite with OpenCode"),
-        reason,
-        toggle,
-    )];
-    // Labs › Neutral voice and Rewrite as a prompt replace the rewrite for
-    // this mode, so their rows sit beside the rewrite toggle, not inside it.
-    rows.extend(neutral_voice::row(ui, p));
-    rows.extend(prompt_rewrite::row(ui, p));
-    if enabled {
-        rows.extend(models::rows(ui, p, Target::Mode(selection), layer));
-        rows.extend(short_rewrite::row(ui, p));
-        rows.push(setting_row(
-            p,
-            "deadline",
-            tr("Deadline"),
-            Some(tr("Seconds")),
-            TextInput::new(&ui.modes.editor.deadline)
-                .label(tr("Deadline"))
-                .placeholder("30")
-                .width(Some(96.0))
-                .on_edit(|ui: &mut Ui| &mut ui.modes.editor.deadline)
-                .build(p.k)
-                .key("deadline-field"),
-        ));
-        rows.push(
-            col()
-                .key("instructions")
-                .px(METRICS.row_px)
-                .py(8.0)
-                .gap(METRICS.label_gap)
-                .child(
-                    text(tr("Instructions"))
-                        .key("title")
-                        .font(p.k.ty.ui)
-                        .color(p.text()),
-                )
-                .child(
-                    TextArea::new(&ui.modes.editor.prompt)
-                        .placeholder(tr("Describe how OpenCode should rewrite your dictation…"))
-                        .rows(4)
-                        .width(None)
-                        .return_inserts_newline(true)
-                        .on_edit(|ui: &mut Ui| &mut ui.modes.editor.prompt)
-                        .build(p.k)
-                        .key("prompt"),
-                ),
-        );
-    }
-    if let Some(notice) = models::unavailable(ui, p, OpenCodeFeature::Transformation) {
-        rows.push(notice);
-    }
-    section(p, "processing", tr("Processing"), rows)
 }
 
 // ---------------------------------------------------------------------------
