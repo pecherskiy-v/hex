@@ -148,7 +148,7 @@ fn steps(ui: &Ui, mode: &DictationMode) -> Vec<Step> {
     }
     if mode.post_processing.enabled {
         let rewrite = &ui.settings.dictation_processing.rewrite;
-        let ollama = rewrite.provider == crate::app_settings::RewriteProvider::Local;
+        let ollama = super::local_rewrite::uses_ollama(&ui.settings);
         steps.push(Step {
             title: if ollama {
                 tr("Rewrite with Ollama")
@@ -157,12 +157,11 @@ fn steps(ui: &Ui, mode: &DictationMode) -> Vec<Step> {
             }
             .into(),
             detail: if ollama {
-                mode.post_processing
-                    .model
-                    .as_ref()
-                    .filter(|model| !model.trim().is_empty())
-                    .or(Some(&rewrite.local_default_model))
-                    .cloned()
+                Some(
+                    mode.post_processing
+                        .ollama_model(&rewrite.local_default_model)
+                        .to_owned(),
+                )
             } else {
                 mode.post_processing.model.clone()
             },

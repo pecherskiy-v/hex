@@ -116,12 +116,12 @@ fn rewrite_models_follow_the_selected_provider() {
             None,
         ));
         settle(&mut rt);
+        let processing = &rt.state.settings.dictation_processing.modes[0].post_processing;
+        assert_eq!(processing.local_model.as_deref(), expected);
+        // The mode's OpenCode key is its own, never what Ollama is asked for.
         assert_eq!(
-            rt.state.settings.dictation_processing.modes[0]
-                .post_processing
-                .model
-                .as_deref(),
-            expected,
+            processing.model.as_deref(),
+            Some("anthropic/claude-sonnet-4-5")
         );
         rt.state.open = Some(Menu::Pick("ollama-mode-model"));
         rt.invalidate();
@@ -144,6 +144,40 @@ fn rewrite_models_follow_the_selected_provider() {
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.find("rewrite-provider-row").is_none());
+}
+
+/// Ollama saved while Labs › Local rewrite is off: the provider row warns
+/// that rewrites use OpenCode, whose model row shows, and no Ollama row does.
+#[test]
+fn local_rewrite_with_the_lab_off_warns_and_shows_opencode() {
+    use crate::app_settings::RewriteProvider;
+
+    let mut rt = runtime("modes-ollama");
+    rt.state.settings.labs.local_rewrite = false;
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(
+        rt.state.settings.dictation_processing.rewrite.provider,
+        RewriteProvider::Local,
+    );
+    assert!(rt.find("rewrite-provider-row").is_some());
+    assert!(rt.find("opencode-model").is_some());
+    assert!(rt.find("ollama-mode-model-row").is_none());
+    assert!(rt.find("ollama-default-model-row").is_none());
+    assert!(rt.find("ollama-lab-disabled").is_some());
+    let tree = rt.accessibility_json();
+    assert!(
+        nodes(&tree)
+            .iter()
+            .any(|(_, node)| name(node).contains("rewrites use OpenCode")),
+        "the provider row must say that rewrites use OpenCode while the lab is off"
+    );
+    // Only OpenCode is offered until the lab is on.
+    rt.state.open = Some(Menu::Pick("rewrite-provider"));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("rewrite-provider-item0").is_some());
+    assert!(rt.find("rewrite-provider-item1").is_none());
 }
 
 fn states(node: &Value) -> Vec<&str> {

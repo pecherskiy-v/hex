@@ -472,9 +472,10 @@ fn modes(ui: &Ui, c: &mut Catalog) {
             .keywords("mode applications activation");
     }
     let managed = platform_settings::opencode_managed();
-    let ollama =
+    let local =
         !managed && ui.settings.dictation_processing.rewrite.provider == RewriteProvider::Local;
-    let local_settings = !managed && local_rewrite::lab_enabled(&ui.settings);
+    let lab = !managed && local_rewrite::lab_enabled(&ui.settings);
+    let ollama = local && lab;
     let section = Some(tr("Processing"));
     let rewrite = c
         .add(
@@ -491,7 +492,9 @@ fn modes(ui: &Ui, c: &mut Catalog) {
     if !ollama {
         rewrite.about(tr("Sends the transcript to your OpenCode model"));
     }
-    if local_settings || ollama {
+    // The provider row shows once the lab is on, and while an earlier Local
+    // selection waits for it with its warning.
+    if local || lab {
         c.add(
             m,
             "rewrite-provider-row",
@@ -500,7 +503,7 @@ fn modes(ui: &Ui, c: &mut Catalog) {
         )
         .keywords("opencode ollama rewrite");
     }
-    if local_settings && ollama {
+    if ollama {
         c.add(m, "ollama-address", section, tr_both("Server address"))
             .keywords("ollama url endpoint");
         c.add(

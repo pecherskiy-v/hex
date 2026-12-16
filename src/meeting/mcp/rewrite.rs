@@ -17,7 +17,8 @@ struct SetRewriteProviderArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SetRewriteModelArgs {
-    /// Ollama model name, or OpenCode provider/model for an OpenCode mode.
+    /// Ollama model name while the provider is local, or an OpenCode
+    /// provider/model key while it is opencode.
     model: String,
     /// Mode name (case-insensitive, including Global). Omit for the default Ollama model.
     mode: Option<String>,

@@ -253,6 +253,27 @@ pub(super) fn set_model(
     }
 }
 
+/// The Ollama model a mode picks for itself (`post_processing.local_model`),
+/// apart from the OpenCode key [`selected`] names. Unset for meetings.
+pub(super) fn local_model(settings: &AppSettings, target: Target) -> Option<&str> {
+    match target {
+        Target::Mode(selection) => super::modes::mode(settings, selection)
+            .and_then(|mode| mode.post_processing.local_model.as_deref())
+            .map(str::trim)
+            .filter(|model| !model.is_empty()),
+        Target::MeetingSummary => None,
+    }
+}
+
+/// Saves a mode's Ollama model; None uses the provider's default.
+pub(super) fn set_local_model(settings: &mut AppSettings, target: Target, model: Option<String>) {
+    if let Target::Mode(selection) = target
+        && let Some(mode) = super::modes::mode_mut(settings, selection)
+    {
+        mode.post_processing.local_model = model;
+    }
+}
+
 fn choose_model(ui: &mut Ui, target: Target, model: Option<String>) {
     ui.open = None;
     let variant = model.as_deref().and_then(|key| {
@@ -293,11 +314,13 @@ fn close_menu(ui: &mut Ui) {
 
 /// The model row (and the thinking row when the model has variants).
 pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Vec<El> {
-    if catalog_provider(&ui.settings, target) == RewriteProvider::Local {
-        return super::local_rewrite::lab_enabled(&ui.settings)
-            .then(|| super::local_rewrite::model_row(ui, p, Some(target), layer))
-            .into_iter()
-            .collect();
+    // Ollama's picker while modes rewrite through Ollama; with the lab off,
+    // a saved Local selection still rewrites through OpenCode, whose model
+    // shows as for any mode.
+    if catalog_provider(&ui.settings, target) == RewriteProvider::Local
+        && local_rewrite::uses_ollama(&ui.settings)
+    {
+        return vec![local_rewrite::model_row(ui, p, Some(target), layer)];
     }
     let (model, variant) = selected(&ui.settings, target);
     let meeting = target == Target::MeetingSummary;
@@ -455,18 +478,15 @@ pub(super) fn catalog_provider(settings: &AppSettings, target: Target) -> Rewrit
 pub(super) fn poll(ui: &mut Ui, on_screen: bool) -> bool {
     let visible = ui.live() && on_screen;
     let modes = visible && ui.pane == Pane::Modes && !platform_settings::opencode_managed();
-    let provider = catalog_provider(&ui.settings, Target::Mode(ui.modes.selected));
-    let open_code = (modes && provider == RewriteProvider::OpenCode)
-        || (visible && platform_settings::summary_model_shown(ui));
-    let ollama =
-        (modes && provider == RewriteProvider::Local && local_rewrite::lab_enabled(&ui.settings))
-            .then_some(
-                ui.settings
-                    .dictation_processing
-                    .rewrite
-                    .local_base_url
-                    .as_str(),
-            );
+    let ollama = modes && local_rewrite::uses_ollama(&ui.settings);
+    let open_code = (modes && !ollama) || (visible && platform_settings::summary_model_shown(ui));
+    let ollama = ollama.then_some(
+        ui.settings
+            .dictation_processing
+            .rewrite
+            .local_base_url
+            .as_str(),
+    );
     ui.models.poll(open_code) | ui.local_rewrite.poll(ollama)
 }
 

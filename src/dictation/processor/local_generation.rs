@@ -7,10 +7,30 @@ use std::time::{Duration, Instant};
 use color_eyre::eyre::{Result, WrapErr, ensure, eyre};
 use serde::Deserialize;
 
-use super::{Generated, ProcessingObservation, Profile, generate_cancellable, observed};
+use super::{Generated, Model, ProcessingObservation, Profile, generate_cancellable, observed};
 use crate::app_settings::{RewriteProvider, RewriteSettings};
 
 const CANCEL_POLL: Duration = Duration::from_millis(20);
+
+/// One mode's Ollama rewrite: the provider's saved settings and the model
+/// this mode asks for, which never comes from an OpenCode `provider/model`
+/// key saved for the other provider.
+#[derive(Clone)]
+pub(super) struct LocalRewrite {
+    settings: Arc<RewriteSettings>,
+    model: String,
+}
+
+impl LocalRewrite {
+    /// The model as the observation names it.
+    fn model(&self) -> Model {
+        Model {
+            provider: "local".into(),
+            id: self.model.clone(),
+            variant: None,
+        }
+    }
+}
 
 impl Profile {
     pub(super) fn with_local_rewrite(
@@ -21,13 +41,12 @@ impl Profile {
         if settings.provider == RewriteProvider::Local {
             let model = mode
                 .post_processing
-                .model
-                .as_deref()
-                .map(str::trim)
-                .filter(|model| !model.is_empty())
-                .unwrap_or_else(|| settings.local_default_model.trim());
-            self = self.model("local", model);
-            self.local_rewrite = Some(Arc::clone(settings));
+                .ollama_model(settings.local_default_model.trim())
+                .to_owned();
+            self.local_rewrite = Some(LocalRewrite {
+                settings: Arc::clone(settings),
+                model,
+            });
         }
         self
     }
@@ -35,7 +54,8 @@ impl Profile {
 
 /// Runs one generation and reports it as a processing observation. The text is
 /// `None` whenever the caller must fall back, with the reason recorded in the
-/// observation.
+/// observation. Ollama answers only while the Local rewrite lab is on; with
+/// it off, the mode rewrites through OpenCode as every mode did before.
 pub(super) fn generate_observed(
     prompt: &str,
     profile: &Profile,
@@ -43,20 +63,33 @@ pub(super) fn generate_observed(
     local_enabled: bool,
 ) -> (Option<String>, ProcessingObservation) {
     let started = Instant::now();
-    let model = profile.model.as_ref();
-    let result = match (&profile.local_rewrite, model) {
-        (Some(settings), Some(model)) if local_enabled => {
-            generate(prompt, &model.id, settings, profile.deadline, cancelled).map(|text| {
-                Generated {
-                    text,
-                    model: Some(model.clone()),
-                }
-            })
-        }
-        (Some(_), _) => Err(eyre!("Local rewrite requires the Local rewrite lab")),
-        (None, model) => generate_cancellable(prompt, model, profile.deadline, cancelled),
+    let local = profile.local_rewrite.as_ref().filter(|_| local_enabled);
+    if profile.local_rewrite.is_some() && local.is_none() {
+        tracing::info!(
+            profile = profile.name,
+            "the Local rewrite lab is off; rewriting through OpenCode"
+        );
+    }
+    // The model the observation names when nothing answers: the one Ollama
+    // was asked for, else the OpenCode one.
+    let requested = local
+        .map(LocalRewrite::model)
+        .or_else(|| profile.model.clone());
+    let result = match local {
+        Some(local) => generate(
+            prompt,
+            &local.model,
+            &local.settings,
+            profile.deadline,
+            cancelled,
+        )
+        .map(|text| Generated {
+            text,
+            model: Some(local.model()),
+        }),
+        None => generate_cancellable(prompt, profile.model.as_ref(), profile.deadline, cancelled),
     };
-    observed(result, model, &profile.name, started.elapsed())
+    observed(result, requested.as_ref(), &profile.name, started.elapsed())
 }
 
 pub(super) fn generate(

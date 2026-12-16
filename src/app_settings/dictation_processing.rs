@@ -127,8 +127,15 @@ pub struct DictationMode {
 pub struct DictationPostProcessing {
     pub enabled: bool,
     pub prompt: String,
-    /// Optional OpenCode `provider/model` key or Ollama model name.
+    /// Optional OpenCode `provider/model` key. Never sent to Ollama: a mode
+    /// that keeps one from before switching the provider rewrites with its
+    /// [`Self::local_model`], else the provider's default.
     pub model: Option<String>,
+    /// The Ollama model this mode rewrites with while the provider is Local
+    /// (Labs › Local rewrite). None uses the provider's default model. A mode
+    /// saved before the field loads with None.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_model: Option<String>,
     pub variant: Option<String>,
     pub deadline_seconds: u64,
     /// Dictations under this many words paste without the rewrite (Labs ›
@@ -148,6 +155,7 @@ impl Default for DictationPostProcessing {
             enabled: false,
             prompt: "Rewrite the transcript into clear, natural text while preserving the speaker's intended meaning.".into(),
             model: None,
+            local_model: None,
             variant: None,
             deadline_seconds: 30,
             skip_under_words: 0,
@@ -155,9 +163,21 @@ impl Default for DictationPostProcessing {
     }
 }
 
+impl DictationPostProcessing {
+    /// The Ollama model this mode rewrites with: its own choice, else the
+    /// Local provider's `default`.
+    pub(crate) fn ollama_model<'a>(&'a self, default: &'a str) -> &'a str {
+        self.local_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .unwrap_or(default)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::DictationMode;
+    use super::{DictationMode, DictationPostProcessing};
 
     /// A mode saved before Labs › Neutral voice has no field, and loads with
     /// the stage off.
@@ -202,6 +222,52 @@ mod tests {
         assert!(mode.neutral_voice);
         let saved = serde_json::to_value(&mode).unwrap();
         assert_eq!(saved["neutral_voice"], true);
+    }
+
+    /// A mode's OpenCode key and its Ollama model are saved apart: a mode
+    /// saved before the Ollama field loads with no Ollama choice and falls
+    /// back to the provider's default, and an unset choice writes no key.
+    #[test]
+    fn a_mode_keeps_its_opencode_and_ollama_models_apart() {
+        let mode: DictationMode =
+            serde_json::from_str(r#"{"name":"Chat","post_processing":{"model":"provider/model"}}"#)
+                .unwrap();
+        assert_eq!(
+            mode.post_processing.model.as_deref(),
+            Some("provider/model")
+        );
+        assert_eq!(mode.post_processing.local_model, None);
+        assert_eq!(
+            mode.post_processing.ollama_model("ministral-3:3b"),
+            "ministral-3:3b"
+        );
+        let saved = serde_json::to_value(&mode).unwrap();
+        assert!(saved["post_processing"].get("local_model").is_none());
+
+        let mode: DictationMode = serde_json::from_str(
+            r#"{"name":"Chat","post_processing":{"model":"provider/model","local_model":"namespace/qwen3:4b"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            mode.post_processing.local_model.as_deref(),
+            Some("namespace/qwen3:4b")
+        );
+        assert_eq!(
+            mode.post_processing.ollama_model("ministral-3:3b"),
+            "namespace/qwen3:4b"
+        );
+        let saved = serde_json::to_value(&mode).unwrap();
+        assert_eq!(
+            saved["post_processing"]["local_model"],
+            "namespace/qwen3:4b"
+        );
+        assert_eq!(saved["post_processing"]["model"], "provider/model");
+
+        let blank = DictationPostProcessing {
+            local_model: Some("  ".into()),
+            ..DictationPostProcessing::default()
+        };
+        assert_eq!(blank.ollama_model("ministral-3:3b"), "ministral-3:3b");
     }
 
     /// An off mode writes no key, so an existing settings file isn't

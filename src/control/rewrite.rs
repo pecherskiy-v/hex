@@ -349,14 +349,20 @@ mod tests {
             name: "Work Notes".into(),
             ..Default::default()
         });
+        before.dictation_processing.modes[0].post_processing.model =
+            Some("anthropic/claude-haiku-4-5".into());
         let ControlCommand::RewriteSetModeModel { mode, model } =
             set_model("ministral-3:3b".into(), Some("work notes".into())).unwrap()
         else {
             panic!("named mode must be resolved by the host");
         };
         let change = set_rewrite_mode_model(&before, &mode, &model, &rules).unwrap();
+        // The provider is Local, so the mode's Ollama model is the one set;
+        // the OpenCode key saved there stays for OpenCode.
         let mut expected = before.clone();
-        expected.dictation_processing.modes[0].post_processing.model = Some(model.clone());
+        expected.dictation_processing.modes[0]
+            .post_processing
+            .local_model = Some(model.clone());
         assert_eq!(change.settings, expected);
         assert!(
             !set_rewrite_mode_model(&expected, &mode, &model, &rules)
@@ -377,12 +383,24 @@ mod tests {
                 .dictation_processing
                 .default_mode
                 .post_processing
-                .model,
+                .local_model,
             Some(model)
         );
         assert_eq!(
             global.dictation_processing.modes,
             before.dictation_processing.modes
         );
+        let mut opencode = before.clone();
+        opencode.dictation_processing.rewrite.provider = RewriteProvider::OpenCode;
+        let opencode =
+            set_rewrite_mode_model(&opencode, &mode, "opencode/gemini-3.1-flash-lite", &rules)
+                .unwrap()
+                .settings;
+        let processing = &opencode.dictation_processing.modes[0].post_processing;
+        assert_eq!(
+            processing.model.as_deref(),
+            Some("opencode/gemini-3.1-flash-lite")
+        );
+        assert_eq!(processing.local_model, None);
     }
 }

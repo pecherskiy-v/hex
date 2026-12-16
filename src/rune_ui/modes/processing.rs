@@ -4,7 +4,7 @@ use rune::{El, col, text};
 use rune_kit::{Switch, TextArea, TextInput};
 
 use super::{Selection, mode, neutral_voice, prompt_rewrite, short_rewrite, update_mode};
-use crate::app_settings::{DictationMode, RewriteProvider};
+use crate::app_settings::DictationMode;
 use crate::desktop::i18n::tr;
 use crate::desktop::opencode_catalog::OpenCodeFeature;
 use crate::rune_ui::controls::{METRICS, Paint, managed_row, section, setting_row};
@@ -26,14 +26,11 @@ pub(super) fn processing(
         return section(p, "processing", tr("Processing"), rows);
     }
     let enabled = current.post_processing.enabled;
-    let ollama =
-        models::catalog_provider(&ui.settings, Target::Mode(selection)) == RewriteProvider::Local;
-    let can_toggle = enabled
-        || if ollama {
-            local_rewrite::lab_enabled(&ui.settings)
-        } else {
-            ui.models.available()
-        };
+    // Ollama rewrites only while its lab is on; a saved Local selection with
+    // the lab off rewrites through OpenCode, so its rows are OpenCode's.
+    let ollama = local_rewrite::uses_ollama(&ui.settings);
+    // Ollama needs no catalog; OpenCode's must have loaded.
+    let can_toggle = enabled || ollama || ui.models.available();
     let rewrite_label = if ollama {
         tr("Rewrite with Ollama")
     } else {

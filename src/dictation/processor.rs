@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use color_eyre::eyre::{Result, WrapErr, eyre};
 use serde::{Deserialize, Serialize};
 
-use crate::app_settings::{DictationStyle, RewriteSettings};
+use crate::app_settings::DictationStyle;
 use crate::desktop::opencode_service::Service;
 use crate::dictation::context::{ContextSelector, ContextSnapshot};
 use crate::dictation::numbers::numbers_only;
@@ -19,8 +19,8 @@ mod processed;
 mod short_rewrite;
 mod voice_prompt;
 
-use self::local_generation::generate_observed;
 pub(crate) use self::local_generation::load_ollama_models;
+use self::local_generation::{LocalRewrite, generate_observed};
 pub use self::processed::{Processed, ProcessingObservation};
 use self::voice_prompt::voice_prompt_processed;
 #[cfg(test)]
@@ -107,8 +107,13 @@ pub struct Profile {
     name: String,
     ai_enabled: bool,
     prompt: String,
+    /// The OpenCode model this mode names, as every mode did before the
+    /// Local provider: the one OpenCode rewrites with while the Local rewrite
+    /// lab is off.
     model: Option<Model>,
-    local_rewrite: Option<Arc<RewriteSettings>>,
+    /// Labs › Local rewrite while the provider is Local: Ollama's settings
+    /// and the model this mode asks for. Used only while the lab is on.
+    local_rewrite: Option<LocalRewrite>,
     deadline: Duration,
     replacements: ReplacementSet,
     transformations: Vec<String>,

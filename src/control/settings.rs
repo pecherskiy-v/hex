@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::ControlError;
 use crate::app_settings::{
     AppSettings, HotkeyBinding, HotkeyKey, HotkeySlot, MAX_EXTRA_DICTATION_SHORTCUTS,
+    RewriteProvider,
 };
 
 mod access;
@@ -499,9 +500,19 @@ pub(crate) fn set_rewrite_mode_model(
     if model.is_empty() {
         return Err(invalid("model", "a rewrite model name is required"));
     }
+    // The mode's model belongs to the provider in use: an Ollama name while
+    // the provider is Local, an OpenCode `provider/model` key otherwise.
+    let local = settings.dictation_processing.rewrite.provider == RewriteProvider::Local;
+    let set = |processing: &mut crate::app_settings::DictationPostProcessing| {
+        if local {
+            processing.local_model = Some(model.into());
+        } else {
+            processing.model = Some(model.into());
+        }
+    };
     let (key, value) = if mode == "global" {
         let mut global = settings.dictation_processing.default_mode.clone();
-        global.post_processing.model = Some(model.into());
+        set(&mut global.post_processing);
         (GLOBAL, serde_json::to_string(&global))
     } else {
         let mut modes = settings.dictation_processing.modes.clone();
@@ -511,7 +522,7 @@ pub(crate) fn set_rewrite_mode_model(
             .ok_or_else(|| {
                 ControlError::new("unknown-mode", format!("Unknown rewrite mode `{mode}`"))
             })?;
-        selected.post_processing.model = Some(model.into());
+        set(&mut selected.post_processing);
         (MODES, serde_json::to_string(&modes))
     };
     if let Some(error) = unavailable(key) {

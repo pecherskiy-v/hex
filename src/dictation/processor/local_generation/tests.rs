@@ -167,7 +167,7 @@ fn profiles(rewrite: RewriteSettings, model: Option<&str>) -> Profiles {
         ..Default::default()
     };
     settings.default_mode.post_processing.enabled = true;
-    settings.default_mode.post_processing.model = model.map(str::to_owned);
+    settings.default_mode.post_processing.local_model = model.map(str::to_owned);
     Profiles::from_settings(&settings)
 }
 
@@ -279,7 +279,7 @@ fn shortcut_picked_mode_uses_the_local_provider() {
             name: "Notes".into(),
             post_processing: crate::app_settings::DictationPostProcessing {
                 enabled: true,
-                model: Some("notes-model".into()),
+                local_model: Some("notes-model".into()),
                 ..Default::default()
             },
             ..Default::default()
@@ -497,29 +497,83 @@ fn existing_settings_still_select_the_same_opencode_model() {
     assert!(observation.fallback.unwrap().starts_with("OpenCode"));
 }
 
+/// A mode that kept its OpenCode key when the provider switched to Ollama
+/// asks Ollama for the default model, never for `provider/model`, and keeps
+/// the key for OpenCode.
 #[test]
-fn local_selection_with_the_lab_off_keeps_the_input_without_connecting() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let settings = settings(format!("http://{}", listener.local_addr().unwrap()));
-    let processed = profiles(settings, None).process_cancellable_inner(
-        "keep this text",
+fn an_opencode_model_key_never_reaches_ollama() {
+    let (settings, server) = stub(200, r#"{"message":{"content":"Rewritten."}}"#);
+    let mut processing = DictationProcessingSettings {
+        rewrite: settings,
+        ..Default::default()
+    };
+    processing.default_mode.post_processing.enabled = true;
+    processing.default_mode.post_processing.model = Some("anthropic/claude-haiku-4-5".into());
+    let profiles = Profiles::from_settings(&processing);
+    let profile = profiles.select(&ContextSnapshot::default());
+    assert_eq!(
+        profile
+            .local_rewrite
+            .as_ref()
+            .map(|local| local.model.as_str()),
+        Some("ministral-3:3b")
+    );
+    assert_eq!(
+        profile.model.as_ref().map(|model| model.id.as_str()),
+        Some("claude-haiku-4-5")
+    );
+    let processed = profiles.process_cancellable_inner(
+        "some dictated text",
         "en",
         &ContextSnapshot::default(),
         &AtomicBool::new(false),
         Source::TypedText,
         None,
         false,
-        DictationLabs::default(),
+        DictationLabs {
+            local_rewrite: true,
+            ..Default::default()
+        },
     );
-    assert_eq!(processed.text, "keep this text");
+    assert_eq!(processed.text, "Rewritten.");
+    assert_eq!(
+        processed.observation.unwrap().model.as_deref(),
+        Some("local/ministral-3:3b")
+    );
+    let requests = server.join().unwrap();
+    let request: serde_json::Value = serde_json::from_slice(&requests[0].1).unwrap();
+    assert_eq!(request["model"], "ministral-3:3b");
+    assert_eq!(
+        processing.default_mode.post_processing.model.as_deref(),
+        Some("anthropic/claude-haiku-4-5")
+    );
+}
+
+/// With Labs › Local rewrite off, a Local selection rewrites through OpenCode
+/// with the mode's OpenCode model, as before the lab: Ollama is never asked.
+#[test]
+fn local_selection_with_the_lab_off_rewrites_through_opencode_without_connecting() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut processing = DictationProcessingSettings {
+        rewrite: settings(format!("http://{}", listener.local_addr().unwrap())),
+        ..Default::default()
+    };
+    processing.default_mode.post_processing.enabled = true;
+    processing.default_mode.post_processing.model = Some("anthropic/claude-haiku-4-5".into());
+    processing.default_mode.post_processing.local_model = Some("qwen3:4b".into());
+    let profiles = Profiles::from_settings(&processing);
+    let profile = profiles.select(&ContextSnapshot::default());
+    assert!(profile.local_rewrite.is_some());
+    assert_eq!(
+        profile.model.as_ref().map(|model| model.id.as_str()),
+        Some("claude-haiku-4-5")
+    );
+    let (_, observation) =
+        super::super::generate_observed("test", profile, &AtomicBool::new(true), false);
     assert!(
-        processed
-            .observation
-            .unwrap()
-            .fallback
-            .unwrap()
-            .contains("Local rewrite lab")
+        observation.fallback.unwrap().starts_with("OpenCode"),
+        "the OpenCode path must run with the lab off"
     );
     assert_eq!(
         listener.accept().unwrap_err().kind(),

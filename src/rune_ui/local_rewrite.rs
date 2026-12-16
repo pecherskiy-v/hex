@@ -98,6 +98,14 @@ pub(super) fn lab_enabled(settings: &AppSettings) -> bool {
     crate::labs::Feature::LocalRewrite.enabled_under(settings, crate::policy::Policy::current())
 }
 
+/// Whether modes rewrite through Ollama now: the saved provider is Local
+/// and the lab is on. With the lab off, a Local selection still rewrites
+/// through OpenCode, as before the lab existed.
+pub(super) fn uses_ollama(settings: &AppSettings) -> bool {
+    settings.dictation_processing.rewrite.provider == RewriteProvider::Local
+        && lab_enabled(settings)
+}
+
 fn provider_name(provider: RewriteProvider) -> &'static str {
     match provider {
         RewriteProvider::OpenCode => "OpenCode",
@@ -108,7 +116,8 @@ fn provider_name(provider: RewriteProvider) -> &'static str {
 pub(super) fn settings_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<El> {
     let settings = &ui.settings.dictation_processing.rewrite;
     let lab = lab_enabled(&ui.settings);
-    if !lab && settings.provider == RewriteProvider::OpenCode {
+    let local = settings.provider == RewriteProvider::Local;
+    if !lab && !local {
         return Vec::new();
     }
     // Keep Labs opt-in explicit, as with the other experimental settings.
@@ -140,14 +149,17 @@ pub(super) fn settings_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<El> {
         layer,
     );
     let mut rows = vec![setting_row(p, "rewrite-provider-row", label, None, field)];
-    if settings.provider == RewriteProvider::OpenCode {
+    if !local {
         return rows;
     }
     if !lab {
+        // The provider row stays so an earlier CLI selection can be seen and
+        // switched back; until the lab is on, every mode rewrites through
+        // OpenCode.
         rows.push(note(
             "ollama-lab-disabled",
-            tr("Enable Local rewrite in Labs to use Ollama"),
-            p.muted(),
+            tr("Local rewrite is off in Labs: rewrites use OpenCode until you turn it on"),
+            p.warning(),
         ));
         return rows;
     }
@@ -339,14 +351,15 @@ fn a_failed_ollama_catalog_is_asked_for_again() {
     assert!(local.pending.is_none());
 }
 
+/// The Ollama model picker: the provider's default model (`mode` None), or
+/// one mode's own choice over it. Picks only installed models, or Default.
 pub(super) fn model_row(ui: &Ui, p: Paint, mode: Option<Target>, layer: &mut Vec<El>) -> El {
     let settings = &ui.settings.dictation_processing.rewrite;
     let (key, label, current) = if let Some(target) = mode {
-        let (current, _) = models::selected(&ui.settings, target);
         (
             "ollama-mode-model",
             tr("Model"),
-            current.filter(|name| !name.trim().is_empty()),
+            models::local_model(&ui.settings, target),
         )
     } else {
         (
@@ -376,7 +389,7 @@ pub(super) fn model_row(ui: &Ui, p: Paint, mode: Option<Target>, layer: &mut Vec
                     ui.open = None;
                     ui.update(|settings| {
                         if let Some(target) = mode {
-                            models::set_model(settings, target, name.clone(), None);
+                            models::set_local_model(settings, target, name.clone());
                         } else if let Some(name) = &name {
                             settings
                                 .dictation_processing

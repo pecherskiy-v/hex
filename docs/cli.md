@@ -1034,10 +1034,16 @@ The server and model defaults are also available through `hex settings`.
 | `dictation_processing.rewrite.local_connect_timeout_ms` | `300` |
 | `dictation_processing.rewrite.local_keep_alive` | `30m` |
 
-A mode's `post_processing.model` takes precedence over the default. Hex
-sends one request to the configured endpoint per rewrite. The rewrite stage
-keeps its input if the lab is off, the request fails or is cancelled, the
-deadline expires, or Ollama returns an unusable reply.
+A mode's `post_processing.local_model` takes precedence over the default.
+Its `post_processing.model` is an OpenCode `provider/model` key that never
+reaches Ollama: a mode that kept one from before the switch asks for the
+default model instead. `hex rewrite model --mode` and `set_rewrite_model`
+save the Ollama model while the provider is local and the OpenCode key while
+it is opencode. Hex sends one request to the configured endpoint per rewrite.
+With the lab off, a saved Local selection still rewrites through OpenCode,
+and the Modes pane says so under the provider. The rewrite stage keeps its
+input if the request fails or is cancelled, the deadline expires, or Ollama
+returns an unusable reply.
 
 The MCP tools `rewrite_status` and `list_rewrite_models` query the saved
 Ollama address and take no arguments. They report unavailable Ollama servers

@@ -343,7 +343,9 @@ pub(super) const SCENES: &[Scene] = &[
         ui.settings.labs.modes_editor = true;
         let processing = &mut ui.settings.dictation_processing;
         processing.rewrite.provider = crate::app_settings::RewriteProvider::Local;
-        processing.modes[0].post_processing.model = None;
+        // Chat keeps the OpenCode key its fixture names; Ollama rewrites with
+        // the default model for it, as the picker shows.
+        processing.modes[0].post_processing.local_model = None;
         ui.local_rewrite = super::local_rewrite::LocalRewrite::fixture(
             &processing.rewrite.local_base_url,
             &["ministral-3:3b", "qwen3:4b"],
