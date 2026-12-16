@@ -180,6 +180,7 @@ impl NetworkAsr {
             samples,
             &language,
             &prompt,
+            crate::dictation::vocabulary::correct_sounds_like,
             models::is_installed,
             |selection, samples| {
                 // Release a changed fallback before loading its replacement, avoiding
@@ -236,14 +237,27 @@ fn transcribe_or_fallback(
     samples: &[f32],
     language: &str,
     prompt: &str,
+    correct: impl FnOnce(&mut transcribe_cpp::Transcript),
     installed: impl FnOnce(&models::ModelDefinition, &str) -> bool,
     fallback: impl FnOnce(&TranscriptionSelection, &[f32]) -> Result<Transcript>,
 ) -> Result<Transcript> {
     match request(settings, samples, language, prompt) {
-        Ok(text) => Ok(Transcript {
-            text,
-            ..Default::default()
-        }),
+        Ok(text) => {
+            let mut transcript = transcribe_cpp::Transcript {
+                text,
+                ..Default::default()
+            };
+            let started = Instant::now();
+            correct(&mut transcript);
+            tracing::debug!(
+                elapsed_us = started.elapsed().as_micros(),
+                "applied sounds-like corrections to network ASR text"
+            );
+            Ok(Transcript {
+                text: transcript.text,
+                ..Default::default()
+            })
+        }
         Err(error) => {
             tracing::warn!(reason = %error, "network ASR failed; trying the local fallback");
             let selection = fallback_selection(settings, language, installed)
