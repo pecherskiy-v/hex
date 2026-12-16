@@ -25,9 +25,10 @@ import kotlin.math.roundToInt
 
 /** The keyboard's root view: the strip, then the keys or the Hex menu in their place, all on one board —
  * full width until Settings › Оформление › One-handed narrows it to a side, the arrow that gives it its
- * width back beside it. */
-internal class KeyboardView(context: Context, private val ime: HexKeyboard) : FrameLayout(context), KeyboardSurface,
-    TranslatorHost {
+ * width back beside it. [compact] is Labs › Keyboard › Hardware keyboard: the strip alone, the keys left out,
+ * while a Bluetooth or USB keyboard is attached. */
+internal class KeyboardView(context: Context, private val ime: HexKeyboard, val compact: Boolean = false) : FrameLayout(context),
+    KeyboardSurface, TranslatorHost {
     /** Settings › Оформление › Theme as these keys were built: a whole-board theme. Another choice builds a new view. */
     private val theme = ime.feedback.theme
     /** Settings › Оформление › Keyboard background as these keys were built: the theme's own board, a colour of
@@ -44,12 +45,12 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     val paints = KeyPaints(context, ime.feedback.keyColor, ime.feedback.keyCorner, ime.feedback.keyBorders, theme, designs, painted.backdrop)
     private val feedback = LetterFeedback(this, paints)
     /** The rows' height these keys were built at (Settings › Оформление › Height on this screen). */
-    private val size = KeySize.of(resources, ime.feedback.height)
+    private val size = KeySize.of(resources, ime.feedback.shownHeight)
     /** The rest of Оформление these keys were built with: borders, corner, letter size, corner hints and the Key
      * constructor's choices, each needing a new view. */
     private val look = Look(ime.feedback.letterSize, ime.feedback.digitSize, ime.feedback.keyHints,
         ime.feedback.keyCorner, ime.feedback.keyBorders, designs.text())
-    private val strip = StripView(context, ime, this)
+    private val strip = StripView(context, ime, this, compact)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
     private val menu: SpeechMenu
     private var phase = SpeechPhase.Idle
@@ -120,10 +121,11 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         board.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, strip.stripHeight))
         ime.translator.attach(board, paints, this)
         board.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        if (compact) keys.visibility = GONE
         menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
         board.addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keys.menuHeight))
         addView(arrow, LayoutParams(44 * resources.displayMetrics.density.roundToInt(), 44 * resources.displayMetrics.density.roundToInt()))
-        status(SpeechPhase.Idle, context.getString(R.string.keyboard_hint_hold))
+        status(SpeechPhase.Idle, context.getString(if (compact) R.string.keyboard_hint_hardware else R.string.keyboard_hint_hold))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -199,7 +201,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         val title = context.getString(R.string.keyboard_pane, page.language.label)
         if (accessibilityPaneTitle != title) accessibilityPaneTitle = title
     }
-    override fun suggestions(slots: List<Suggestion>) = strip.suggestions(slots)
+    override fun shown(slots: List<Suggestion?>) = strip.suggestions(slots)
     override fun undoDictation(shown: Boolean) = strip.undo(shown)
     override fun toolsChanged() = strip.update()
     /** Settings › Keyboard › Top row's Hex menu button changed — shown, hidden, or its mark alone: the strip
@@ -214,17 +216,21 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     fun holdsChanged() = keys.holdsChanged()
     fun notice(notice: StripNotice?) = strip.notice(notice)
     fun noticeShowing(): StripNotice? = strip.noticeShowing()
+    /** The strip's notice showing now, if any. */
+    val shownNotice get() = strip.shownNotice
     /** Android's inline autofill suggestions (the service's own views) in the strip's word slots. */
     fun inlineSuggestions(unpinned: List<View>, pinned: List<View>) =
         strip.inlineSuggestions(unpinned, pinned)
 
     /** Emoji in place of the strip and the keys, the window's height unchanged (Gboard's panel
-     * replaces its toolbar too); ABC brings both back. */
+     * replaces its toolbar too); ABC brings both back. Never in the strip without keys, which has no page for it. */
     fun openEmoji() {
-        if (strip.recording) return
+        if (compact || strip.recording) return
         closeMenu(); ime.engine.clearForDictation()
         strip.visibility = GONE; keys.openEmoji(strip.stripHeight)
     }
+    /** Labs › Keyboard › Emoji search is open: Back leaves it. */
+    val searchingEmoji get() = keys.emojiOpen && keys.searching
     fun closeEmoji() {
         if (!keys.emojiOpen) return
         keys.closeEmoji(); strip.visibility = VISIBLE; strip.update()
@@ -237,7 +243,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
         menu.layoutParams = params
     }
     fun openMenu() {
-        if (strip.recording) return
+        if (compact || strip.recording) return
         closeEmoji()
         resizeMenu()
         keys.visibility = GONE; menu.visibility = VISIBLE
@@ -248,6 +254,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     fun openMoreMenu(): Boolean { openMenu(); val opened = menu.visibility == VISIBLE; if (opened) menu.more(); return opened }
     /** The strip's Clipboard tool: the menu's Clipboard page, which going back closes. */
     fun openClipboard() { openMenu(); if (menu.visibility == VISIBLE) menu.clipboardPage(direct = true) }
+    /** The space bar's still hold with Labs › Keyboard › Hold space on Change language: the menu's Language page. */
+    fun openLanguageMenu() { openMenu(); menu.language() }
     /** Translator mode's language panel: in the whole keyboard's place — the strip, the translator's bar and
      * the keys gone, at the height they had, as the emoji panel keeps the window's height. */
     override fun openTranslatorPanel() {
@@ -332,6 +340,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard) : Fr
     /** Labs › Keyboard › Hex key on the left changed: the strip moves its Hex key to that end. */
     fun hexKeySideChanged() = strip.placeHexKey()
     fun setLevel(value: Float) = strip.setLevel(value)
+    fun flushRollover() = keys.flushRollover()
     fun cancelGestures() { strip.cancelGestures(); keys.cancelGestures() }
     /** The editor went away: the next one starts on the letters. */
     fun reset() { heldAt = null; closeMenu(); closeEmoji(); closeTranslatorPanel() }

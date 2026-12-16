@@ -48,6 +48,10 @@ impl MeetingIndicatorCorner {
 #[serde(default)]
 pub struct MeetingSettings {
     pub enabled: bool,
+    /// Optional shortcut for Labs › Meeting shortcut: starts a meeting when
+    /// idle and stops the active one when recording. Unbound by default and
+    /// ignored while Meetings or its Labs toggle is off.
+    pub hotkey: Option<HotkeyBinding>,
     /// Folder for finished Markdown transcripts; `None` uses the default.
     pub output_folder: Option<PathBuf>,
     /// Who titles finished meetings and writes their two-sentence summary.
@@ -66,8 +70,7 @@ pub struct MeetingSettings {
     /// named the way the OS names it (`\\.\DISPLAY2` on Windows, the
     /// `CGDirectDisplayID` on macOS); `None` is the primary display.
     /// Left out of the file while unset, so an older build reads this file
-    /// as before, and read only while Labs › Indicator on any display is
-    /// on.
+    /// as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recording_indicator_display: Option<String>,
     /// What to do when a call from each website or app is detected. Older
@@ -93,6 +96,12 @@ pub struct MeetingSettings {
     /// (Same as meetings), and is left out of the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_retention: Option<MeetingRetention>,
+    /// Name remote speakers in meeting transcripts from Slack huddles
+    /// (macOS and Windows); on by default.
+    pub speaker_names: bool,
+    /// Split a meeting's text into chapters while it records; on by
+    /// default.
+    pub live_chapters: bool,
     /// A recording Hex started on its own stops once its call app has left
     /// the microphone and gone quiet for 30 s (macOS).
     pub stop_when_call_ends: bool,
@@ -297,7 +306,7 @@ pub const KNOWN_MEETING_PROVIDERS: [(&str, &str); 8] = [
 ];
 
 /// The other call services Hex names and offers, by the same provider keys.
-pub const MORE_MEETING_PROVIDERS: [(&str, &str); 10] = [
+pub const MORE_MEETING_PROVIDERS: [(&str, &str); 41] = [
     ("org.whispersystems.signal-desktop", "Signal"),
     ("ru.keepcoder.Telegram", "Telegram"),
     ("com.tencent.xinWeChat", "WeChat"),
@@ -308,6 +317,37 @@ pub const MORE_MEETING_PROVIDERS: [(&str, &str); 10] = [
     ("voice.google.com", "Google Voice"),
     ("messenger.com", "Messenger"),
     ("web.groupme.com", "GroupMe"),
+    ("app.tuple.app", "Tuple"),
+    ("com.ringcentral.glip", "RingCentral"),
+    ("com.electron.dialpad", "Dialpad"),
+    ("com.logmein.goto", "GoTo"),
+    ("com.electron.8x8---virtual-office", "8x8 Work"),
+    ("com.tencent.meeting", "Tencent Meeting"),
+    ("com.tencent.tencentmeeting", "VooV Meeting"),
+    ("com.electron.lark", "Feishu"),
+    ("com.larksuite.larkApp", "Lark"),
+    ("com.alibaba.DingTalkMac", "DingTalk"),
+    ("com.tencent.WeWorkMac", "WeCom"),
+    ("io.aircall.workspace", "Aircall"),
+    ("ca.illusive.openphone", "Quo"),
+    ("Mattermost.Desktop", "Mattermost"),
+    ("com.nextcloud.talk.mac", "Nextcloud Talk"),
+    ("com.viber.osx", "Viber"),
+    ("com.kakao.KakaoTalkMac", "KakaoTalk"),
+    ("com.vng.zalo", "Zalo"),
+    ("inc.wonder.roam", "Roam"),
+    ("whereby.com", "Whereby"),
+    ("meet.jit.si", "Jitsi Meet"),
+    ("app.cal.com", "Cal.com Video"),
+    ("talk.brave.com", "Brave Talk"),
+    ("daily.co", "Daily"),
+    ("meet.livekit.io", "LiveKit Meet"),
+    ("chat.google.com", "Google Chat"),
+    ("doxy.me", "Doxy.me"),
+    ("video.simplepractice.com", "SimplePractice"),
+    ("gong.io", "Gong"),
+    ("app.coderpad.io", "CoderPad"),
+    ("app.karat.io", "Karat"),
 ];
 
 /// What Hex does when it detects a call from a provider. Shown as Ask each
@@ -365,11 +405,14 @@ fn legacy_never_offer() -> MeetingPolicy {
 }
 
 pub(super) const DEFAULT_SHOW_RECORDING_INDICATOR: bool = true;
+pub(super) const DEFAULT_SPEAKER_NAMES: bool = true;
+pub(super) const DEFAULT_LIVE_CHAPTERS: bool = true;
 
 impl Default for MeetingSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            hotkey: None,
             output_folder: None,
             summaries: MeetingSummaries::platform_default(),
             summarize_with_apple_intelligence: None,
@@ -382,6 +425,8 @@ impl Default for MeetingSettings {
             calendar: CalendarSettings::default(),
             retention: None,
             audio_retention: None,
+            speaker_names: DEFAULT_SPEAKER_NAMES,
+            live_chapters: DEFAULT_LIVE_CHAPTERS,
             stop_when_call_ends: false,
             export: MeetingExportSettings::default(),
             opencode_model: None,
@@ -393,7 +438,7 @@ impl MeetingSettings {
     /// Whether meetings may record and process: always in developer builds,
     /// otherwise once turned on, and never under a managed lock.
     pub fn available(&self) -> bool {
-        crate::labs::Feature::Meetings.managed().is_none()
+        !crate::policy::Policy::current().locks(crate::policy::Lock::Meetings)
             && (crate::DEVELOPER_FEATURES_ENABLED || self.enabled)
     }
 
@@ -440,9 +485,10 @@ pub fn meetings_enabled() -> bool {
 
 /// Why meetings can't record now.
 pub fn meetings_off_reason() -> &'static str {
-    match crate::labs::Feature::Meetings.managed() {
-        Some(lock) => lock.refusal(),
-        None => "Meetings are off; turn them on with `hex settings set meetings.enabled on`",
+    if crate::policy::Policy::current().locks(crate::policy::Lock::Meetings) {
+        crate::policy::Lock::Meetings.refusal()
+    } else {
+        "Meetings are off; turn them on with `hex settings set meetings.enabled on`"
     }
 }
 
@@ -551,6 +597,21 @@ fn audio_retention_in(settings: &serde_json::Value) -> Option<MeetingRetention> 
         .flatten()
 }
 
+/// Meetings › Settings' Speaker names, as last applied (`meetings.speaker_names`,
+/// macOS and Windows, while Meetings is not locked by policy).
+pub fn meeting_speaker_names() -> bool {
+    cfg!(any(target_os = "macos", target_os = "windows"))
+        && !crate::policy::Policy::current().locks(crate::policy::Lock::Meetings)
+        && MEETING_SPEAKER_NAMES.load(Ordering::Acquire)
+}
+
+/// Meetings › Settings' Live chapters, as last applied (`meetings.live_chapters`,
+/// while Meetings is not locked by policy).
+pub fn meeting_live_chapters() -> bool {
+    !crate::policy::Policy::current().locks(crate::policy::Lock::Meetings)
+        && MEETING_LIVE_CHAPTERS.load(Ordering::Acquire)
+}
+
 /// Meetings › Settings' Stop when the call ends, as last applied (read on
 /// each pass of the meeting controller).
 pub fn meeting_stop_when_call_ends() -> bool {
@@ -623,9 +684,7 @@ pub fn save_meeting_provider(choice: MeetingProviderChoice) {
 }
 
 /// Saves where the recording capsule was dragged to: its corner, and the
-/// display it landed on (Labs › Indicator on any display; `None` is the
-/// primary display). Off, the capsules pass the display they already read,
-/// so that field never changes.
+/// display it landed on (`None` is the primary display).
 pub fn save_meeting_indicator_anchor(corner: MeetingIndicatorCorner, display: Option<&str>) {
     match AppSettings::load() {
         Ok(mut settings) => {
@@ -783,5 +842,15 @@ mod tests {
             meetings.policy_for("com.microsoft.teams2"),
             MeetingPolicy::AlwaysRecord
         );
+    }
+
+    #[test]
+    fn graduated_meeting_settings_default_on_even_for_older_files() {
+        let defaults = MeetingSettings::default();
+        assert!(defaults.speaker_names);
+        assert!(defaults.live_chapters);
+        let parsed: MeetingSettings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(parsed.speaker_names);
+        assert!(parsed.live_chapters);
     }
 }

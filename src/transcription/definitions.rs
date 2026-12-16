@@ -11,14 +11,15 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use super::artifacts::{
-    COHERE_ARTIFACT, COHERE_LANGUAGES, FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_DEV_10K_ARTIFACT,
-    GIGAAM_DEV_ARTIFACT, GIGAAM_V3_E2E_RNNT_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT,
-    GRANITE_SPEECH_5_LANGUAGES, IVRIT_WHISPER_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT,
-    NB_WHISPER_MEDIUM_ARTIFACT, NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES,
-    NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT, PARAKEET_ULTRA_ARTIFACT,
-    PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT, PARAKEET_V3_ARTIFACT,
-    PARAKEET_V3_LANGUAGES, QWEN_ARTIFACT, QWEN_LANGUAGES, QWENCLEO_ARTIFACT, SENSEVOICE_ARTIFACT,
-    UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
+    COHERE_2_ARTIFACT, COHERE_2_NANO_ARTIFACT, COHERE_ARTIFACT, COHERE_LANGUAGES,
+    FLUID_SPEECH_PRO_ARTIFACT, GIGAAM_DEV_10K_ARTIFACT, GIGAAM_DEV_ARTIFACT,
+    GIGAAM_V3_E2E_RNNT_ARTIFACT, GRANITE_SPEECH_5_ARTIFACT, GRANITE_SPEECH_5_LANGUAGES,
+    IVRIT_WHISPER_ARTIFACT, KB_WHISPER_MEDIUM_ARTIFACT, NB_WHISPER_MEDIUM_ARTIFACT,
+    NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT,
+    PARAKEET_ULTRA_ARTIFACT, PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT,
+    PARAKEET_V3_ARTIFACT, PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES,
+    QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT,
+    WHISPER_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::TranscriptionModelId;
@@ -69,6 +70,21 @@ impl Deref for ModelRef {
     }
 }
 
+/// How Labs › Only my languages limits Auto on a model, decided from its
+/// definition so Settings needn't load it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AutoLanguages {
+    /// Auto can't be limited: the model has no Auto, or transcribe.cpp
+    /// ignores the list for its family.
+    None,
+    /// The model guesses the language, then transcribes in it: the guess
+    /// picks only among the chosen languages, and the model reports it.
+    Pick,
+    /// The model takes no language: the engine keeps out writing systems
+    /// none of the chosen languages use, and reports no language.
+    Script,
+}
+
 /// How a model's transcription takes the vocabulary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum VocabularyUse {
@@ -86,6 +102,16 @@ pub enum ModelRuntime {
     Gguf(Cow<'static, GgufArtifact>),
     AppleSpeech,
     NetworkServer,
+}
+
+impl From<transcribe_cpp::AllowedLanguages> for AutoLanguages {
+    fn from(engine: transcribe_cpp::AllowedLanguages) -> Self {
+        match engine {
+            transcribe_cpp::AllowedLanguages::Pick => Self::Pick,
+            transcribe_cpp::AllowedLanguages::Script => Self::Script,
+            transcribe_cpp::AllowedLanguages::None => Self::None,
+        }
+    }
 }
 
 impl ModelRuntime {
@@ -117,8 +143,13 @@ pub struct GgufArtifact {
 
 impl GgufArtifact {
     pub(super) fn download_url(&self) -> String {
+        self.download_url_from(super::hf_endpoint::endpoint())
+    }
+
+    /// The artifact's pinned URL under `endpoint` (no trailing slash).
+    pub(super) fn download_url_from(&self, endpoint: &str) -> String {
         format!(
-            "https://huggingface.co/{}/resolve/{}/{}",
+            "{endpoint}/{}/resolve/{}/{}",
             self.repository, self.revision, self.filename
         )
     }
@@ -132,12 +163,13 @@ impl GgufArtifact {
 impl ModelDefinition {
     /// A catalog GGUF model, or an import that is on, present, and unchanged.
     pub fn available(&self) -> bool {
-        self.available_where(crate::labs::k_quant_models())
+        self.available_where(crate::labs::k_quant_models(), crate::labs::parakeet_ultra())
     }
 
-    /// [`available`] against `k_quants` rather than this process's Labs
-    /// switch, so a test can run either side of Labs › Smaller model files.
-    pub(crate) fn available_where(&self, k_quants: bool) -> bool {
+    /// [`available`] against `k_quants` and `parakeet_ultra` rather than this
+    /// process's Labs switches (Smaller model files, Parakeet Ultra), so a
+    /// test or `hex settings apply` can decide them from settings.
+    pub(crate) fn available_where(&self, k_quants: bool, parakeet_ultra: bool) -> bool {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
             (ModelRuntime::NetworkServer, _) => crate::labs::network_server(),
@@ -145,9 +177,7 @@ impl ModelDefinition {
                 super::custom_models::usable(id)
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
             }
-            (ModelRuntime::Gguf(_), TranscriptionModelId::ParakeetUltra) => {
-                crate::labs::parakeet_ultra()
-            }
+            (ModelRuntime::Gguf(_), TranscriptionModelId::ParakeetUltra) => parakeet_ultra,
             (ModelRuntime::Gguf(_), _) => true,
         }
     }
@@ -163,6 +193,8 @@ impl ModelDefinition {
     pub fn runtime_language<'a>(&self, language: &'a str) -> &'a str {
         match self.id {
             TranscriptionModelId::WhisperLargeV3Turbo if language == "fil" => "tl",
+            // Whisper knows Bokmål only as Norwegian.
+            TranscriptionModelId::WhisperLargeV3Turbo if language == "nb" => "no",
             // Its prompt and advertised languages are locales: `de-DE`.
             TranscriptionModelId::Nemotron35Asr => NEMOTRON_3_5_LOCALES
                 .iter()
@@ -173,8 +205,21 @@ impl ModelDefinition {
     }
 
     pub fn runtime_language_hint<'a>(&self, language: &'a str) -> Option<&'a str> {
-        (language != AUTO_LANGUAGE && self.accepts_language_hint)
-            .then(|| self.runtime_language(language))
+        if language == AUTO_LANGUAGE || !self.accepts_language_hint {
+            return None;
+        }
+        // Omit forced `language Chinese` on Qwen3-ASR when Chinese is selected
+        // so intra-sentential Mandarin-English code-switching preserves English
+        // tokens instead of transliterating them into Hanzi.
+        if language == "zh"
+            && matches!(
+                &self.runtime,
+                ModelRuntime::Gguf(artifact) if artifact.architecture == "qwen3_asr"
+            )
+        {
+            return None;
+        }
+        Some(self.runtime_language(language))
     }
 
     /// The languages Settings offers for this model, in [`LANGUAGES`] order,
@@ -222,6 +267,37 @@ impl ModelDefinition {
             .collect()
     }
 
+    /// How Labs › Only my languages limits this model's Auto, as Settings
+    /// shows it before the model loads: Whisper, Qwen3-ASR, and Cohere
+    /// Transcribe 2 pick among the chosen languages; everything transcribe.cpp
+    /// decodes through Parakeet (v3 and its kin, Nemotron 3.5) and Granite's
+    /// CTC head block other writing systems. Imports follow their
+    /// architecture. A loaded model's own capability decides each run
+    /// (`auto_languages::ModelLanguages`).
+    pub fn auto_languages(&self) -> AutoLanguages {
+        if !self.supports_language_detection {
+            return AutoLanguages::None;
+        }
+        match self.architecture() {
+            Some("whisper" | "qwen3_asr" | "cohere_v2") => AutoLanguages::Pick,
+            Some("parakeet" | "granite_speech5_ctc") => AutoLanguages::Script,
+            _ => AutoLanguages::None,
+        }
+    }
+
+    /// The languages Labs › Only my languages offers for this model: every
+    /// language it supports, without Auto.
+    pub fn auto_language_choices(&self) -> Vec<&'static str> {
+        match self.auto_languages() {
+            AutoLanguages::None => Vec::new(),
+            _ => self
+                .language_choices()
+                .into_iter()
+                .filter(|code| *code != AUTO_LANGUAGE)
+                .collect(),
+        }
+    }
+
     pub fn size_label(&self) -> String {
         match &self.runtime {
             ModelRuntime::AppleSpeech => "Managed".into(),
@@ -263,6 +339,42 @@ impl ModelDefinition {
 
     pub fn uses_vocabulary(&self) -> bool {
         self.vocabulary_use() != VocabularyUse::None
+    }
+
+    /// The `realtime` figure as a factor (`~33x` → 33): how many seconds of
+    /// speech one second of transcription covers. `None` where Hex has no
+    /// figure (an import, or a model the system manages).
+    pub fn realtime_factor(&self) -> Option<f32> {
+        let factor: f32 = self
+            .realtime
+            .trim_start_matches('~')
+            .strip_suffix('x')?
+            .parse()
+            .ok()?;
+        (factor > 0.0).then_some(factor)
+    }
+
+    /// The GGUF file's architecture (`parakeet`, `whisper`, `qwen3_asr`, …);
+    /// `None` for a model the system manages, or an import whose manifest
+    /// names no architecture Hex knows.
+    pub fn architecture(&self) -> Option<&'static str> {
+        match &self.runtime {
+            ModelRuntime::Gguf(artifact) if artifact.architecture != "unknown" => {
+                Some(artifact.architecture)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether a run with no language asked for reports the language the
+    /// model heard, so Clean up what I say can run on its Auto dictations
+    /// heard as English. Whisper, Qwen3-ASR, Cohere Transcribe 2, and
+    /// SenseVoice do; Parakeet (with the models built on it), Cohere
+    /// Transcribe 1, GigaAM, Granite, and Apple Speech detect the language
+    /// without saying which.
+    pub fn reports_language(&self) -> bool {
+        self.architecture()
+            .is_some_and(super::readiness::reports_language_for_architecture)
     }
 
     pub fn download_bytes(&self) -> Option<u64> {
@@ -385,6 +497,17 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: true,
     },
     ModelDefinition {
+        id: TranscriptionModelId::Qwen3Asr17B,
+        name: text("Qwen3-ASR 1.7B"),
+        realtime: "~9x",
+        word_error_rate: Some(7.14),
+        streams: false,
+        runtime: gguf(&QWEN_1_7B_ARTIFACT),
+        languages: languages(QWEN_LANGUAGES),
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
         id: TranscriptionModelId::QwenCleoAsr17B,
         name: text("QwenCleo-ASR 1.7B"),
         // Half Qwen3-ASR 0.6B's speed on apollo's Vulkan GPU (22x against 41x).
@@ -413,17 +536,6 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: false,
     },
     ModelDefinition {
-        id: TranscriptionModelId::SenseVoiceSmall,
-        name: text("SenseVoice Small"),
-        realtime: "~72x",
-        word_error_rate: Some(10.11),
-        streams: false,
-        runtime: gguf(&SENSEVOICE_ARTIFACT),
-        languages: languages(&["zh", "yue", "en", "ja", "ko"]),
-        accepts_language_hint: true,
-        supports_language_detection: true,
-    },
-    ModelDefinition {
         id: TranscriptionModelId::CohereTranscribe,
         name: text("Cohere Transcribe"),
         realtime: "73x",
@@ -433,6 +545,38 @@ pub const MODELS: &[ModelDefinition] = &[
         languages: languages(COHERE_LANGUAGES),
         accepts_language_hint: true,
         supports_language_detection: false,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::CohereTranscribe2,
+        name: text("Cohere Transcribe 2"),
+        // Measured at 93x on Apple M5 Ultra Metal (Q8_0, word timestamps, 8.6 s
+        // English clip). Upstream reports 9.41x on Ryzen 7 PRO 4750U Vulkan
+        // (~1.17x Cohere v1's 7.58-8.46x on the same rig).
+        realtime: "~93x",
+        // LibriSpeech test-clean Q8_0, transcribe.cpp's published conversion
+        // benchmark (`model_benchmarks`; FLEURS 14-language mean 4.31%, en 3.27%).
+        word_error_rate: Some(1.37),
+        streams: false,
+        runtime: gguf(&COHERE_2_ARTIFACT),
+        languages: languages(COHERE_LANGUAGES),
+        accepts_language_hint: true,
+        supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::CohereTranscribe2Nano,
+        name: text("Cohere Transcribe 2 Nano"),
+        // Measured at 110x on Apple M5 Ultra Metal (Q8_0, word timestamps, 8.6 s
+        // English clip). Upstream reports 31.34x on Ryzen 7 PRO 4750U Vulkan
+        // (~3.3x Cohere 2.0's 9.41x on the same rig).
+        realtime: "~110x",
+        // LibriSpeech test-clean Q8_0, transcribe.cpp's published conversion
+        // benchmark (`model_benchmarks`; FLEURS 14-language mean 5.67%, en 4.05%).
+        word_error_rate: Some(1.59),
+        streams: false,
+        runtime: gguf(&COHERE_2_NANO_ARTIFACT),
+        languages: languages(COHERE_LANGUAGES),
+        accepts_language_hint: true,
+        supports_language_detection: true,
     },
     ModelDefinition {
         id: TranscriptionModelId::UnderdogBark3Pro,

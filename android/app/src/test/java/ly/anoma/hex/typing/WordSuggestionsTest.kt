@@ -58,19 +58,19 @@ class WordSuggestionsTest {
 
     @Test fun wordsTypedOftenBecomeYourWords() {
         var all: Map<String, Int> = emptyMap()
-        all = LearnedWords.counted(all, "ru", "Вжухнуть")
-        assertEquals(emptyList<String>(), LearnedWords.frequent(all, "ru"))
-        all = LearnedWords.counted(all, "ru", "вжухнуть")
-        assertEquals(listOf("вжухнуть"), LearnedWords.frequent(all, "ru"))
-        assertEquals(emptyList<String>(), LearnedWords.frequent(all, "en"))
-        assertEquals(all, LearnedWords.parse(LearnedWords.join(all)))
+        all = TypedWords.counted(all, "ru", "Вжухнуть")
+        assertEquals(emptyList<String>(), TypedWords.frequent(all, "ru"))
+        all = TypedWords.counted(all, "ru", "вжухнуть")
+        assertEquals(listOf("вжухнуть"), TypedWords.frequent(all, "ru"))
+        assertEquals(emptyList<String>(), TypedWords.frequent(all, "en"))
+        assertEquals(all, TypedWords.parse(TypedWords.join(all)))
         // Not a word: nothing counted.
-        assertEquals(all, LearnedWords.counted(all, "ru", "12345"))
+        assertEquals(all, TypedWords.counted(all, "ru", "12345"))
         // Kept to MOST, the least recently typed dropped first.
         var many: Map<String, Int> = emptyMap()
-        for (i in 0..LearnedWords.MOST) many = LearnedWords.counted(many, "en", "w" + "a".repeat(i % 30 + 1) + ('a' + i % 26) + "x".repeat(i / 30))
-        assertTrue(many.size <= LearnedWords.MOST)
-        val ru = word("ru", LearnedWords.frequent(all, "ru"))
+        for (i in 0..TypedWords.MOST) many = TypedWords.counted(many, "en", "w" + "a".repeat(i % 30 + 1) + ('a' + i % 26) + "x".repeat(i / 30))
+        assertTrue(many.size <= TypedWords.MOST)
+        val ru = word("ru", TypedWords.frequent(all, "ru"))
         assertTrue("вжухнуть" in completions(ru, "вжух"))
     }
 

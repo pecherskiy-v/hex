@@ -69,13 +69,17 @@ pub(super) fn timer(
 ) -> After {
     Box::new(move |delay, fire| {
         let (panel, current) = (panel.clone(), current.clone());
-        std::thread::spawn(move || {
-            std::thread::sleep(delay);
-            panel.update(delivery(current, generation, fire));
+        panel.update(move |capsule, tx| {
+            if current.load(Ordering::SeqCst) == generation {
+                capsule.deadlines.offer =
+                    Some(deadlines::Pending::new(delay, current, generation, fire));
+                tx.wake_after(delay);
+            }
         });
     })
 }
 
+#[cfg(test)]
 pub(super) fn delivery(
     current: Arc<AtomicU64>,
     generation: u64,
@@ -117,7 +121,7 @@ pub(super) fn actions(
         };
         face.key(key)
             .cursor(Cursor::Pointer)
-            .on_press_tx(move |c: &mut Capsule, tx| {
+            .on_press(move |c: &mut Capsule, tx: &mut rune::Tx| {
                 if !c.presentation.inherits_offer_window()
                     && matches!(
                         c.state,
@@ -188,6 +192,7 @@ impl Capsule {
             .try_send(ControllerCommand::Record(candidate.clone(), Some(id)))
             .is_ok()
         {
+            crate::meeting::watcher::wake();
             self.presentation.begin(id, candidate);
             *rearm = None;
         } else {

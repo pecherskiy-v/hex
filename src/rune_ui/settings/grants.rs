@@ -69,9 +69,15 @@ pub(in crate::rune_ui) fn portal_grant(
         ShortcutTarget::ModelSwitch => "Model switch shortcut",
         #[cfg(not(target_os = "linux"))]
         ShortcutTarget::ModelSwitch => return None,
+        #[cfg(target_os = "linux")]
+        ShortcutTarget::Meeting => "Meeting shortcut",
+        #[cfg(not(target_os = "linux"))]
+        ShortcutTarget::Meeting => return None,
         #[cfg(target_os = "macos")]
         ShortcutTarget::Screenshot
         | ShortcutTarget::ScreenshotRecord
+        | ShortcutTarget::ScreenshotText
+        | ShortcutTarget::Translate
         | ShortcutTarget::ExtraDictation(_)
         | ShortcutTarget::LayoutSwitch => return None,
     };

@@ -11,8 +11,8 @@ class KeyboardToolsTest {
 
     private fun tools(secure: Boolean = false, busy: Boolean = false,
                       emoji: Boolean = true, hasClip: Boolean = true, canUndo: Boolean = true, history: Boolean = false,
-                      order: List<StripTool> = five) =
-        KeyboardTools.tools(busy = busy, secure = { secure }, emoji = { emoji },
+                      order: List<StripTool> = five, enabled: Boolean = true) =
+        KeyboardTools.tools(enabled = enabled, busy = busy, secure = { secure }, emoji = { emoji },
             canUndo = { canUndo }, clipboard = { hasClip }, history = { history }, order = order)
 
     @Test fun theStripShowsAllFourWithAClipAndAnAutocorrection() {
@@ -45,6 +45,25 @@ class KeyboardToolsTest {
         assertEquals(emptyList<StripTool>(), tools(busy = true))
     }
 
+    @Test fun nothingShowsWithTheRowTurnedOff() {
+        // Settings › Keyboard › Top row's master switch (Hex RU: the whole row, tools and buttons alike).
+        assertEquals(emptyList<StripTool>(), tools(enabled = false))
+        assertEquals(emptyList<StripTool>(), tools(enabled = false, order = StripTool.entries.toList(), history = true))
+    }
+
+    @Test fun nothingIsReadWhileTheRowIsOff() {
+        var asked = 0
+        KeyboardTools.tools(enabled = false, busy = false, secure = { asked++; false }, emoji = { asked++; true },
+            canUndo = { asked++; true }, clipboard = { asked++; true }, history = { asked++; true })
+        assertEquals(0, asked)
+    }
+
+    @Test fun theRowKeepsOurOwnButtonsInTheirOrder() {
+        // Hex RU's strip: the cursor arrows, the empty place and Translator mode come with the upstream tools.
+        assertEquals(listOf(StripTool.Emoji, StripTool.Paste, StripTool.Settings, StripTool.Undo, StripTool.ArrowsSide,
+            StripTool.ArrowsUpDown, StripTool.Gap, StripTool.Translate), tools(order = StripTool.entries.toList()))
+    }
+
     @Test fun nothingIsReadWhileTheStripIsBusy() {
         var asked = 0
         val secure = { asked++; false }
@@ -52,15 +71,15 @@ class KeyboardToolsTest {
         val clipboard = { asked++; true }
         val canUndo = { asked++; true }
         val history = { asked++; true }
-        KeyboardTools.tools(busy = true, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
-            history = history)
+        KeyboardTools.tools(enabled = true, busy = true, secure = secure, emoji = emoji, canUndo = canUndo,
+            clipboard = clipboard, history = history)
         assertEquals(0, asked)
         // A password field needs only the field, not its page, the clipboard or the editor.
-        KeyboardTools.tools(busy = false, secure = { asked++; true }, emoji = emoji, canUndo = canUndo,
+        KeyboardTools.tools(enabled = true, busy = false, secure = { asked++; true }, emoji = emoji, canUndo = canUndo,
             clipboard = clipboard, history = history)
         assertEquals(1, asked)
-        KeyboardTools.tools(busy = false, secure = secure, emoji = emoji, canUndo = canUndo, clipboard = clipboard,
-            history = history)
+        KeyboardTools.tools(enabled = true, busy = false, secure = secure, emoji = emoji, canUndo = canUndo,
+            clipboard = clipboard, history = history)
         assertEquals(6, asked)
     }
 
@@ -69,6 +88,19 @@ class KeyboardToolsTest {
         assertTrue(KeyboardTools.showsInEmptyField(before = "") { null })
         assertFalse(KeyboardTools.showsInEmptyField(before = "I") { "" })
         assertFalse(KeyboardTools.showsInEmptyField(before = "") { "rest" })
+    }
+
+    @Test fun aSentenceEndKeepsItsLineForTheToolsWithTheLabOn() {
+        assertTrue(KeyboardTools.showsAfterSentence(enabled = true, before = "gewechselt. "))
+        assertTrue(KeyboardTools.showsAfterSentence(enabled = true, before = "Really? "))
+        assertTrue(KeyboardTools.showsAfterSentence(enabled = true, before = "Wow! "))
+        assertTrue(KeyboardTools.showsAfterSentence(enabled = true, before = "first line\n"))
+        assertTrue(KeyboardTools.showsAfterSentence(enabled = true, before = "He said \"no.\" "))
+        assertFalse(KeyboardTools.showsAfterSentence(enabled = false, before = "gewechselt. "))
+        assertFalse(KeyboardTools.showsAfterSentence(enabled = true, before = "angezeigt "))
+        assertFalse(KeyboardTools.showsAfterSentence(enabled = true, before = "gewechselt."))
+        // An empty field is the empty-field rule's, which also asks for no text after the cursor.
+        assertFalse(KeyboardTools.showsAfterSentence(enabled = true, before = ""))
     }
 
     @Test fun theTextAfterTheCursorIsReadOnlyForAnEmptyField() {

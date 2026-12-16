@@ -47,3 +47,12 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
     ),
     ("Command", "Parancs"),
 ];
+
+pub(super) const TURKISH: &[(&str, &str)] = &[
+    ("Home Assistant commands", "Home Assistant komutları"),
+    (
+        "Say \"Алёша\" and a command, or a short phrase that sounds like one, and Hex sends it to Home Assistant instead of pasting",
+        "«Алёша» deyin ve bir komut söyleyin ya da komuta benzeyen kısa bir söz söyleyin; Hex onu yapıştırmak yerine Home Assistant'a gönderir",
+    ),
+    ("Command", "Komut"),
+];

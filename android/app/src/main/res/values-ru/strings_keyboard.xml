@@ -1,8 +1,10 @@
-<resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Строки самой клавиатуры, отдельно от строк приложения. -->
     <string name="keyboard_hint_hold">Удерживайте Hex, чтобы говорить</string>
     <string name="keyboard_hint_password">В полях пароля диктовка выключена</string>
     <string name="keyboard_hint_microphone">Разрешите Hex пользоваться микрофоном</string>
+    <string name="keyboard_hint_hardware">Нажмите Hex или Ctrl+Space, чтобы диктовать</string>
     <string name="voice_only_hint">Скажите то, что хотите набрать</string>
     <string name="voice_only_listening">Слушаю…</string>
     <string name="voice_only_unavailable">Здесь диктовка не начнётся</string>
@@ -13,6 +15,7 @@
     <string name="keyboard_note_microphone">Микрофон недоступен. Попробуйте ещё раз.</string>
     <string name="keyboard_note_transcribe">Не удалось распознать. Попробуйте ещё раз.</string>
     <string name="keyboard_note_no_speech">Речь не услышана</string>
+    <string name="keyboard_note_mic_muted">Телефон отключил микрофон. Проверьте режимы и доступ к микрофону</string>
     <string name="keyboard_note_model">Модель распознавания недоступна</string>
     <plurals name="keyboard_note_minutes">
         <item quantity="one">Остановлено на %1$d-й минуте</item>
@@ -28,6 +31,7 @@
     </plurals>
     <string name="keyboard_note_swipe">Набор жестами для %1$s пока недоступен</string>
     <string name="keyboard_note_dismiss">Скрыть</string>
+    <string name="keyboard_note_learned">«%1$s» добавлено в ваш словарь. Нажмите, чтобы удалить</string>
     <string name="keyboard_note_server">Сервер недоступен: использована модель этого телефона.</string>
     <!-- «Без запасной модели» выбрана, и сервер не ответил — говорится при каждой такой диктовке,
          запасаться нечем. -->
@@ -66,14 +70,19 @@
     <string name="keyboard_suggest">Предложить %1$s</string>
     <string name="keyboard_suggest_emoji">Предложить эмодзи %1$s</string>
     <string name="keyboard_menu">Меню Hex</string>
-    <string name="keyboard_menu_open">"Меню Hex  ›"</string>
+    <string name="keyboard_menu_open">Меню Hex</string>
     <string name="keyboard_menu_done">Готово</string>
     <string name="keyboard_numbers">Цифры и символы</string>
     <string name="keyboard_letters">Буквы</string>
     <string name="keyboard_emoji">Эмодзи</string>
+    <string name="emoji_search_hint">Поиск эмодзи</string>
+    <string name="emoji_search_none">Нет эмодзи</string>
+    <string name="emoji_search_close">Закрыть поиск</string>
     <string name="keyboard_tool_paste">Вставить</string>
     <string name="keyboard_tool_settings">Настройки клавиатуры</string>
     <string name="keyboard_tool_undo">Отменить автоисправление</string>
+    <string name="keyboard_tools_show">Показать инструменты клавиатуры</string>
+    <string name="keyboard_tools_hide">Показать подсказки</string>
     <string name="keyboard_next">Следующая клавиатура</string>
     <string name="keyboard_hex">Диктовка Hex</string>
     <string name="keyboard_space">Пробел</string>
@@ -84,6 +93,7 @@
     <string name="keyboard_correction">Исправление %1$s</string>
     <string name="keyboard_return">Ввод</string>
     <string name="keyboard_more_symbols">Ещё символы</string>
+    <string name="keyboard_tab">Табуляция</string>
     <string name="keyboard_pad">Цифровая клавиатура</string>
     <string name="keyboard_phone_symbols">Символы набора номера</string>
     <string name="keyboard_phone_keypad">Клавиатура набора номера</string>
@@ -104,6 +114,7 @@
     <string name="keyboard_menu_feedback">Отклик при наборе</string>
     <string name="keyboard_menu_accents">Ещё символы</string>
     <string name="keyboard_menu_clipboard">Буфер обмена</string>
+    <string name="keyboard_paste_copied">Вставить «%1$s»</string>
     <string name="keyboard_menu_volume">Громкость</string>
     <string name="keyboard_clipboard_empty">Скопированный текст хранится здесь час</string>
     <string name="keyboard_clipboard_hint">Нажмите, чтобы вставить; удерживайте, чтобы закрепить или удалить</string>
@@ -121,6 +132,7 @@
     <string name="keyboard_clipboard_clear">Очистить</string>
     <string name="keyboard_menu_automatic">Автоматически</string>
     <string name="keyboard_menu_clean">Убирать лишнее из речи</string>
+    <string name="keyboard_menu_clean_unavailable">Не для этого языка</string>
     <string name="keyboard_menu_popups">Всплывающие буквы</string>
     <string name="keyboard_menu_haptics">Вибрация клавиш</string>
     <string name="keyboard_on">Вкл</string>
@@ -137,4 +149,11 @@
     <string name="settings_forget_languages_confirm_title">Сбросить запомненные языки?</string>
     <string name="settings_forget_languages_confirm_text">Язык, на котором в каждом приложении печатали в последний раз, забудется, и все приложения начинают на языке, на котором осталась клавиатура; Hex запомнит их заново по мере набора.</string>
     <string name="settings_forget_languages_action">Сбросить</string>
+    <!-- Долгое нажатие пробела следует Лаборатории › Клавиатура › Удержание пробела. -->
+    <string name="keyboard_space_language_action">Язык диктовки, %1$s</string>
+    <string name="keyboard_space_dictate_action">Диктовать</string>
+    <string name="keyboard_menu_next_dictation">Следующая диктовка</string>
+    <string name="keyboard_paste_english">Вставить на английском</string>
+    <string name="keyboard_paste_spoken">Вставить как сказано</string>
+    <string name="keyboard_menu_translate">Переводить сказанное</string>
 </resources>

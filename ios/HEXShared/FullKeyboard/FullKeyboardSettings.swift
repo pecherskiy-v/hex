@@ -25,7 +25,7 @@ nonisolated enum KoreanKeyboardExperiment {
     static let key = "experiments.koreanKeyboard"
 
     static var isEnabled: Bool {
-        UserDefaults(suiteName: KeyboardBridge.appGroup)?.bool(forKey: key) ?? false
+        KeyboardBridge.sharedDefaults?.bool(forKey: key) ?? false
     }
 
     /// The flag in a store a caller already owns (LanguageSettings' injected defaults), so a
@@ -54,6 +54,8 @@ struct FullKeyboardSettings {
     static let keyboardThemeLaunchArgument = "--keyboard-theme"
     static let swipeLaunchArgument = "--experiment-swipe"
     static let twoThumbSelectionLaunchArgument = "--experiment-two-thumb-selection"
+    static let trackpadHapticsLaunchArgument = "--experiment-trackpad-haptics"
+    static let coreHapticsKeyTicksLaunchArgument = "--experiment-core-haptics-key-ticks"
     /// Simulator scenes pass `--hex-key left` (or `right`) for Settings › Keyboard › Hex key.
     static let hexKeyLaunchArgument = "--hex-key"
     /// Simulator scenes pass `--keyboard dictation-bar` (or `full`) to pick the keyboard.
@@ -69,9 +71,26 @@ struct FullKeyboardSettings {
     /// Simulator scenes pass `--experiment-comma-period-keys` for Settings › Labs ›
     /// Comma and period keys.
     static let commaPeriodKeysLaunchArgument = "--experiment-comma-period-keys"
+    /// Simulator scenes pass `--experiment-no-comma-key` for Settings › Labs › No comma key.
+    static let noCommaKeyLaunchArgument = "--experiment-no-comma-key"
+    /// Simulator scenes pass `--experiment-period-punctuation` for Settings › Labs ›
+    /// Punctuation on the period key.
+    static let periodPunctuationLaunchArgument = "--experiment-period-punctuation"
+    /// Simulator scenes pass `--experiment-emoji-favourites` for Settings › Labs ›
+    /// Emoji favourites.
+    static let emojiFavouritesLaunchArgument = "--experiment-emoji-favourites"
+    /// Simulator scenes pass `--experiment-hold-space-dictates` for Settings › Labs ›
+    /// Hold space to dictate.
+    static let holdSpaceDictatesLaunchArgument = "--experiment-hold-space-dictates"
+    /// Simulator scenes pass `--experiment-row-one-numbers` for Settings › Labs ›
+    /// Numbers on row 1.
+    static let rowOneNumbersLaunchArgument = "--experiment-row-one-numbers"
     /// Simulator scenes pass `--experiment-quick-accents` for Settings › Labs ›
     /// Quick accents.
     static let quickAccentsLaunchArgument = "--experiment-quick-accents"
+    /// Simulator scenes pass `--experiment-smart-context` for Settings › Labs ›
+    /// Smart context autocorrect.
+    static let smartContextLaunchArgument = "--experiment-smart-context"
 
     private enum Key {
         static let fullKeyboard = "experiments.fullKeyboard"
@@ -81,6 +100,7 @@ struct FullKeyboardSettings {
         static let germanSpatialAutocorrect = "experiments.germanSpatialAutocorrect"
         static let koreanKeyboard = KoreanKeyboardExperiment.key
         static let keyPopups = "settings.keyboardKeyPopups"
+        static let animateSuggestions = "settings.keyboardAnimateSuggestions"
         static let haptics = "settings.keyboardHaptics"
         static let hapticStrength = "settings.keyboardHapticStrength"
         static let suggestSwearWords = "settings.keyboardSuggestSwearWords"
@@ -93,6 +113,9 @@ struct FullKeyboardSettings {
         static let swipeMoreLanguages = "experiments.swipeMoreLanguages"
         static let swipeDeleteLetterByLetter = "experiments.swipeDeleteLetterByLetter"
         static let twoThumbSelection = "experiments.twoThumbSelection"
+        static let trackpadHaptics = "experiments.trackpadHaptics"
+        static let adaptiveTouchHitTest = "experiments.adaptiveTouchHitTest"
+        static let coreHapticsKeyTicks = "experiments.coreHapticsKeyTicks"
         static let hideWordSuggestions = "experiments.hideWordSuggestions"
         static let hexKeyOnLeft = "settings.keyboardHexKeyLeft"
         static let numberRow = "settings.keyboardNumberRow"
@@ -101,13 +124,19 @@ struct FullKeyboardSettings {
         static let joinKeyboardWhenUnfolded = "experiments.joinKeyboardWhenUnfolded"
         static let dvorakPunctuation = "experiments.dvorakPunctuation"
         static let commaPeriodKeys = "experiments.commaPeriodKeys"
+        static let noCommaKey = "experiments.noCommaKey"
+        static let periodPunctuation = "experiments.periodPunctuation"
+        static let emojiFavourites = "experiments.emojiFavourites"
+        static let holdSpaceDictates = "experiments.holdSpaceDictates"
+        static let rowOneNumbers = "experiments.rowOneNumbers"
         static let quickAccents = "experiments.quickAccents"
         static let emojiShortcodes = "experiments.emojiShortcodes"
+        static let smartContextAutocorrect = "experiments.smartContextAutocorrect"
     }
 
     private let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: KeyboardBridge.appGroup)) {
+    init(defaults: UserDefaults? = KeyboardBridge.sharedDefaults) {
         self.defaults = defaults
     }
 
@@ -200,6 +229,14 @@ struct FullKeyboardSettings {
         nonmutating set { defaults?.set(newValue, forKey: Key.keyPopups) }
     }
 
+    /// Settings › Keyboard › Animate suggestions: the strip's words spring into place as they
+    /// change. On by default; off, they fade instead, as under Reduce Motion
+    /// (`StripMotion.reduced`).
+    var animateSuggestions: Bool {
+        get { defaults?.object(forKey: Key.animateSuggestions) as? Bool ?? true }
+        nonmutating set { defaults?.set(newValue, forKey: Key.animateSuggestions) }
+    }
+
     /// A light tap under your finger for each key press. On by default.
     var haptics: Bool {
         get { defaults?.object(forKey: Key.haptics) as? Bool ?? true }
@@ -276,6 +313,17 @@ struct FullKeyboardSettings {
         keyboardThemesEnabled ? keyboardTheme : .automatic
     }
 
+    /// Settings › Labs › Shift key targets: while Adaptive touch has a profile in use, a touch
+    /// near a key's border is read with your own centres, so a thumb that lands off a key
+    /// still types it (`FullKeyboardEngine.personalKey`). On by default: unset or true is on
+    /// and false off, so anyone who turned it off keeps it off. Stored as
+    /// `experiments.adaptiveTouchHitTest`; off, or with Adaptive touch off, every touch
+    /// types the key drawn under it.
+    var adaptiveTouchHitTest: Bool {
+        get { defaults?.object(forKey: Key.adaptiveTouchHitTest) as? Bool ?? true }
+        nonmutating set { defaults?.set(newValue, forKey: Key.adaptiveTouchHitTest) }
+    }
+
     /// Settings › Labs › Two-thumb selection: while the space bar is the trackpad, a
     /// second thumb selects — each thumb moves one end, shown in the strip, with Delete, Cut,
     /// Copy, Dictate and Cancel once both lift. Off by default. Stored as
@@ -283,6 +331,25 @@ struct FullKeyboardSettings {
     var twoThumbSelection: Bool {
         get { defaults?.object(forKey: Key.twoThumbSelection) as? Bool ?? false }
         nonmutating set { defaults?.set(newValue, forKey: Key.twoThumbSelection) }
+    }
+
+    /// Settings › Labs › Trackpad haptics: selection ticks on word starts and line breaks while
+    /// moving the space bar's trackpad, and a crisp stop at the start or end of the text. On by
+    /// default: unset or true is on and false off, so anyone who turned it off keeps it off; the
+    /// hold's own latch pop follows Haptics. Stored as `experiments.trackpadHaptics`.
+    var trackpadHaptics: Bool {
+        get { defaults?.object(forKey: Key.trackpadHaptics) as? Bool ?? true }
+        nonmutating set { defaults?.set(newValue, forKey: Key.trackpadHaptics) }
+    }
+
+    /// Settings › Labs › Steadier key haptics: drives key-down ticks through `CHHapticEngine`
+    /// with prebuilt transient players instead of `UIImpactFeedbackGenerator`. On by default:
+    /// unset or true is on and false off, so anyone who turned it off keeps it off; follows
+    /// Allow Full Access, Haptics, and Strength as the UIKit path does. Stored as
+    /// `experiments.coreHapticsKeyTicks`.
+    var coreHapticsKeyTicks: Bool {
+        get { defaults?.object(forKey: Key.coreHapticsKeyTicks) as? Bool ?? true }
+        nonmutating set { defaults?.set(newValue, forKey: Key.coreHapticsKeyTicks) }
     }
 
     /// Settings › Keyboard › Word suggestions (Подсказки слов): the strip's words as you type, on by
@@ -316,10 +383,10 @@ struct FullKeyboardSettings {
 
     /// Settings › Labs › Swipe typing in more languages: a swipe reads the layout
     /// language's own word list wherever one is bundled, not only on English and Spanish (see
-    /// `swipesIn(_:)`). Off by default, like every experiment. Stored as
-    /// `experiments.swipeMoreLanguages`; off, only English and Spanish swipe as before.
+    /// `swipesIn(_:)`). On by default: unset or true is on and false off, so anyone who turned
+    /// it off keeps only English and Spanish. Stored as `experiments.swipeMoreLanguages`.
     var swipeMoreLanguages: Bool {
-        get { defaults?.object(forKey: Key.swipeMoreLanguages) as? Bool ?? false }
+        get { defaults?.object(forKey: Key.swipeMoreLanguages) as? Bool ?? true }
         nonmutating set { defaults?.set(newValue, forKey: Key.swipeMoreLanguages) }
     }
 
@@ -386,6 +453,54 @@ struct FullKeyboardSettings {
         nonmutating set { defaults?.set(newValue, forKey: Key.commaPeriodKeys) }
     }
 
+    /// Settings › Labs › No comma key (off by default): the comma goes and the period stays,
+    /// wherever Hex draws a comma of its own — the comma and period beside the space bar
+    /// (`commaPeriodKeys`) and the 123 and #+= pages' punctuation row — with its width given
+    /// back to the space bar or the row beside it. A docked iPad's Apple rows keep their own
+    /// keys as Apple draws them. Stored as `experiments.noCommaKey`.
+    var noCommaKey: Bool {
+        get { defaults?.bool(forKey: Key.noCommaKey) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.noCommaKey) }
+    }
+
+    /// Settings › Labs › Punctuation on the period key (off by default): a held period on the
+    /// letters page offers `?` and `!` beside its own and `…`, as SwiftKey's does, where
+    /// Android's period already holds both. Off, it offers `.` and `…` as before. Stored as
+    /// `experiments.periodPunctuation`.
+    var periodPunctuation: Bool {
+        get { defaults?.bool(forKey: Key.periodPunctuation) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.periodPunctuation) }
+    }
+
+    /// Settings › Labs › Emoji favourites (off by default): a long press on an emoji in the panel
+    /// offers to pin it, pinned emoji sit in a Favourites section above Frequently used in the
+    /// order they were pinned, and the same long press takes one out again. Off, the panel is
+    /// exactly as before. Stored as `experiments.emojiFavourites`.
+    var emojiFavourites: Bool {
+        get { defaults?.bool(forKey: Key.emojiFavourites) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.emojiFavourites) }
+    }
+
+    /// Settings › Labs › Hold space to dictate (off by default): a still hold on the space bar
+    /// starts a dictation where Apple's moves the cursor, and letting go types no space. A slide
+    /// before the hold still switches language, and a tap still types one. On an iPhone the
+    /// space bar has no language list to fall back to, so this is the other thing a hold can do.
+    /// Stored as `experiments.holdSpaceDictates`.
+    var holdSpaceDictates: Bool {
+        get { defaults?.bool(forKey: Key.holdSpaceDictates) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.holdSpaceDictates) }
+    }
+
+    /// Settings › Labs › Numbers on row 1 (off by default): on an iPhone, 1 to 0 sit on the
+    /// top-row letters and a pull straight down types them, as a docked iPad's key flicks do
+    /// (`KeyboardFlicks.onPhone`); a long-press accent menu this touch opened closes for the
+    /// digit. Rows 2 and 3 and the 123 page keep their letters and symbols, and every other
+    /// keyboard and posture is unchanged. Stored as `experiments.rowOneNumbers`.
+    var rowOneNumbers: Bool {
+        get { defaults?.bool(forKey: Key.rowOneNumbers) ?? false }
+        nonmutating set { defaults?.set(newValue, forKey: Key.rowOneNumbers) }
+    }
+
     /// Settings › Labs › Quick accents: a held letter's callout opens on its language's
     /// preferred accent (Spanish "o" → "ó"), or the first variant after the key's own where the
     /// language has none, so letting go types it. Sliding still picks another, and the 123 and
@@ -405,6 +520,18 @@ struct FullKeyboardSettings {
     var emojiShortcodes: Bool {
         get { defaults?.object(forKey: Key.emojiShortcodes) as? Bool ?? false }
         nonmutating set { defaults?.set(newValue, forKey: Key.emojiShortcodes) }
+    }
+
+    /// Settings › Labs › Smart context autocorrect: autocorrect also reads the sentence before
+    /// the word, with a typing model Hex downloads over Wi-Fi (`TypingLMModelStore`) and the
+    /// keyboard runs on the iPhone (`KeyboardNeuralLM`). On by default on eligible iPhones
+    /// (`TypingLMHardwareGate.isEligible()`, 6 GB or more): unset or true is on and false off,
+    /// so anyone who turned it off keeps it off. Without Full Access, on ineligible iPhones, or
+    /// before the model is there, the keyboard corrects exactly as before. Stored as
+    /// `experiments.smartContextAutocorrect`.
+    var smartContextAutocorrect: Bool {
+        get { defaults?.object(forKey: Key.smartContextAutocorrect) as? Bool ?? true }
+        nonmutating set { defaults?.set(newValue, forKey: Key.smartContextAutocorrect) }
     }
 
     /// Settings › Keyboard › Auto-start: when the dictation bar starts dictating by itself.
@@ -431,8 +558,10 @@ struct FullKeyboardSettings {
     /// `--hex-key left|right` for the Hex key's side, `--number-row on|off` for the number row,
     /// `--join-unfolded-keyboard on|off` for the joined keyboard on the Duo unfolded,
     /// `--experiment-dvorak-punctuation` for the Dvorak punctuation keys,
-    /// `--experiment-comma-period-keys` for the comma and period keys, and
-    /// `--experiment-quick-accents` for the quick accents.
+    /// `--experiment-comma-period-keys` for the comma and period keys,
+    /// `--experiment-quick-accents` for the quick accents,
+    /// `--experiment-row-one-numbers` for the numbers on the iPhone's row 1, and
+    /// `--experiment-smart-context` for Smart context autocorrect.
     func applyLaunchArguments(_ arguments: [String] = ProcessInfo.processInfo.arguments) {
         if arguments.contains(Self.launchArgument) {
             isEnabled = true
@@ -457,8 +586,26 @@ struct FullKeyboardSettings {
         if arguments.contains(Self.commaPeriodKeysLaunchArgument) {
             commaPeriodKeys = true
         }
+        if arguments.contains(Self.noCommaKeyLaunchArgument) {
+            noCommaKey = true
+        }
+        if arguments.contains(Self.periodPunctuationLaunchArgument) {
+            periodPunctuation = true
+        }
+        if arguments.contains(Self.emojiFavouritesLaunchArgument) {
+            emojiFavourites = true
+        }
+        if arguments.contains(Self.holdSpaceDictatesLaunchArgument) {
+            holdSpaceDictates = true
+        }
+        if arguments.contains(Self.rowOneNumbersLaunchArgument) {
+            rowOneNumbers = true
+        }
         if arguments.contains(Self.quickAccentsLaunchArgument) {
             quickAccents = true
+        }
+        if arguments.contains(Self.smartContextLaunchArgument) {
+            smartContextAutocorrect = true
         }
         if arguments.contains(Self.keyboardThemesLaunchArgument) {
             keyboardThemesEnabled = true
@@ -472,6 +619,12 @@ struct FullKeyboardSettings {
         }
         if arguments.contains(Self.twoThumbSelectionLaunchArgument) {
             twoThumbSelection = true
+        }
+        if arguments.contains(Self.trackpadHapticsLaunchArgument) {
+            trackpadHaptics = true
+        }
+        if arguments.contains(Self.coreHapticsKeyTicksLaunchArgument) {
+            coreHapticsKeyTicks = true
         }
         if let index = arguments.firstIndex(of: Self.hexKeyLaunchArgument), index + 1 < arguments.count {
             switch arguments[index + 1] {

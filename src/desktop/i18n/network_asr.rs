@@ -12,17 +12,17 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Server timeout must be between 1 and 60000 ms", ["Limit czasu musi wynosić od 1 do 60000 ms", "超时必须介于 1 到 60000 毫秒之间", "タイムアウトは 1〜60000 ミリ秒で指定してください", "Das Zeitlimit muss zwischen 1 und 60000 ms liegen", "El tiempo de espera debe estar entre 1 y 60000 ms", "Таймаут має бути від 1 до 60000 мс"]),
 ];
 
-// Columns: French, Portuguese, Russian, Hungarian.
+// Columns: French, Portuguese, Russian, Hungarian, Turkish.
 #[rustfmt::skip]
-const EXTRA: &[(&str, [&str; 4])] = &[
-    ("Network server", ["Serveur réseau", "Servidor na rede", "Сервер в сети", "Hálózati szerver"]),
-    ("Transcribe complete recordings on your network server, with an optional local fallback", ["Transcrire les enregistrements complets sur votre serveur, avec un modèle local de secours facultatif", "Transcreva gravações completas no seu servidor, com um modelo local de reserva opcional", "Распознавайте целые записи на своём сервере с необязательной запасной локальной моделью", "Teljes felvételek átírása saját szerveren, opcionális helyi tartalék modellel"]),
-    ("Server address", ["Adresse du serveur", "Endereço do servidor", "Адрес сервера", "Szerver címe"]),
-    ("Server model", ["Modèle du serveur", "Modelo do servidor", "Модель сервера", "Szerver modellje"]),
-    ("API key", ["Clé API", "Chave de API", "Ключ API", "API-kulcs"]),
-    ("Server timeout (ms)", ["Délai du serveur (ms)", "Tempo limite do servidor (ms)", "Таймаут сервера (мс)", "Szerver időkorlátja (ms)"]),
-    ("Local fallback model", ["Modèle local de secours", "Modelo local de reserva", "Запасная локальная модель", "Helyi tartalék modell"]),
-    ("Server timeout must be between 1 and 60000 ms", ["Le délai doit être compris entre 1 et 60000 ms", "O tempo limite deve estar entre 1 e 60000 ms", "Таймаут должен быть от 1 до 60000 мс", "Az időkorlátnak 1 és 60000 ms között kell lennie"]),
+const EXTRA: &[(&str, [&str; 5])] = &[
+    ("Network server", ["Serveur réseau", "Servidor na rede", "Сервер в сети", "Hálózati szerver", "Ağ sunucusu"]),
+    ("Transcribe complete recordings on your network server, with an optional local fallback", ["Transcrire les enregistrements complets sur votre serveur, avec un modèle local de secours facultatif", "Transcreva gravações completas no seu servidor, com um modelo local de reserva opcional", "Распознавайте целые записи на своём сервере с необязательной запасной локальной моделью", "Teljes felvételek átírása saját szerveren, opcionális helyi tartalék modellel", "Kayıtların tamamını ağ sunucunuzda yazıya dökün; isteğe bağlı yerel yedek modelle"]),
+    ("Server address", ["Adresse du serveur", "Endereço do servidor", "Адрес сервера", "Szerver címe", "Sunucu adresi"]),
+    ("Server model", ["Modèle du serveur", "Modelo do servidor", "Модель сервера", "Szerver modellje", "Sunucu modeli"]),
+    ("API key", ["Clé API", "Chave de API", "Ключ API", "API-kulcs", "API anahtarı"]),
+    ("Server timeout (ms)", ["Délai du serveur (ms)", "Tempo limite do servidor (ms)", "Таймаут сервера (мс)", "Szerver időkorlátja (ms)", "Sunucu zaman aşımı (ms)"]),
+    ("Local fallback model", ["Modèle local de secours", "Modelo local de reserva", "Запасная локальная модель", "Helyi tartalék modell", "Yerel yedek model"]),
+    ("Server timeout must be between 1 and 60000 ms", ["Le délai doit être compris entre 1 et 60000 ms", "O tempo limite deve estar entre 1 e 60000 ms", "Таймаут должен быть от 1 до 60000 мс", "Az időkorlátnak 1 és 60000 ms között kell lennie", "Sunucu zaman aşımı 1 ile 60000 ms arasında olmalı"]),
 ];
 
 pub(super) fn extra(
@@ -34,6 +34,7 @@ pub(super) fn extra(
         Language::Portuguese => 1,
         Language::Russian => 2,
         Language::Hungarian => 3,
+        Language::Turkish => 4,
     };
     EXTRA
         .iter()

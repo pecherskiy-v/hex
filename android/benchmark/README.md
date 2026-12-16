@@ -4,7 +4,7 @@
 
 ## What ran
 
-On 20 Nov 2026, an API 35 Google ARM64 emulator ran on an Apple M5 Ultra Studio, with four guest CPUs and 4 GiB guest RAM (`emu64a:15/AE3A.240806.043/12960925`). [Corpus](corpus.tsv): 24 English, 6 Spanish, 5 German and 5 Norwegian utterances, nine macOS `say` voices, 157–196 words/minute. [Audio manifest](audio.tsv): 40 mono 16 kHz PCM16 WAVs, 2.20–3.72 s including padding (median 2.94 s); 24 clean, 16 mixed with a synthesized music bed at 8 or 14 dB SNR. These are short synthetic utterances, not human conversations. The two notebook clips use different voices/rates; the comparison across engines always uses identical bytes for a given clip.
+An API 35 Google ARM64 emulator ran on an Apple silicon host with four guest CPUs and 4 GiB guest RAM (`emu64a:15/AE3A.240806.043/12960925`). [Corpus](corpus.tsv): 24 English, 6 Spanish, 5 German and 5 Norwegian utterances, nine macOS `say` voices, 157–196 words/minute. [Audio manifest](audio.tsv): 40 mono 16 kHz PCM16 WAVs, 2.20–3.72 s including padding (median 2.94 s); 24 clean, 16 mixed with a synthesized music bed at 8 or 14 dB SNR. These are short synthetic utterances, not human conversations. The two notebook clips use different voices/rates; the comparison across engines always uses identical bytes for a given clip.
 
 **Word error rate (WER)** is total word edits divided by total reference words, not a mean of clip percentages. NFC, case folding and word tokenization ignore punctuation and preserve accents/internal apostrophes. A clip without a result counts as deleting every reference word. English supplies 186/285 words; Spanish 37, German 33 and Norwegian 29. These small language samples do not establish general language accuracy.
 
@@ -34,7 +34,7 @@ For native engines, one process per model loaded weights once, decoded sequentia
 
 ## Estimate for a mid-range phone
 
-**Budget roughly 3–7 s of CPU inference for a typical short clip on a Galaxy A23 5G / Snapdragon 695-class 4–6 GB phone. This is an estimate, not a handset measurement.** Eight fixed clips (01, 02, 12, 19, 25, 26, 32, 37) reran at two threads pinned to two guest vCPUs. [Raw measurements](two-core.tsv). Small’s short window took **1.36 s median** on those cores. Assume two effective performance cores at 20–40% of the Studio guest’s per-core throughput: 1.36 / 0.4 to 1.36 / 0.2 = 3.4–6.8 s. For scale only, individual Geekbench 6 single-core scores were [903 on a Galaxy A23 5G](https://browser.geekbench.com/v6/cpu/10852045) and [4,263 on an M5](https://browser.geekbench.com/v6/cpu/14496729); Geekbench is neither Whisper nor this M5 Ultra VM. Scheduling, memory bandwidth, storage, thermals and other apps can move a phone outside the range. Loading and editor insertion are additional.
+**Budget roughly 3–7 s of CPU inference for a typical short clip on a Galaxy A23 5G / Snapdragon 695-class 4–6 GB phone. This is an estimate, not a handset measurement.** Eight fixed clips (01, 02, 12, 19, 25, 26, 32, 37) reran at two threads pinned to two guest vCPUs. [Raw measurements](two-core.tsv). Small’s short window took **1.36 s median** on those cores. Assume two effective performance cores at 20–40% of the emulator guest’s per-core throughput: 1.36 / 0.4 to 1.36 / 0.2 = 3.4–6.8 s. For scale only, individual Geekbench 6 single-core scores were [903 on a Galaxy A23 5G](https://browser.geekbench.com/v6/cpu/10852045) and [4,263 on an M5](https://browser.geekbench.com/v6/cpu/14496729); Geekbench is neither Whisper nor this emulator VM. Scheduling, memory bandwidth, storage, thermals and other apps can move a phone outside the range. Loading and editor insertion are additional.
 
 For comparison the two-thread guest medians were tiny **0.56 s**, base **1.26 s**, full-window small **5.42 s**, Parakeet **0.16 s**. Full-window small is appreciably slower, so the short-clip estimate must not be applied to a minute of dictation.
 
@@ -50,7 +50,7 @@ The external editor received the notebook sentence **1.91 s after mic stop** and
 
 ## Faster English dictation (Labs)
 
-On 24 Nov 2026, an API 35 Google ARM64 emulator (4 vCPUs, 4 GiB) on the M5 Ultra Studio, which was also running two other emulators (load average about 13), so the absolute times below are slower than the 20 Nov ones above: read the ratios. Both engines are the app's own release native builds through [native.cpp](native.cpp): `HEX_APP=1 ./whisperbench` is the downloaded small model exactly as `hexspeech.cpp` decodes it (window sized to the speech up to 8 s and, before #2716, the full window above; the token cap and single retry), and `./englishbench` (built with `-DTRANSCRIBE`) is Parakeet TDT-CTC 110M Q8_0 through transcribe.cpp as `hexenglish.cpp` runs it. Four threads; each clip's figure is the median of two runs. English only: the faster model is never used for another language.
+Measured on an API 35 Google ARM64 emulator (4 vCPUs, 4 GiB) under concurrent host load, so the absolute times below are slower than the idle run above: read the ratios. Both engines are the app's own release native builds through [native.cpp](native.cpp): `HEX_APP=1 ./whisperbench` is the downloaded small model exactly as `hexspeech.cpp` decodes it (window sized to the speech up to 8 s and, before #2716, the full window above; the token cap and single retry), and `./englishbench` (built with `-DTRANSCRIBE`) is Parakeet TDT-CTC 110M Q8_0 through transcribe.cpp as `hexenglish.cpp` runs it. Four threads; each clip's figure is the median of two runs. English only: the faster model is never used for another language.
 
 | English clips | Small: wall / CPU | Faster: wall / CPU | Faster, ×less | Word errors (small / faster) |
 |---|---:|---:|---:|---:|
@@ -62,7 +62,36 @@ On 24 Nov 2026, an API 35 Google ARM64 emulator (4 vCPUs, 4 GiB) on the M5 Ultra
 
 ¹ Small leaves out the second of two identical sentences in the two clips that have one.
 
-Small's time is nearly flat from 8 to 30 s (the full 30 s window), while Parakeet's grows with the speech, so the gain is largest for 8–13 s and smallest for a minute. Peak native RSS: small 417 / 462 / 500 MiB (short / long / 60 s), faster 260 / 355 / 431 MiB; its weights are a read-only file mapping. Load: 27–117 ms. All 40 clips: small 5.26% WER (the same as on 20 Nov), faster 35.44%, all of it in Spanish, German and Norwegian, which it never sees in the app.
+Small's time is nearly flat from 8 to 30 s (the full 30 s window), while Parakeet's grows with the speech, so the gain is largest for 8–13 s and smallest for a minute. Peak native RSS: small 417 / 462 / 500 MiB (short / long / 60 s), faster 260 / 355 / 431 MiB; its weights are a read-only file mapping. Load: 27–117 ms. All 40 clips: small 5.26% WER (unchanged), faster 35.44%, all of it in Spanish, German and Norwegian, which it never sees in the app.
+
+### Through the keyboard, build 2448
+
+On 24 Nov 2026, 20:23–21:08 ET (Studio load average 4.4–9.1 from another project's jobs), a clean debug build of `2278b31af` (Hex Preview build 2448: #2716's encoder window past 8 s and #2783's prompt retry are in) on the same emulator. Each figure is the native decode's time for a dictation made through the real Hex key, with the clip played into the emulator's microphone and no screen reading during the decode. The switch was on and off, twice each, alternating.
+
+| English clips | Standard model | Faster English | Faster by (medians) |
+|---|---:|---:|---:|
+| 6 of 11–13 s (12 dictations each way) | 3,924–5,761 ms, median 4,694 | 700–994 ms, median 748 | 6.3× |
+| 4 short, 2.2–3.7 s (8 each way) | 1,257–2,358 ms, median 1,786 | 109–325 ms, median 236 | 7.6× |
+
+Through the keyboard the ratio is about half the harness's 12–13× above, for two reasons. The keyboard path adds fixed costs to both models. And the harness table predates #2716, which gave the standard model's encoder a window sized to the speech instead of Whisper's full 30 s: at 10–13 s that makes the standard model about a quarter faster. **The faster model didn't get slower**; the model it's compared with got faster. #2755 (timestamps past 30 s) changes only audio over 30 s; the only such clip above is the 60 s one, which has no accuracy figure. The word-error columns are from the native builds of 24 Nov, before both, and still stand for clips under 30 s.
+
+- **First dictation after a restart** (the faster model is loaded, and its file hashed once, while the person speaks): the decode was 233–311 ms, no slower than later ones (151–394 ms). The load and hash stayed inside the 2.8 s of speech.
+- **Switching language each dictation** (English, faster model ↔ Español, standard model): each switch loads the other model while the person speaks. The first decode after a switch was about 200 ms slower for English (410–418 ms against 209–231) and unchanged for Spanish (1,506–1,540 ms).
+- **✕ while a 60 s dictation decodes:** the faster model finished 0.5 s after the ✕ and its text was dropped; the standard model stopped 1.5 s after it. The next dictation took 74 ms with the switch on and 1,641 ms off.
+- **Sentence ends on the microphone set** (33 English clips, switch on): of 39 sentence ends inside dictations, 1 was missing ("just after midnight Can you") and 1 was added ("Bring the blue folder. I mean the green folder."). On the clean files above, the counts were 1 missing of 10 and none added.
+- **The standard model against itself:** two runs of the build before Faster English (`0d6bddad9`) on the 7 clips whose text had differed between that build and the switch-off branch gave different text on 4 of them. So those differences are the injected audio's run-to-run variation, not the switch.
+
+### On real phones
+
+- **OnePlus 12 (Snapdragon 8 Gen 3; 1 prime, 5 performance and 2 efficiency cores), build 2448**, from the Diagnostics report's Last dictation:
+
+| | Kept | Model | Decode | Split | Processor | Text in after ✓ |
+|---|---:|---|---:|---|---:|---:|
+| Switch on | 6.2 s | faster English, 4 threads, loaded while speaking | 411 ms | none reported | 1,579 ms (3.8×) | 533 ms |
+| Switch off | 12.7 s | standard, 4 threads kept ready on cpu 2-7, encoder window 1280, loaded while speaking | 7,919 ms | encoder 7,218, decoder 305, prompt 309, other 87 ms | 32,670 ms (4.1×) | 8,030 ms |
+
+  The faster model ran at the emulator's speed (about 410 ms for 6.2 s on both). The standard model ran about 1.7× slower than on the emulator for the same length: it's compute-bound in its encoder, at 91% of the decode with all four threads busy. The two dictations differ in length, so the phone's ratio for one length is an estimate: about 0.8 s against 7.9 s for 12.7 s, roughly **10×**. The owner's words: before, "a solid 4-5s … to dictate"; after, "Wow! Yes its instant now."
+- **Seen in the release gate on the Studio's gate emulator** (build 2448's candidate, functional runs, not a timing harness): English decodes 0.1–1.6 s with the switch on against 1.8–10.9 s off, and the tester script's long text 873 ms against 5.4 s.
 
 ### Sentence ends
 
@@ -89,9 +118,9 @@ Past 8 s of audio the app gives the small model's encoder the speech plus 640 fr
 3. From the folder holding `wavs/`, with `awk -F '\t' 'NR>1{print $1,$2}' benchmark/long.tsv > long.list`, run `HEX_APP=full ./whisperbench models/small.bin 4 long.list > results/long-full.tsv` and `HEX_APP=1 ./whisperbench models/small.bin 4 long.list > results/long-app.tsv`. `HEX_APP` is the app's decode (a fresh state for every clip, its token limit and single retry, its window); `HEX_APP=full` keeps the full window past 8 s.
 4. `python3 benchmark/score.py results` adds both to the per-clip output and exits with status 1, naming the clips, if any is worse, or if a clip past 30 s loses an utterance (half its words or more missing).
 
-On 24 Nov 2026 (Apple M5 host, armv8-a kernels, four threads; 34 of the 40 WAVs matched [audio.tsv](audio.tsv) with that Mac's voices) both made 43 errors on 900 words: no clip worse, three reworded with the same error count. The median decode went from 2.63 s to 1.96 s on that host.
+On an Apple silicon host ( armv8-a kernels, four threads; 34 of the 40 WAVs matched [audio.tsv](audio.tsv) with that Mac's voices) both made 43 errors on 900 words: no clip worse, three reworded with the same error count. The median decode went from 2.63 s to 1.96 s on that host.
 
-**Past 30 s** Whisper needs more than one 30 s window. Four of the clips (en30s3k12, es30l0m0m0, de30x3, no30x3: 35–47 s, sentences repeating as people repeat themselves) check that every utterance comes out. The app decodes audio past 30 s with timestamps, so each window ends at the last sentence it finished and the next starts there. Without them whisper.cpp moves on a whole 30 s at a time, cutting mid-sentence. On 24 Nov 2026 the decode before that change lost 7 of the 15 German utterances (score.py exited 1); with it every utterance came out (59 errors on 1,263 words against 108).
+**Past 30 s** Whisper needs more than one 30 s window. Four of the clips (en30s3k12, es30l0m0m0, de30x3, no30x3: 35–47 s, sentences repeating as people repeat themselves) check that every utterance comes out. The app decodes audio past 30 s with timestamps, so each window ends at the last sentence it finished and the next starts there. Without them whisper.cpp moves on a whole 30 s at a time, cutting mid-sentence. Before that change the decode lost 7 of the 15 German utterances (score.py exited 1); with it every utterance came out (59 errors on 1,263 words against 108).
 
 ## A prompt on a short clip
 
@@ -101,7 +130,7 @@ The app gives Whisper the custom vocabulary, and with Labs › Learn from my fix
 2. `HEX_APP=1 ./whisperbench models/small.bin 4 prompted.list > results/prompted-app.tsv`; `HEX_NO_GUARD=1` decodes as the app did before the guard.
 3. `python3 benchmark/score.py results` exits with status 1, naming them, if any prompted clip comes out with more than 1.5 times its words.
 
-On 24 Nov 2026 (Apple M5 Studio host, armv8-a kernels, four threads) the decode before the guard wrote the sentence ten times for all three prompts and score.py exited 1; with it each came out "Sarah is at the station." The corpus and long-clip texts stayed byte for byte the same, as none has a prompt. The same decode on `sarah.wav` from file, its start and end cut 20–40 ms apart (−100 to 600 ms before the speech, 200 to 800 ms after): with no prompt 0 of 468 cuts repeated; "stadium" 193 of 288; "Sarah, stadium" 8 of 72; "Sarah, stadium, Hex, OpenCode" 53 of 72; "stadium.", with its period, 0 of 72. On 150 clips of 1.2–7 s that each say a name (macOS Samantha and Daniel, three cuts), a prompt repeated only up to 2.4 s (at most 4 of 30 per prompt), never wrote nothing or only itself, and got the name right far more often at every length: with the one name as the prompt, 50%, 30%, 67%, 60% and 43% from the shortest to the longest group, against 10%, 0%, 0%, 10% and 10% with none. So there is no length below which the prompt is left out. A one-word clip can repeat with no prompt too ("Jackson" a dozen times, 3 of 30 at 1.2–1.8 s); with no prompt to leave out, the guard leaves those alone.
+On an Apple silicon host ( armv8-a kernels, four threads) the decode before the guard wrote the sentence ten times for all three prompts and score.py exited 1; with it each came out "Sarah is at the station." The corpus and long-clip texts stayed byte for byte the same, as none has a prompt. The same decode on `sarah.wav` from file, its start and end cut 20–40 ms apart (−100 to 600 ms before the speech, 200 to 800 ms after): with no prompt 0 of 468 cuts repeated; "stadium" 193 of 288; "Sarah, stadium" 8 of 72; "Sarah, stadium, Hex, OpenCode" 53 of 72; "stadium.", with its period, 0 of 72. On 150 clips of 1.2–7 s that each say a name (macOS Samantha and Daniel, three cuts), a prompt repeated only up to 2.4 s (at most 4 of 30 per prompt), never wrote nothing or only itself, and got the name right far more often at every length: with the one name as the prompt, 50%, 30%, 67%, 60% and 43% from the shortest to the longest group, against 10%, 0%, 0%, 10% and 10% with none. So there is no length below which the prompt is left out. A one-word clip can repeat with no prompt too ("Jackson" a dozen times, 3 of 30 at 1.2–1.8 s); with no prompt to leave out, the guard leaves those alone.
 
 ## Automatic listens for the language
 
@@ -112,7 +141,7 @@ With Labs › Automatic listens for the language on, Automatic chooses among up 
     HEX_APP=1 HEX_LANGS=en,es,de,no,fr,it,nl,pt,pl,ru ./whisperbench models/small.bin 4 all.list > results/switch.tsv
     python3 benchmark/score.py results
 
-On 24 Nov 2026 (Apple M5 host, armv8-a kernels, four threads, nice 19), 630 of 630 pairs kept the clip's language: the 40 clips and the 30 long ones, each against the nine other languages. The highest probability another language reached was 0.62 (clip 38, Norwegian, against German). With one language, the same build decodes byte for byte as one without the patch: the 70 clips at the app's window and the 30 long ones at the full window.
+On an Apple silicon host ( armv8-a kernels, four threads, nice 19), 630 of 630 pairs kept the clip's language: the 40 clips and the 30 long ones, each against the nine other languages. The highest probability another language reached was 0.62 (clip 38, Norwegian, against German). With one language, the same build decodes byte for byte as one without the patch: the 70 clips at the app's window and the 30 long ones at the full window.
 
 **With a prompt.** `HEX_CANDIDATES=es` (with `HEX_APP`) decodes each clip as the app does with the lab on, choosing among the clip's own language and those listed, including the decode again without the prompt (A prompt on a short clip): it chooses the same way, since the choice reads only the audio. Run the prompted list with it, and score.py's prompted check must still pass.
 

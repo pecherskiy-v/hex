@@ -1,6 +1,7 @@
 package ly.anoma.hex.speech
 
 import android.content.Context
+import java.time.LocalDate
 import ly.anoma.hex.R
 
 /** The notes a Fluid Speech Pro dictation fails with, as MicCapture's are: English sentences, shown in the
@@ -8,42 +9,99 @@ import ly.anoma.hex.R
  * dictation that quietly comes back with nothing. */
 internal const val MODEL_MISSING_NOTE = "The dictation model isn’t on this phone."
 internal const val MODEL_FAILED_NOTE = "The dictation model didn’t load. Try again."
-/** Fluid Speech Pro writes Russian and English; anything else needs the network server. */
+/** Fluid Speech Pro writes Russian and English; GigaAM Russian; anything else a model can't write needs another
+ * model, or the network server. */
 internal const val LANGUAGE_NOTE = "This language needs the network server (Settings › Dictation)."
 
 /** The local half of dictation: the model Settings › Dictation › Model on the phone chose (Fluid Speech Pro, GigaAM
- * v4 or one of its fine-tunes, Whisper small or tiny, or the person's own), its files downloaded from Settings or pushed by hand to
- * Android/data/ru.pecherskiy_v.hex/files/models/. [speechRecognizer] puts [NetworkSpeech] in front of it; when the
- * server can't be reached, this is what answers. A dictation the model can't write (another language) or couldn't run
- * (its files missing, or a load that failed) says so in its note rather than falling silent. */
+ * v4 or one of its fine-tunes, Whisper small or tiny, Parakeet for English, or the person's own), its files downloaded
+ * from Settings or pushed by hand to Android/data/ru.pecherskiy_v.hex/files/models/. [speechRecognizer] puts
+ * [NetworkSpeech] in front of it; when the server can't be reached, this is what answers. A dictation the model can't
+ * write (another language) or couldn't run (its files missing, or a load that failed) says so in its note rather than
+ * falling silent.
+ *
+ * Labs › Faster English dictation rides in front of the chosen model ([engineFor]): an English dictation takes Parakeet
+ * when its file is there, whichever model is chosen for the rest; when it can't run, or fails, the same audio goes to
+ * the chosen model and the note says why ([LOW_MEMORY_NOTE]). The network server stays the first asked, as
+ * [NetworkSpeech] has it. */
 internal class FluidDictation(private val app: Context) : Recognizer {
     /** The model chosen in Settings › Dictation › Model on the phone, read per dictation so a change applies at once. */
     private val model: LocalRecognizer get() = LocalModel.recognizer(app)
 
-    override fun prepare(options: SpeechOptions): Boolean =
-        model.let { if (it.applies(options) && it.present(app)) it.prepare(app) else false }
+    /** The chosen model's decode times for the last decode, and — when the faster model couldn't run — why it went to
+     * the chosen model instead, for Labs › Diagnostics. */
+    private var decodedWith: LocalRecognizer? = null
+    private var fallback: RanOn? = null
 
-    override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
+    override fun prepare(options: SpeechOptions): Boolean {
         val m = model
-        if (!m.applies(options)) return Heard(null, LANGUAGE_NOTE)
+        // Labs › Faster English dictation: with its model ready, the chosen model stays unloaded (loading is what gets
+        // the keyboard's process killed); without it, the dictation will be the chosen model's, so that loads now.
+        if (engineFor(options) == Engine.English && m !== ParakeetModel && ParakeetModel.present(app)) return ParakeetModel.prepare(app)
+        return m.let { if (it.applies(options) && it.present(app)) it.prepare(app) else false }
+    }
+
+    /** The chosen model's answer, as [decode] always ran it: its text, its note and the language Automatic chose. */
+    private class Standard(val text: String?, val note: String?, val spoken: DictationLanguage?)
+
+    private fun standard(m: LocalRecognizer, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Standard {
+        decodedWith = m
+        if (!m.applies(options)) return Standard(null, LANGUAGE_NOTE, null)
         // Whether it can run is its files being there, checked before anything loads.
-        if (!m.present(app)) return Heard(null, MODEL_MISSING_NOTE)
+        if (!m.present(app)) return Standard(null, MODEL_MISSING_NOTE, null)
         return when (val run = m.decode(app, pcm, count, options, job)) {
-            is OnnxRun.Text -> Heard(run.text)
-            is OnnxRun.LoadFailed -> Heard(null, MODEL_FAILED_NOTE)
+            is OnnxRun.Text -> Standard(run.text, null, run.spoken)
+            is OnnxRun.LoadFailed -> Standard(null, MODEL_FAILED_NOTE, null)
             is OnnxRun.Failed ->
                 // A dictation the person discarded says nothing about the model; its empty result is not an error.
-                if (m.abandoned(job)) Heard(null) else Heard(null, "Couldn’t transcribe. Try again.")
+                Standard(null, if (m.abandoned(job)) null else "Couldn’t transcribe. Try again.", null)
         }
     }
 
-    override fun abort(job: Long) = model.abort(job)
-    override fun spent(job: Long) = model.spent(job)
+    override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
+        val m = model
+        decodedWith = m; fallback = null
+        if (engineFor(options) != Engine.English || m === ParakeetModel) return standard(m, pcm, count, options, job).let { Heard(it.text, it.note, it.spoken) }
+        // The chosen model's own note when it wrote the dictation after the faster model couldn't, and wrote nothing:
+        // its files missing, or a load that failed, is said as it is, not as a generic failure.
+        var standardNote: String? = null
+        val decoded = transcribe(Engine.English, pcm, count, { m.abandoned(job) || ParakeetModel.abandoned(job) },
+            english = { audio, n -> ParakeetModel.english(app, audio, n, options, job) },
+            standard = { audio, n -> standard(m, audio, n, options, job).let { standardNote = it.note; it.text } })
+        fallback = decoded.ran.takeIf { it.fallback }
+        val note = when {
+            decoded.lowMemory && lowMemoryNoteDue() -> LOW_MEMORY_NOTE
+            decoded.text == null -> standardNote
+            else -> null
+        }
+        return Heard(decoded.text, note, decoded.choice?.language)
+    }
+
+    override fun abort(job: Long) { model.abort(job); ParakeetModel.abort(job) }
+
+    /** The chosen model's times for the decode, named as the fallback's when the faster model couldn't run. */
+    override fun spent(job: Long): Spent? {
+        val s = decodedWith?.spent(job) ?: return null
+        val why = fallback ?: return s
+        return Spent(s.job, s.startedAt, s.endedAt, s.cpuMs, s.timings, s.loaded, why, s.threads, s.choice)
+    }
+
+    /** Labs › Pick the English model for this phone: the dictation's durations, with the options it started with. */
+    override fun timed(times: DictationTimes, options: SpeechOptions) = ModelChoiceStore(app).dictated(times, options)
+
+    private fun lowMemoryNoteDue(): Boolean {
+        val prefs = app.getSharedPreferences("speech", Context.MODE_PRIVATE)
+        val today = LocalDate.now().toEpochDay()
+        if (prefs.getLong("lowMemoryNoteDay", -1) == today) return false
+        prefs.edit().putLong("lowMemoryNoteDay", today).apply()
+        return true
+    }
 }
 
 /** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM v4 (Russian with punctuation),
  * GigaAM-Dev or GigaAM-Dev 10K (Russian with developer terminology; the 10K one experimental), Whisper small or
- * tiny (every dictation language, ggml files from whisper.cpp), a person's own model, or none at all — the choice
+ * tiny (every dictation language, ggml files from whisper.cpp), Parakeet (English only, upstream Hex's faster model,
+ * the one Labs › Faster English dictation uses), a person's own model, or none at all — the choice
  * to dictate only while the network server answers ([NoLocalModel]). Kept in the "speech" preferences, which the
  * keyboard and the app both read. [dir] is the models/ folder a model's files live in (the person's own depends
  * on its link, so it has none here); [manifestAsset] names the download manifest bundled in the APK, which
@@ -58,6 +116,7 @@ internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer,
     Whisper("whisper", ly.anoma.hex.speech.WhisperSmall, ly.anoma.hex.speech.WhisperSmall.DIR, ly.anoma.hex.speech.WhisperSmall.MANIFEST_ASSET),
     WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny, ly.anoma.hex.speech.WhisperTiny.DIR,
         ly.anoma.hex.speech.WhisperTiny.MANIFEST_ASSET),
+    Parakeet("parakeet", ParakeetModel, ParakeetModel.DIR, ParakeetModel.MANIFEST_ASSET),
     Custom("custom", CustomTdt), None("none", NoLocalModel);
 
     /** The recognizer a dictation on the phone runs this model with: the entry's own — except the person's own
@@ -80,6 +139,7 @@ internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer,
         Custom -> if (customWhisperFile(customUrl(context)) != null) resolver(context).label
             else context.getString(R.string.dictation_local_custom_name)
         None -> context.getString(R.string.dictation_local_none)
+        Parakeet -> context.getString(R.string.dictation_local_parakeet_name)
         else -> recognizer.label
     }
 

@@ -10,17 +10,23 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.database.ContentObserver
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.provider.UserDictionary
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import android.inputmethodservice.InputMethodService
 import android.util.Size
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
@@ -29,14 +35,17 @@ import android.view.inputmethod.InputMethodSubtype
 import android.widget.inline.InlinePresentationSpec
 import androidx.autofill.inline.UiVersions
 import androidx.autofill.inline.common.TextViewStyle
+import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
-import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
+import ly.anoma.hex.BuildConfig
+import ly.anoma.hex.diagnostics.Diagnostics
 import ly.anoma.hex.MainActivity
 import ly.anoma.hex.R
 import ly.anoma.hex.bubble.KeyboardVisibility
 import ly.anoma.hex.history.History
 import ly.anoma.hex.history.HistoryKind
+import ly.anoma.hex.speech.MIC_MUTED_NOTE
 import ly.anoma.hex.speech.SERVER_UNREACHABLE_NOTE
 import ly.anoma.hex.speech.SERVER_UNAVAILABLE_NOTE
 import ly.anoma.hex.speech.NO_FALLBACK_NOTE
@@ -64,9 +73,11 @@ import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.translate.TranslationTerms
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.AppLanguages
+import ly.anoma.hex.typing.FastTaps
 import ly.anoma.hex.typing.ImportedWords
-import ly.anoma.hex.typing.LearnedWordsStore
 import ly.anoma.hex.typing.OwnHolds
+import ly.anoma.hex.typing.PersonalDictionary
+import ly.anoma.hex.typing.TypedWordsStore
 import ly.anoma.hex.typing.PersonalWords
 import ly.anoma.hex.typing.SpatialDecoder
 import ly.anoma.hex.typing.TypingModel
@@ -81,6 +92,7 @@ internal fun Context.speechNote(note: String?) = when (note) {
     "Microphone unavailable. Try again." -> getString(R.string.keyboard_note_microphone)
     "Couldn’t transcribe. Try again." -> getString(R.string.keyboard_note_transcribe)
     "No speech heard" -> getString(R.string.keyboard_note_no_speech)
+    MIC_MUTED_NOTE -> getString(R.string.keyboard_note_mic_muted)
     "Speech model unavailable" -> getString(R.string.keyboard_note_model)
     SERVER_UNREACHABLE_NOTE -> getString(R.string.keyboard_note_server)
     SERVER_UNAVAILABLE_NOTE -> getString(R.string.keyboard_note_unreachable)
@@ -125,46 +137,67 @@ class HexKeyboard : InputMethodService() {
         VoiceOnly.collapses(feedback.voiceBarFromMenu, collapsed, engine.secure) -> true
         else -> null
     }
+    /** Whether a new showing starts as the collapsed bar (Labs › Keyboard › Open as the voice bar). */
+    private fun opensCollapsed() = VoiceOnly.opensCollapsed(feedback.voiceBarFromMenu, feedback.voiceBarFirst)
     private lateinit var capture: MicCapture
     /** The field dictations are spoken in, so a text only ever goes back into its own. */
     private val field = DictationField()
     internal val preferences by lazy { SpeechPreferences(this) }
+    /** Translate what I say: whether the next dictation pastes in English (the speech menu's Next dictation chose) or as
+     * spoken; null keeps what the language says until the dictation starts. */
+    internal var nextEnglish: Boolean? = null
     /** Labs › Learn from my fixes: the word pairs, their counts and when each was last made, and the
      * tracker's reports. */
     private val fixes by lazy { DictationFixStore(this) }
     internal val feedback by lazy { TypingPreferences(this) }
     /** Translator mode: the bar above the strip, Translate, and dictations translated before they are typed. */
     internal val translator by lazy { TranslatorController(this) }
+    /** The layout pinned in Settings › Keyboard › Keyboard layout, unless it is العربية's while Labs › Keyboard › Arabic
+     * layout is off (it stays pinned, so turning the lab back on restores it). */
+    private fun pinnedLayout() = feedback.layout?.takeIf { !it.labs || feedback.arabicLayout }
     /** The Latin layout the language key beside space switches back to: the one pinned in Settings ›
      * Keyboard › Keyboard layout, else the dictation language's own, else English. */
-    internal val latinLayout get() = RussianLayout.latin(feedback.layout, preferences.spoken.layout)
+    internal val latinLayout get() = RussianLayout.latin(pinnedLayout(), preferences.spoken.layout)
+    /** The layout the keys draw: Russian while Settings › Keyboard › Russian layout is on and its language key
+     * beside space chose it (RussianLayout), else the Latin one: the layout pinned in Settings › Keyboard ›
+     * Keyboard layout, else the dictation language's own, else English. */
     internal val layoutLanguage get() = RussianLayout.layout(feedback.russianLayout, feedback.russianKeys,
-        feedback.layout, preferences.spoken.layout)
+        pinnedLayout(), preferences.spoken.layout)
     /** The keys' typing model, or none when the layout is only English's stand-in for a dictation language
-     * without one; the Russian keys read Russian's own: English keys and accents, but no
-     * English next words or autocorrections for its text. */
+     * without one; the Russian keys read Russian's own: it completes words and offers next words, but no
+     * English next words or autocorrections for its text. A pinned العربية has no model of its own either. */
     internal val typingLanguage get() = layoutLanguage.takeIf { it == Spoken.Russian }?.layoutCode
-        ?: typingLayout(feedback.layout, preferences.spoken)?.layoutCode
+        ?: typingLayout(pinnedLayout(), preferences.spoken)?.layoutCode
     // Android's personal dictionary is read off the main thread, and again whenever it changes.
-    private val words = Executors.newSingleThreadExecutor { Thread(it, "Hex personal words") }
+    private val words = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue(),
+        { Thread(it, "Hex personal words") }, ThreadPoolExecutor.DiscardPolicy())
     private val dictionaryChanged = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean) = engine.personalWordsChanged()
+        override fun onChange(selfChange: Boolean) {
+            engine.personalWordsChanged()
+            // Labs › Keyboard › Learn new words: once the dictionary is read back (the reloads above run first on the
+            // same thread), what it holds decides; a word removed in Android's settings can be learned again.
+            words.execute { added.clear() }
+        }
     }
-    /** Words typed often, counted on this phone for word suggestions (LearnedWords). */
-    private val learnedWords by lazy { LearnedWordsStore(this) }
+    /** Words typed often, counted on this phone for word suggestions (TypedWords). */
+    private val typedWords by lazy { TypedWordsStore(this) }
     private val mainHandler = Handler(Looper.getMainLooper())
     internal val engine: KeyboardEngine by lazy {
         KeyboardEngine(InputConnectionTarget(this), feedback, { layoutLanguage }, { typingLanguage },
-            { SpatialDecoder(TypingModel.asset(assets, it)) },
+            { SpatialDecoder(TypingModel.sharedAsset(assets, it)) },
             readPersonal = { PersonalWords.read(contentResolver, it, (if (feedback.importedWords) ImportedWords.read(this) else emptyList()) +
-                learnedWords.frequent(it.language)) },
+                typedWords.frequent(it.language)) },
             background = words,
             emoji = EmojiWords(assets, words),
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
-            learnWord = { language, word -> words.execute { if (learnedWords.typed(language, word)) mainHandler.post { engine.personalWordsChanged() } } },
-            swipeUnavailable = ::swipeUnavailable)
+            fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
+            swipeUnavailable = ::swipeUnavailable,
+            learnWord = ::learnWord,
+            countWord = { language, word -> words.execute { if (typedWords.typed(language, word)) mainHandler.post { engine.personalWordsChanged() } } })
     }
+    /** Labs › Keyboard › Emoji search's index, read the first time a search opens. */
+    internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
         // The board's colours: the Key colors choice, a whole-board theme, or Own photo's dim, blur or newly
@@ -183,39 +216,66 @@ class HexKeyboard : InputMethodService() {
         if (key == OwnHolds.KEY) view?.holdsChanged()
         if (key == TypingPreferences.ONE_HAND) relayout()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
+        if (key == TypingPreferences.SWIFTKEY_LAYOUT) engine.swiftKeyLayoutChanged()
+        if (key == TypingPreferences.COMPACT_GERMAN) engine.compactGermanChanged()
+        if (key == TypingPreferences.HUNGARIAN_QWERTY) engine.hungarianQwertyChanged()
+        // Labs › Keyboard › Arabic layout: turning it on or off draws العربية's keys, or the layout it falls back to.
+        if (key == TypingPreferences.ARABIC_LAYOUT) engine.configureTyping()
         if (key == TypingPreferences.RUSSIAN_LAYOUT) relayout()
         if (key == TypingPreferences.EMOJI_KEY_PLACE) relayout()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()
         if (key == TypingPreferences.EMOJI_SUGGESTIONS) engine.emojiSuggestionsChanged()
         if (key == TypingPreferences.WORD_SUGGESTIONS) engine.emojiSuggestionsChanged()
-        if (key == TypingPreferences.TOP_ROW_ORDER || key == TypingPreferences.TOP_ROW_HIDDEN) view?.toolsChanged()
-        // The Hex menu button in the row: shown or hidden, or its mark alone — and Enter's gear comes
-        // or goes with whether the button leaves the menu to its hold.
-        if (key == TypingPreferences.TOP_ROW_MENU_KEY || key == TypingPreferences.TOP_ROW_MENU_LABEL) view?.menuKeyChanged()
+        // The row's tools, or Labs › Keyboard › Keyboard tools between words: the strip follows, and an empty field
+        // or a sentence's end asks for its predictions again.
+        if (key == TypingPreferences.TOOLS_BETWEEN_WORDS || key == TypingPreferences.TOP_ROW_ORDER ||
+            key == TypingPreferences.TOP_ROW_HIDDEN) engine.keyboardToolsChanged()
         if (key == TypingPreferences.VOICE_ONLY) modeChanged()
-        if (key == TypingPreferences.VOICE_BAR_FROM_MENU) { collapsed = false; modeChanged(keepDictation = true) }
+        if (key == TypingPreferences.VOICE_BAR_FROM_MENU || key == TypingPreferences.VOICE_BAR_FIRST) {
+            collapsed = opensCollapsed(); modeChanged(keepDictation = true)
+        }
         if (key == TypingPreferences.PASSWORD_MANAGER_SUGGESTIONS) clearInline()
-        if (key == TypingPreferences.HEIGHT) resize()
+        if (key == TypingPreferences.HEIGHT || key == TypingPreferences.CUSTOM_HEIGHT ||
+            key == TypingPreferences.CUSTOM_HEIGHT_PERCENT) resize()
         if (key == TypingPreferences.ADAPTIVE_TOUCH) engine.adaptiveTouchChanged()
+        if (key == TypingPreferences.FAST_TAPS) engine.fastTapsChanged()
+        if (key == TypingPreferences.FAST_TAPS_GAIN) engine.fastTapsGainChanged(feedback.fastTapsGain)
+        if (key == TypingPreferences.LETTER_SPACES) engine.letterSpacesChanged()
+        if (key == TypingPreferences.SHIFTED_WORDS) engine.shiftedWordsChanged()
         if (key == TypingPreferences.HEX_KEY_PLACE) view?.hexKeySideChanged()
         if (key == TypingPreferences.TOP_ROW_ALIGN) view?.toolsChanged()
         // The space bar's hold and swipe: its mic and its arrows come or go at once.
         if (key == TypingPreferences.SPACE_HOLD_DICTATES || key == TypingPreferences.SPACE_SWIPE_LANGUAGE) view?.spaceChanged()
         if (key == TypingPreferences.USE_IMPORTED_WORDS || key == TypingPreferences.IMPORTED_WORDS) engine.personalWordsChanged()
         if (key == TypingPreferences.CLIPBOARD_HISTORY) clipKeeper.sync()
+        if (key == TypingPreferences.OFFER_COPIED || key == TypingPreferences.CLIPBOARD_HISTORY) view?.toolsChanged()
     }
     // The strip's Paste tool comes and goes with the clipboard: the listener exists only while the
     // input view is shown.
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
-    private val clipboardChanged = ClipboardManager.OnPrimaryClipChangedListener { engine.clipboardChanged() }
+    @Volatile private var hasClip = false
+    private val clipboardChanged = ClipboardManager.OnPrimaryClipChangedListener {
+        hasClip = clipboard?.hasPrimaryClip() == true
+        engine.clipboardChanged()
+    }
     private var viewing = false
     private var watchingClipboard = false
+    /** Labs › Keyboard › Hardware keyboard: the view built is the strip without keys (or would be if it were built). */
+    private var compactShown = false
+    /** The keys Hex took in [onKeyDown], so their lift goes with them. */
+    private val taken = HashSet<Int>()
     private fun watchClipboard() {
         val watch = viewing && bar == null
         if (watch == watchingClipboard) return
         watchingClipboard = watch
-        if (watch) clipboard.addPrimaryClipChangedListener(clipboardChanged)
-        else clipboard.removePrimaryClipChangedListener(clipboardChanged)
+        if (watch) {
+            hasClip = clipboard?.hasPrimaryClip() == true
+            clipboard?.addPrimaryClipChangedListener(clipboardChanged)
+        } else clipboard?.removePrimaryClipChangedListener(clipboardChanged)
+    }
+    internal fun hasClipboard(): Boolean {
+        if (!watchingClipboard) hasClip = clipboard?.hasPrimaryClip() == true
+        return hasClip
     }
     internal val previewAllowed get() = !engine.secure
 
@@ -247,17 +307,19 @@ class HexKeyboard : InputMethodService() {
         val next = if (feedback.clipboardHistory) ClipboardHistory.purge(this) else null
         if (next != null) expiry.postDelayed(expire, (next - System.currentTimeMillis()).coerceAtLeast(0))
         awaitExpiry(next != null)
+        // Labs › Keyboard › Offer what I just copied: a new copy, or one gone, shows in an open strip at once.
+        if (feedback.offerCopied) view?.toolsChanged()
     }
     private fun awaitExpiry(await: Boolean) {
         if (await == awaitingExpiry) return
         awaitingExpiry = await
-        // Protected system broadcasts only. ContextCompat would need its DYNAMIC_RECEIVER permission below
-        // API 33, which the manifest removes — so the plain call there, the platform flag from 33 on.
+        if (!await) return unregisterReceiver(wakeOrClock)
         val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_TIME_CHANGED) }
-        if (await) {
-            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(wakeOrClock, filter, RECEIVER_NOT_EXPORTED)
-            else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(wakeOrClock, filter)
-        } else unregisterReceiver(wakeOrClock)
+        // Registered directly, not through ContextCompat: before Android 13 that needs the
+        // DYNAMIC_RECEIVER_NOT_EXPORTED permission the manifest removes, and throws without it. Both actions are
+        // protected system broadcasts, so no other app can send them on Android 12 either.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(wakeOrClock, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(wakeOrClock, filter)
     }
     /** A text from the Hex menu's Clipboard page goes in as typed; never in a password field. */
     internal fun pasteCopied(text: String) {
@@ -270,33 +332,69 @@ class HexKeyboard : InputMethodService() {
         super.onCreate()
         getSharedPreferences("typing", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.registerContentObserver(UserDictionary.Words.CONTENT_URI, true, dictionaryChanged)
-        capture = MicCapture(speechRecognizer(applicationContext), DictationPlace.Keyboard, update = ::showStatus, meter = ::showLevel,
+        capture = MicCapture(applicationContext, speechRecognizer(applicationContext), DictationPlace.Keyboard, update = ::showStatus, meter = ::showLevel,
             insert = ::commitSpeech)
         // The strip's model line follows the download while it is the one showing.
         FluidModelDownload.listen(modelOfferWatcher)
         // The lab off is the keyboard it always was: never touch the system's subtype list for it.
         if (feedback.voiceOnly) VoiceOnly.setEnabled(this, true)
+        collapsed = opensCollapsed()
         clipKeeper.sync()
         ClipboardHistory.changed = { expiry.post(expire) }
         expireClips()
     }
     override fun onEvaluateFullscreenMode() = false
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        matchNavigationBar()
+        // A keyboard attached or folded away, or Android's "Show on-screen keyboard" changed: the strip or the keys.
+        if (view != null && compactShown != hardwareStrip()) rebuildView()
+    }
+
+    /** The strip and the keys swapped while the same field stays open ([KeyboardView] built again at once). */
+    private fun rebuildView() {
+        val old = view ?: return
+        old.cancelGestures(); old.reset()
+        setInputView(inputView())
+        if (!isInputViewShown) return
+        engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint())
+        viewing = true; watchClipboard()
+    }
+
+    /** HexIme's navigation bar colour and icon tint reach the window once, in the light or dark mode it was made in;
+     * the keys follow a later switch, so the bar under them (Android's back and switcher) is set again to match. */
+    private fun matchNavigationBar() {
+        val w = window?.window ?: return
+        @Suppress("DEPRECATION") // Still the colour Android draws under the IME's back and switcher buttons.
+        w.navigationBarColor = getColor(R.color.keyboard)
+        val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        w.insetsController?.setSystemBarsAppearance(if (resources.getBoolean(R.bool.light_bars)) light else 0, light)
+    }
     override fun onCreateInputView(): View = inputView()
 
-    /** System Back — the button, or the gesture, which Android hands the keyboard as a Back key — while the
-     * translator's language panel is open: the panel closes and the keys come back, instead of the whole keyboard
-     * hiding, as the input method's own Back would have it. [backTaken]: the press closed the panel, so its repeats
-     * and its release are Hex's too, not the system's. */
-    private var backTaken = false
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
-        if (event.repeatCount > 0) return backTaken
-        backTaken = view?.backFromTranslatorPanel() == true
-        return backTaken || super.onKeyDown(keyCode, event)
-    }
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && backTaken) { backTaken = false; return true }
-        return super.onKeyUp(keyCode, event)
+    /** Labs › Keyboard › Hardware keyboard: Android hides the whole input view (mic and strip included) while a
+     * physical keyboard is attached, so Hex answers with its strip instead. Any other case is Android's to decide. */
+    override fun onEvaluateInputViewShown(): Boolean = hardwareStrip() || super.onEvaluateInputViewShown()
+
+    /** The same for Android's own second check: without it the keys stay hidden even when the input view says it
+     * wants to show (the "Show on-screen keyboard" setting is off while a keyboard is attached). */
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean =
+        hardwareStrip() || super.onShowInputRequested(flags, configChange)
+
+    /** Whether the showing is Labs › Keyboard › Hardware keyboard's strip: the lab is on, a Bluetooth or USB keyboard
+     * is attached, and the person has not asked Android to keep the on-screen keyboard up with it. The voice bar,
+     * whose showing is explicit, is never replaced. */
+    internal fun hardwareStrip(): Boolean = barKind() == null && HardwareKeyboard.strip(feedback.hardwareKeyboard,
+        resources.configuration.keyboard, resources.configuration.hardKeyboardHidden, showImeWithHardKeyboard())
+
+    /** Android's "Show on-screen keyboard" while a physical keyboard is attached: on, the keys are the person's own
+     * choice and Hex only reads what is typed. Some makers keep this in their own settings; a read that fails is the
+     * off Hex needs. */
+    private fun showImeWithHardKeyboard(): Boolean = try {
+        // Settings.Secure.SHOW_IME_WITH_HARD_KEYBOARD, which the public SDK doesn't expose.
+        Settings.Secure.getInt(contentResolver, "show_ime_with_hard_keyboard", 0) == 1
+    } catch (_: RuntimeException) {
+        false
     }
 
     /** The bar for the voice subtype with the lab on, or the collapsed bar, else the full keyboard. */
@@ -308,7 +406,9 @@ class HexKeyboard : InputMethodService() {
             return VoiceBarView(this, ::tapVoice, ::cancelVoiceOnly, collapsed = kind).also { bar = it; left = false }
         }
         bar = null
-        return KeyboardView(this, this).also {
+        val compact = hardwareStrip()
+        compactShown = compact
+        return KeyboardView(this, this, compact).also {
             it.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = Unit
                 override fun onViewDetachedFromWindow(v: View) { viewing = false; watchClipboard() }
@@ -381,16 +481,24 @@ class HexKeyboard : InputMethodService() {
 
     /** The field's type as Hex last started in it: an app can change it in place (restarting the same box). */
     private var fieldType = 0 to 0
+    private var fieldPackage: String? = null
+    private var fieldId = 0
     private var typeChanged = false
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         typeChanged = restarting && fieldType != attribute.inputType to attribute.imeOptions
         fieldType = attribute.inputType to attribute.imeOptions
-        // Another field never receives an old result: its dictation is kept to offer. A restart counts too: browsers,
-        // WebViews and Compose restart one view to move between their inputs, which Hex can't tell from the same field.
-        field.started(attribute.packageName)
-        capture.leave()
-        engine.startInput(attribute)
+        val sameEditor = restarting && inField && capture.phase != SpeechPhase.Idle &&
+            !typeChanged && attribute.packageName == fieldPackage && attribute.fieldId == fieldId &&
+            !FieldTyping.of(attribute.inputType, attribute.imeOptions).secure &&
+            (attribute.fieldId > 0 || (attribute.initialSelStart == engine.selectionStart && attribute.initialSelEnd == engine.selectionEnd))
+        fieldPackage = attribute.packageName
+        fieldId = attribute.fieldId
+        // Another field never receives an old result: its dictation is kept to offer. An in-place restart on the
+        // exact same editor while dictating (Compose recomposition, window resize) preserves the active dictation.
+        field.started(attribute.packageName, sameField = sameEditor)
+        if (!sameEditor) { capture.leave(); nextEnglish = null }
+        engine.startInput(attribute, keepState = sameEditor)
         startAppLanguage(attribute)
         inField = true
     }
@@ -398,6 +506,7 @@ class HexKeyboard : InputMethodService() {
         super.onStartInputView(info, restarting)
         // The keys are on the screen: the dictation button, over other apps, gives them the room until they go.
         KeyboardVisibility.set(true)
+        matchNavigationBar()
         expireClips()
         // A subtype or lab change may have arrived while no view existed: it shows the right one.
         if (voiceOnly()) collapsed = false
@@ -417,13 +526,14 @@ class HexKeyboard : InputMethodService() {
             viewing = true
             return
         }
-        // Settings › Оформление's height, colours, look or one-handed side changed while a dictation ran:
-        // the new keys now, before they show.
-        if (view?.sized(feedback.height) == false || view?.colored(feedback.keyColor, feedback.background,
+        // Settings › Оформление's height, colours, look or one-handed side, or Labs › Keyboard › Custom height, changed
+        // while a dictation ran: the new keys now, before they show. Labs › Keyboard › Hardware keyboard's lab may have
+        // changed too: the strip or the keys.
+        if (view?.sized(feedback.shownHeight) == false || view?.colored(feedback.keyColor, feedback.background,
             feedback.photoDim, feedback.photoBlur, feedback.photoRevision) == false ||
             view?.styled(feedback.letterSize, feedback.digitSize, feedback.keyHints, feedback.keyCorner,
                 feedback.keyBorders, KeyDesigns(this).text()) == false ||
-            view?.placed(feedback.oneHand) == false) setInputView(inputView())
+            view?.placed(feedback.oneHand) == false || (view != null && view?.compact != hardwareStrip())) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
         if (typeChanged) view?.closeMenu(configure = false)
@@ -431,6 +541,9 @@ class HexKeyboard : InputMethodService() {
         view?.status(capture.phase, idleHint())
         // Hex Preview's update line (Play builds have none); never in a password field.
         Updates.keyboardShown(this, engine.secure) { view?.notice(it) }
+        // Labs › Diagnostics' speed test, Run in the keyboard: starts in the first field of another app that opens.
+        if (BuildConfig.DIAGNOSTICS) Diagnostics.keyboardShown(this, info.packageName, engine.secure) { view?.notice(it) }
+
         viewing = true
         watchClipboard()
         offerKept()
@@ -462,8 +575,14 @@ class HexKeyboard : InputMethodService() {
         val height = InlineAutofill.chipHeight(strip.roundToInt(), density)
         val widths = InlineAutofill.chipWidths(density)
         // Password managers draw their own chip only when the style bundle carries the androidx
-        // UiVersions they know; its text follows the strip's.
+        // UiVersions they know; its text follows the strip's. The chip's background is set too,
+        // tinted with the key colour: left out, the service draws its own white pill, and the
+        // strip's light dark-mode text on it was unreadable (#2888).
+        val chip = ViewStyle.Builder().setBackground(
+            Icon.createWithResource(this, R.drawable.autofill_chip).setTint(getColor(R.color.key)))
+            .build()
         val style = InlineSuggestionUi.newStyleBuilder()
+            .setChipStyle(chip)
             .setTitleStyle(TextViewStyle.Builder().setTextColor(getColor(R.color.ink))
                 .setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f).build())
             .setSubtitleStyle(TextViewStyle.Builder().setTextColor(getColor(R.color.quiet))
@@ -545,11 +664,11 @@ class HexKeyboard : InputMethodService() {
         showModelOffer()
     }
 
-    /** Settings › Оформление › Height changed: the keys are built again at the new size, at once unless a
+    /** Settings › Оформление › Height or Labs › Keyboard › Custom height changed: the keys are built again at the new size, at once unless a
      * dictation is running (its bar stays until it ends; the next time the keyboard opens has them). */
     private fun resize() {
         val old = view ?: return
-        if (old.sized(feedback.height) || capture.phase != SpeechPhase.Idle) return
+        if (old.sized(feedback.shownHeight) || capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
         if (isInputViewShown) { engine.configureTyping(keepWord = true); view?.status(capture.phase, idleHint()) }
@@ -614,15 +733,39 @@ class HexKeyboard : InputMethodService() {
     private fun idleHint() = getString(when {
         engine.secure -> R.string.keyboard_hint_password
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> R.string.keyboard_hint_microphone
+        compactShown -> R.string.keyboard_hint_hardware
         else -> R.string.keyboard_hint_hold
     })
+    // Labs › Keyboard › Learn new words: what this process added, touched only on the words thread.
+    private val added = HashSet<String>()
+    /** Labs › Keyboard › Learn new words: [word] joins Android's personal dictionary off the main thread (the content
+     * observer then reads it back), and the strip says so until typing starts; a tap on the line takes it out again. */
+    private fun learnWord(word: String, language: String) {
+        words.execute {
+            // The same word kept twice before the dictionary is read back (its chip tapped again) is added once.
+            val key = "$language:${word.lowercase()}"
+            if (!added.add(key)) return@execute
+            if (!PersonalDictionary(contentResolver).add(word, language)) { added.remove(key); return@execute }
+            main.post {
+                // Another notice (Hex Preview's update line) keeps the line, and this one gives the strip back to its
+                // suggestions after a few seconds if no key took it away first.
+                val strip = view ?: return@post
+                if (strip.shownNotice != null) return@post
+                val note = StripNotice(getString(R.string.keyboard_note_learned, word), getString(R.string.keyboard_note_dismiss),
+                    tap = { words.execute { PersonalDictionary(contentResolver).remove(word, language); added.remove(key) } },
+                    dismiss = {})
+                strip.notice(note)
+                main.postDelayed({ if (view?.shownNotice === note) view?.notice(null) }, LEARNED_NOTICE_MS)
+            }
+        }
+    }
     /** A swipe in a dictation language without a typing model types nothing: the strip names the language until typing
      * starts, a tap or its ✕ (in place of Hex Preview's update line, which comes back in the next field). The Russian
      * keys have no model of their own either, so a swipe there names Russian. */
     private fun swipeUnavailable() {
-        val language = if (layoutLanguage == Spoken.Russian) DictationLanguage.Russian
-            else swipeUnreadableIn(feedback.layout, preferences.spoken) ?: return
-        view?.notice(StripNotice(getString(R.string.keyboard_note_swipe, language.label), getString(R.string.keyboard_note_dismiss),
+        val language = if (layoutLanguage == Spoken.Russian) Spoken.Russian.label
+            else swipeUnreadableIn(pinnedLayout(), preferences.spoken) ?: return
+        view?.notice(StripNotice(getString(R.string.keyboard_note_swipe, language), getString(R.string.keyboard_note_dismiss),
             tap = {}, dismiss = {}))
     }
     internal fun beginSpeech(): Boolean {
@@ -632,7 +775,8 @@ class HexKeyboard : InputMethodService() {
             return false
         }
         engine.clearForDictation()
-        capture.start(preferences.options(), field.current)
+        capture.start(preferences.options(nextEnglish), field.current)
+        nextEnglish = null
         return true
     }
     internal fun toggleSpeech() = when (capture.phase) {
@@ -661,7 +805,8 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
-        capture.start(preferences.options(), field.current)
+        capture.start(preferences.options(nextEnglish), field.current)
+        nextEnglish = null
     }
     /** The bar's ✓: finish the dictation, or start one again after a blocked or failed start. */
     private fun tapVoice() {
@@ -749,7 +894,8 @@ class HexKeyboard : InputMethodService() {
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
-        val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature)
+        val signed = if (own) null else Signature.append(text, preferences.signatureText, preferences.signature,
+            preferences.signatureSameLine)
         if (translator.on && !engine.secure) {
             // The translation lands later: only in the same field of the same app, and never a password one.
             val field0 = currentInputEditorInfo?.let { it.packageName to it.fieldId }
@@ -818,19 +964,90 @@ class HexKeyboard : InputMethodService() {
         bar?.removeCallbacks(pendingLeave)
         keepAppLanguage() // The app being left keeps the language it was last typed in.
         viewing = false; watchClipboard()
-        clearInline(); view?.reset(); view?.cancelGestures(); engine.leave()
+        taken.clear()
+        clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
         if (fieldGone) capture.leave() else finishSpeech()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }
     }
+    // Labs › Keyboard › Emoji search: Back while it is open leaves the search and the panel for the letters, typing into
+    // the field again, instead of hiding the keyboard. Android 13 and later deliver Back to the keyboard's window as a
+    // back callback, held only while the search is open; Android 12 sends the key.
+    private fun leaveEmojiSearch() { view?.closeEmoji(); engine.letters() }
+    private val searchBack: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        android.window.OnBackInvokedCallback { leaveEmojiSearch() } else null
+    internal fun emojiSearchOpen(open: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val callback = searchBack as android.window.OnBackInvokedCallback
+        val dispatcher = window?.onBackInvokedDispatcher ?: return
+        if (open) dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+        else dispatcher.unregisterOnBackInvokedCallback(callback)
+    }
+    /** System Back — the button, or the gesture, which Android hands the keyboard as a Back key — while the
+     * translator's language panel is open: the panel closes and the keys come back, instead of the whole keyboard
+     * hiding, as the input method's own Back would have it. [backTaken]: the press closed the panel, so its repeats
+     * and its release are Hex's too, not the system's. */
+    private var backTaken = false
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && view?.searchingEmoji == true) { event.startTracking(); return true }
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.repeatCount > 0) return backTaken
+            backTaken = view?.backFromTranslatorPanel() == true
+            return backTaken || super.onKeyDown(keyCode, event)
+        }
+        // Labs › Keyboard › Hardware keyboard: Ctrl+Space dictates and, in a field Hex can correct, letters, spaces and
+        // marks are typed through its own model; every other key stays the app's. The lab off, no key is looked at.
+        if (keysOfHardwareKeyboard()) {
+            when (HardwareKeyboard.action(keyCode, event.metaState, event.unicodeChar)) {
+                HardwareKeyboard.Action.Dictate -> {
+                    if (event.repeatCount == 0) toggleSpeech()
+                    taken.add(keyCode); return true
+                }
+                HardwareKeyboard.Action.Delete -> if (typesHardwareKeys()) {
+                    engine.hardwareBackspace()
+                    taken.add(keyCode); return true
+                }
+                HardwareKeyboard.Action.Finish -> engine.hardwareFinish()
+                HardwareKeyboard.Action.Type -> if (typesHardwareKeys()) {
+                    val char = event.unicodeChar.toChar()
+                    val typed = when {
+                        char.isLetter() -> engine.hardwareLetter(char.toString())
+                        // A quote inside a word joins it, as the keys' own quote does.
+                        char == '\'' || char == '"' -> { engine.quote(char); true }
+                        else -> { engine.type(char.toString()); true }
+                    }
+                    if (typed) { taken.add(keyCode); return true }
+                }
+                HardwareKeyboard.Action.Pass -> Unit
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && view?.searchingEmoji == true) {
+            if (event.isTracking && !event.isCanceled) leaveEmojiSearch()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_BACK && backTaken) { backTaken = false; return true }
+        if (taken.remove(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
+    }
+    /** A physical keyboard is attached and Labs › Keyboard › Hardware keyboard is on: its keys are Hex's to read. */
+    private fun keysOfHardwareKeyboard(): Boolean = feedback.hardwareKeyboard &&
+        HardwareKeyboard.attached(resources.configuration.keyboard)
+    /** Whether Hex types a physical key into the editor itself: a field the model reads words and corrections for, and
+     * never under the voice bar, which has no text to type into. */
+    private fun typesHardwareKeys() = bar == null && engine.hardwareTyping
     override fun onFinishInputView(finishingInput: Boolean) {
         KeyboardVisibility.set(false); leaveEditor(finishingInput); super.onFinishInputView(finishingInput)
     }
     override fun onFinishInput() {
-        KeyboardVisibility.set(false); field.finished(); leaveEditor(fieldGone = true); inField = false; super.onFinishInput()
+        KeyboardVisibility.set(false); field.finished(); fieldPackage = null; fieldId = 0
+        leaveEditor(fieldGone = true); inField = false; super.onFinishInput()
     }
-    // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu).
+    // The keyboard dismissed: the next showing has its keys again (Labs › Keyboard › Voice bar from the Hex menu), or
+    // the bar with Labs › Keyboard › Open as the voice bar on.
     override fun onWindowHidden() {
-        KeyboardVisibility.set(false); leaveEditor(fieldGone = false); collapsed = false; super.onWindowHidden()
+        KeyboardVisibility.set(false); leaveEditor(fieldGone = false); collapsed = opensCollapsed(); super.onWindowHidden()
     }
     // The phone's model (whichever Settings › Dictation chose) is hundreds of MB while loaded and stays between
     // dictations, so the next one needs no load; give it back when Android runs critically short. Not on
@@ -864,5 +1081,7 @@ class HexKeyboard : InputMethodService() {
         const val VOICE_NOTE_MS = 1_200L
         /** How long a dictation whose field went away waits, in memory only, to be offered. */
         const val KEPT_MS = 120_000L
+        /** Labs › Keyboard › Learn new words' line gives the strip back after this long. */
+        const val LEARNED_NOTICE_MS = 4_000L
     }
 }

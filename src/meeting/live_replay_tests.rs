@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -110,7 +111,7 @@ fn compare(reference: &[TranscriptEntry], entries: &[TranscriptEntry]) -> String
         total += count;
         parts.push(format!(
             "{} {:.1}% of {count} through {}s",
-            source.label(),
+            Labels::default().track(source),
             wrong as f64 * 100.0 / count.max(1) as f64,
             through / 1_000
         ));
@@ -168,7 +169,7 @@ fn meeting_live_replay() {
         Box::new(move |model, samples| {
             model
                 .activate(&selection)
-                .and_then(|model| model.transcribe(samples))
+                .and_then(|model| model.transcribe_with_language(samples))
                 .map_err(|error| error.to_string())
         })
     };
@@ -253,6 +254,7 @@ fn meeting_live_replay() {
         calendar: None,
         title_source: None,
         chapters: Vec::new(),
+        tags: Vec::new(),
         chapters_refined: false,
         retention_applies: false,
         export_sha256: None,
@@ -260,7 +262,11 @@ fn meeting_live_replay() {
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        transcript_language: None,
         imported: false,
+        speakers: Default::default(),
+        diarizer_version: None,
+        warnings: Vec::new(),
     };
     write_manifest(&directory, &manifest).unwrap();
 
@@ -354,6 +360,7 @@ fn meeting_live_replay() {
                         position: 0,
                         sample_rate: track.rate,
                         samples,
+                        resumed: false,
                     })
                     .unwrap();
             }
@@ -499,17 +506,23 @@ impl Pipeline {
         receiver: Receiver<AudioPacket>,
         selection: &TranscriptionSelection,
     ) -> Self {
-        let mut rolling = transcript::Rolling::start(directory.to_path_buf(), selection.clone());
+        let mut rolling = transcript::Rolling::start(
+            directory.to_path_buf(),
+            selection.clone(),
+            speakers::LiveNames::default(),
+        );
         let feed = rolling.feed();
         let writer = {
             let directory = directory.to_path_buf();
-            thread::spawn(move || write_tracks(&directory, receiver, feed))
+            thread::spawn(move || {
+                write_tracks(&directory, receiver, feed, &AtomicU64::new(NO_AUDIO_YET))
+            })
         };
         Self { writer, rolling }
     }
 
     fn finish(self) -> (CaptureStats, Option<transcript::RollingOutcome>) {
         let stats = self.writer.join().unwrap().unwrap();
-        (stats, self.rolling.finish())
+        (stats, self.rolling.finish().map(|(outcome, _)| outcome))
     }
 }

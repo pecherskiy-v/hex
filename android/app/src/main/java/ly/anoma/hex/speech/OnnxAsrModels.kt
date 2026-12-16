@@ -35,7 +35,8 @@ internal object OnnxAsr {
  * files not being there is known before, in FluidDictation's routing) or it ran and failed ([Failed]: an unusable
  * decode, or one the person discarded). */
 internal sealed interface OnnxRun {
-    data class Text(val text: String) : OnnxRun
+    /** [spoken]: the language Labs › Automatic listens for the language chose, when it chose one. */
+    data class Text(val text: String, val spoken: DictationLanguage? = null) : OnnxRun
     data object LoadFailed : OnnxRun
     data object Failed : OnnxRun
 }
@@ -165,7 +166,7 @@ internal open class NemoTdtModel(override val label: String, val dir: String) : 
         failure = error
         Log.i(LOG_TAG, "$label: ${if (loaded) "loaded in ${(readyAt - started) / 1_000_000} ms, " else "already loaded, "}" +
             "decoded in ${(ended - readyAt) / 1_000_000} ms")
-        spent = Spent(job, started, ended, if (before < 0 || after < 0) -1L else after - before, loaded,
+        spent = Spent(job, started, ended, if (before < 0 || after < 0) -1L else after - before, null, loaded,
             RanOn.Fluid, SpeechThreads.threads)
         val heard = text
         return when {
@@ -275,7 +276,7 @@ internal abstract class GigaAmModel(
             try { m.decode(pcm, count, job) { j -> discarded == j } } catch (t: Throwable) { Log.w(LOG_TAG, "$label decode failed", t); null }
         }?.takeIf { discarded != job }
         val after = cpuMs()
-        spent = Spent(job, started, System.nanoTime(), if (before < 0 || after < 0) -1L else after - before, loaded,
+        spent = Spent(job, started, System.nanoTime(), if (before < 0 || after < 0) -1L else after - before, null, loaded,
             ranOn, SpeechThreads.threads)
         return when {
             model == null -> OnnxRun.LoadFailed

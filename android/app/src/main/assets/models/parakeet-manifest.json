@@ -1,0 +1,7 @@
+{
+  "model": "parakeet",
+  "version": "parakeet-tdt_ctc-110m-Q8_0-1c3f0d5",
+  "files": [
+    {"name": "parakeet-tdt_ctc-110m-Q8_0.gguf", "size": 135373280, "sha256": "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296", "url": "https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q8_0.gguf"}
+  ]
+}

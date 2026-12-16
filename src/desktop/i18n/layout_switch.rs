@@ -126,3 +126,29 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
         "A Caps Lock csak billentyűzetváltásra való",
     ),
 ];
+
+pub(super) const TURKISH: &[(&str, &str)] = &[
+    ("Quick layout switch", "Hızlı klavye düzeni değiştirme"),
+    (
+        "Record a shortcut that switches to the next keyboard layout, and each app remembers its own",
+        "Sonraki klavye düzenine geçen bir kısayol kaydedin; her uygulama kendi düzenini hatırlar",
+    ),
+    ("Switch shortcut", "Geçiş kısayolu"),
+    (
+        "Nothing switches until a shortcut is recorded",
+        "Kısayol kaydedilene kadar hiçbir şey değişmez",
+    ),
+    (
+        "Any shortcut chord, with or without a key; Caps Lock may be its key",
+        "Tuşlu veya tuşsuz herhangi bir kısayol; tuşu Caps Lock olabilir",
+    ),
+    ("Remember layout per app", "Düzeni uygulama başına hatırla"),
+    (
+        "Caps Lock dictation is on, so it takes Caps Lock. Record another shortcut, or turn that lab off",
+        "Caps Lock ile dikte açık, bu nedenle Caps Lock'u o kullanıyor. Başka bir kısayol kaydedin veya bu Labs özelliğini kapatın",
+    ),
+    (
+        "Caps Lock can only switch layouts",
+        "Caps Lock yalnızca klavye düzenlerini değiştirebilir",
+    ),
+];

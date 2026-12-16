@@ -18,6 +18,7 @@ static AVOID_BLUETOOTH_MICROPHONE: AtomicBool = AtomicBool::new(true);
 pub fn set_avoid_bluetooth_microphone(avoid: bool) {
     if AVOID_BLUETOOTH_MICROPHONE.swap(avoid, Ordering::AcqRel) != avoid {
         INPUT_ROUTE_GENERATION.fetch_add(1, Ordering::AcqRel);
+        super::airpods_stereo::poke();
     }
 }
 
@@ -27,6 +28,7 @@ pub(super) fn avoid_bluetooth_microphone() -> bool {
 
 pub fn notify_audio_service_restarted() {
     AUDIO_SERVICE_RESTART_GENERATION.fetch_add(1, Ordering::AcqRel);
+    super::airpods_stereo::poke();
 }
 
 pub fn audio_service_restart_generation() -> u64 {
@@ -45,9 +47,24 @@ pub fn input_route_generation() -> u64 {
     INPUT_ROUTE_GENERATION.load(Ordering::Acquire)
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(super) fn notify_input_route_changed() {
+pub(crate) fn notify_input_route_changed() {
     INPUT_ROUTE_GENERATION.fetch_add(1, Ordering::AcqRel);
+    super::airpods_stereo::poke();
+}
+
+static INPUT_LISTING_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Advances with [`input_route_generation`], and also when only what
+/// Settings says about the inputs changes, such as Linux finding that ALSA's
+/// default device skips the sound server (#3970). Settings lists the inputs
+/// again when it changes; the open input is not resolved again.
+pub fn input_listing_generation() -> u64 {
+    input_route_generation().wrapping_add(INPUT_LISTING_GENERATION.load(Ordering::Acquire))
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn notify_input_listing_changed() {
+    INPUT_LISTING_GENERATION.fetch_add(1, Ordering::AcqRel);
 }
 
 static OUTPUT_ROUTE_GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -69,6 +86,7 @@ pub fn output_route_generation() -> u64 {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(super) fn notify_output_route_changed() {
     OUTPUT_ROUTE_GENERATION.fetch_add(1, Ordering::AcqRel);
+    super::airpods_stereo::poke();
 }
 
 /// Registers the CoreAudio listeners behind [`audio_service_restart_generation`]

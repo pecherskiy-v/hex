@@ -147,6 +147,17 @@ test("never sends the Android download outside Hex Preview's own release files",
   expect((await get("/hex/download/android")).status).toBe(404)
 })
 
+test("redirects /hex/annotate to the launch page's trailing-slash address", async () => {
+  const response = await get("/hex/annotate")
+  expect(response.status).toBe(301)
+  expect(response.headers.get("Location")).toBe("https://anoma.ly/hex/annotate/")
+})
+
+test("answers a malformed file path with 400 instead of failing", async () => {
+  const response = await get("/hex/files/%E0%A4%A")
+  expect(response.status).toBe(400)
+})
+
 test("does not answer writes", async () => {
   const response = await get("/hex/files/install-linux.sh", environment(), "POST")
   expect(response.status).toBe(405)

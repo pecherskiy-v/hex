@@ -44,6 +44,10 @@ extension DictationController {
             return false
         }
 
+        var canRestartKeepalive: Bool {
+            isWarm && !isSuspendedOnInterruption
+        }
+
         func remaining(at now: TimeInterval) -> TimeInterval {
             guard case .warm(let expiresAt, _) = self else { return 0 }
             return expiresAt - now
@@ -112,6 +116,8 @@ extension DictationController {
         let keyboardJobID: String?
         let preferences: DictationPipeline.Preferences
         let usesCleanup: Bool
+        /// Snapshot of the speech engine active when capture started, for cleanup ASR policy.
+        let engine: DictationEngine
         /// Whether the keyboard gets the raw transcript to learn from.
         let sharesHeard: Bool
         let copyToPasteboard: Bool
@@ -173,5 +179,20 @@ extension DictationController {
             if case .failed(let message, _) = self { return message }
             return nil
         }
+    }
+}
+
+/// The App Group switches `DictationController.defaultTranscriber` picks the engine by, beside
+/// the dictation language: Settings › Dictation › Model: Multilingual and Labs › 14-language
+/// speech model.
+nonisolated struct EngineSettings: Equatable, Sendable {
+    var multilingual: Bool
+    var cohereNano: Bool
+
+    static func current(defaults: UserDefaults? = KeyboardBridge.sharedDefaults) -> EngineSettings {
+        EngineSettings(
+            multilingual: MultilingualParakeetSettings(defaults: defaults).isEnabled,
+            cohereNano: CohereNanoSettings(defaults: defaults).isEnabled
+        )
     }
 }

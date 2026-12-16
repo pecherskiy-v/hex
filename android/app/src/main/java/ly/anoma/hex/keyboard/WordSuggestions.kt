@@ -12,4 +12,9 @@ internal object WordSuggestions {
     /** [slots] as the strip shows them: all of them where suggestions are [allowed], else none. */
     fun shown(enabled: Boolean, field: FieldTyping?, slots: List<Suggestion>): List<Suggestion> =
         if (field != null && allowed(enabled, field)) slots else emptyList()
+
+    /** The same for a word's own strip, whose empty slots stay in place ([SteadyStrip.arrange]). (Another name:
+     * `List<Suggestion>` and `List<Suggestion?>` are one signature to the JVM.) */
+    fun shownInPlace(enabled: Boolean, field: FieldTyping?, slots: List<Suggestion?>): List<Suggestion?> =
+        if (field != null && allowed(enabled, field)) slots else emptyList()
 }

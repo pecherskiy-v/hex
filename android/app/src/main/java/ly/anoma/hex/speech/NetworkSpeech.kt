@@ -73,8 +73,8 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
             val before = cpuMs()
             try {
                 val text = if (server.protocol == ServerProtocol.Wyoming)
-                    wyoming(server, pcm, count) else transcribe(ServerAddress.url(server), pcm, count, options)
-                spent = Spent(job, started, System.nanoTime(), cpuMs(before), false, RanOn.Server, 0)
+                    wyoming(server, pcm, count, options) else transcribe(ServerAddress.url(server), pcm, count, options)
+                spent = Spent(job, started, System.nanoTime(), cpuMs(before), null, false, RanOn.Server, 0)
                 return Heard(text)
             } catch (error: Exception) {
                 // Never the address, the answer or the words: the failure's shape alone.
@@ -110,9 +110,12 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
     /** Whose decode this was: the server's own times when it answered, else the local model's. */
     override fun spent(job: Long) = spent?.takeIf { it.job == job } ?: local.spent(job)
 
+    /** Labs › Pick the English model for this phone times the phone's model alone: the server's answer is nothing to measure. */
+    override fun timed(times: DictationTimes, options: SpeechOptions) { if (times.ran != RanOn.Server) local.timed(times, options) }
+
     private fun transcribe(url: String, pcm: ShortArray, count: Int, options: SpeechOptions): String {
         val boundary = "hex-" + UUID.randomUUID().toString().replace("-", "")
-        val body = NetworkAsr.multipart(pcm, count, language(), dictationPrompt(options.recognitionHints), boundary)
+        val body = NetworkAsr.multipart(pcm, count, language(options), dictationPrompt(options.recognitionHints), boundary, options.translate)
         val connection = open(url.trimEnd('/') + "/v1/audio/transcriptions")
         this.connection = connection
         try {
@@ -167,16 +170,18 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
 
     /** The transcription over Wyoming's socket; an answer with no text to use is the server failing, as an
      * empty http answer is. */
-    private fun wyoming(server: ServerChoice, pcm: ShortArray, count: Int): String {
-        val text = WyomingAsr.transcribe(server.host, server.port, pcm, count, language()) { socket = it }
+    private fun wyoming(server: ServerChoice, pcm: ShortArray, count: Int, options: SpeechOptions): String {
+        val text = WyomingAsr.transcribe(server.host, server.port, pcm, count, language(options)) { socket = it }
         return text ?: throw IOException("no text")
     }
 
     private fun open(address: String) = URL(address).openConnection() as HttpURLConnection
 
     /** The language the request names: the one chosen in Settings. Automatic sends none, and the server listens
-     * for it itself. */
-    private fun language(): String? = preferences.language?.code
+     * for it itself. A translated dictation (Settings › Dictation › Translate what I say) names the language heard —
+     * Spanish, the only one the setting takes — and the request also asks for the translation (translate=true, as
+     * whisper.cpp's server takes it; a server without it answers the Spanish it hears). */
+    private fun language(options: SpeechOptions): String? = if (options.translate) options.spoken.code else preferences.language?.code
 
     private fun noteDue(): Boolean {
         val prefs = app.getSharedPreferences("speech", Context.MODE_PRIVATE)

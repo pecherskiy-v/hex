@@ -132,7 +132,7 @@ class DictationBubbleService : Service() {
         super.onCreate()
         getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.bubble_notification_channel), NotificationManager.IMPORTANCE_LOW))
-        capture = MicCapture(speechRecognizer(applicationContext), DictationPlace.Bubble,
+        capture = MicCapture(applicationContext, speechRecognizer(applicationContext), DictationPlace.Bubble,
             update = { next, note -> phase(next, note) },
             meter = { rms -> view?.level(BubbleStates.level(rms)) },
             insert = { text, _, _, _ -> copied(text) })

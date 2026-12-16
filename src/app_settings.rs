@@ -17,10 +17,13 @@ use crate::transcription::models::{TranscriptionModelId, TranscriptionSelection}
 
 #[cfg(hex_capture)]
 mod capture;
+mod chinese;
+mod dictation_defaults;
 mod dictation_processing;
 mod extra_shortcuts;
 mod home_assistant;
 mod hotkeys;
+mod keyboard_model_switching;
 mod labs;
 mod meeting_folder;
 mod meetings;
@@ -36,12 +39,18 @@ mod typing_speed;
 
 #[cfg(hex_capture)]
 pub use capture::*;
+pub use chinese::{ChineseScript, chinese_script, cjk_spacing};
+pub(crate) use dictation_defaults::clean_up_may_run;
+pub use dictation_defaults::{
+    clean_up_may_run_now, clean_up_what_i_say, learn_from_corrections, screen_vocabulary,
+};
 pub use dictation_processing::{
     DictationMode, DictationPostProcessing, DictationProcessingSettings,
 };
 pub use extra_shortcuts::*;
 pub use home_assistant::*;
 pub use hotkeys::*;
+pub use keyboard_model_switching::*;
 pub use labs::*;
 pub use meeting_folder::default_meeting_output_folder;
 pub use meetings::*;
@@ -50,8 +59,9 @@ pub(crate) use microphone_key::{MicrophoneKey, MicrophoneKeyTap};
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 pub use screenshots::{
     ExportSize, MaxResolution, RECORD_MICROPHONE_DEFAULT, RECORD_MICROPHONE_NONE, RecordKind,
-    RecordingQuality, SCREENSHOT_FRAME_RATES, ScreenshotSettings, screenshot_hotkey,
-    screenshot_record_hotkey, screenshot_settings,
+    RecordingCodec, RecordingQuality, SCREENSHOT_FRAME_RATES, SCREENSHOT_TIMER_SECONDS,
+    ScreenshotFormat, ScreenshotSettings, screenshot_annotate_hotkey, screenshot_hotkey,
+    screenshot_record_hotkey, screenshot_settings, screenshot_text_hotkey,
 };
 #[cfg(target_os = "macos")]
 pub use screenshots::{
@@ -64,6 +74,21 @@ pub use typing_speed::{
 
 const DEFAULT_RECORDING_DUCK_VOLUME: f32 = 0.2;
 const DEFAULT_DOUBLE_TAP_LOCK: bool = true;
+/// The languages Labs › Translate offers as targets, in settings order.
+pub const TRANSLATE_TARGETS: &[&str] = &[
+    "ja", "en", "es", "fr", "de", "pl", "it", "pt", "ko", "zh-Hans",
+];
+/// The target language Labs › Translate starts with.
+pub const DEFAULT_TRANSLATE_TARGET: &str = "ja";
+
+fn translate_target<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let code = String::deserialize(d)?;
+    if TRANSLATE_TARGETS.contains(&code.as_str()) {
+        Ok(code)
+    } else {
+        Err(serde::de::Error::unknown_variant(&code, TRANSLATE_TARGETS))
+    }
+}
 
 static RECORDING_DUCK_VOLUME: AtomicU32 = AtomicU32::new(DEFAULT_RECORDING_DUCK_VOLUME.to_bits());
 // Until settings load, "While dictating" is its default, not Mute: the
@@ -87,28 +112,9 @@ static MEETING_INDICATOR_DISPLAY: OnceLock<RwLock<Option<String>>> = OnceLock::n
 static MEETING_RETENTION: AtomicU8 = AtomicU8::new(RETENTION_UNSET);
 /// [`MeetingRetention::encode`]d; [`RETENTION_UNSET`] until settings apply.
 static MEETING_AUDIO_RETENTION: AtomicU8 = AtomicU8::new(RETENTION_UNSET);
+static MEETING_SPEAKER_NAMES: AtomicBool = AtomicBool::new(meetings::DEFAULT_SPEAKER_NAMES);
+static MEETING_LIVE_CHAPTERS: AtomicBool = AtomicBool::new(meetings::DEFAULT_LIVE_CHAPTERS);
 static MEETING_STOP_WHEN_CALL_ENDS: AtomicBool = AtomicBool::new(false);
-/// Labs › Home Assistant commands' URL and short-phrase word count (macOS),
-/// read where the lab's step starts (`dictation::home_command`).
-static HOME_ASSISTANT: OnceLock<RwLock<HomeAssistantSettings>> = OnceLock::new();
-
-/// The saved Home Assistant URL and short-phrase word count as the running
-/// app last applied them, so a dictation's Home Assistant step never reads
-/// the file.
-pub(crate) fn home_assistant_settings() -> HomeAssistantSettings {
-    HOME_ASSISTANT
-        .get_or_init(|| RwLock::new(HomeAssistantSettings::default()))
-        .read()
-        .unwrap_or_else(|error| error.into_inner())
-        .clone()
-}
-
-pub(crate) fn store_home_assistant_settings(settings: &HomeAssistantSettings) {
-    *HOME_ASSISTANT
-        .get_or_init(|| RwLock::new(HomeAssistantSettings::default()))
-        .write()
-        .unwrap_or_else(|error| error.into_inner()) = settings.clone();
-}
 static MEETING_DESCRIPTIVE_FILENAMES: AtomicBool = AtomicBool::new(false);
 static MEETING_NOTES_FILE: AtomicBool = AtomicBool::new(false);
 const RETENTION_UNSET: u8 = u8::MAX;
@@ -132,9 +138,6 @@ static CAPTURE_SETTINGS: OnceLock<RwLock<CaptureSettings>> = OnceLock::new();
 static SCRAWL_APP_RUNNING: AtomicBool = AtomicBool::new(false);
 #[cfg(hex_capture)]
 static CAPTURE_ON: AtomicBool = AtomicBool::new(false);
-/// [`CaptureSettings::capsule_flow`] for the capsule, without a lock.
-#[cfg(hex_capture)]
-static CAPSULE_FLOW: AtomicU8 = AtomicU8::new(0);
 
 #[derive(Default)]
 struct RuntimeTranscriptionSelection {
@@ -344,6 +347,16 @@ pub struct AppSettings {
     /// steps on the text already typed in the focused field and replaces it.
     /// Unbound by default and ignored while its Labs toggle is off.
     pub typed_text_hotkey: Option<HotkeyBinding>,
+    /// Labs › Translate: the hold shortcut that translates one dictation into
+    /// `translate_target`. Unbound by default and ignored while its Labs
+    /// toggle is off.
+    pub translate_hotkey: Option<HotkeyBinding>,
+    /// Labs › Translate: the language a translation is written and spoken in;
+    /// one of [`TRANSLATE_TARGETS`].
+    #[serde(deserialize_with = "translate_target")]
+    pub translate_target: String,
+    /// Labs › Translate: speak each finished translation aloud.
+    pub translate_speak: bool,
     /// Labs › Second dictation shortcut: another shortcut that dictates
     /// exactly as `dictation_hotkey` does. Unbound by default and ignored
     /// while its Labs toggle is off.
@@ -367,6 +380,15 @@ pub struct AppSettings {
     pub show_dock_icon: bool,
     pub transcription: TranscriptionSelection,
     pub network_asr: crate::transcription::network_asr::Settings,
+    pub chinese_script: ChineseScript,
+    #[serde(default = "chinese::default_cjk_spacing")]
+    pub cjk_spacing: bool,
+    #[serde(default = "dictation_defaults::default_clean_up_what_i_say")]
+    pub clean_up_what_i_say: bool,
+    #[serde(default = "dictation_defaults::default_screen_vocabulary")]
+    pub screen_vocabulary: bool,
+    #[serde(default = "dictation_defaults::default_learn_from_corrections")]
+    pub learn_from_corrections: bool,
     /// Where the speech model runs (Linux and Windows).
     pub transcription_device: TranscriptionDevice,
     pub transcription_recents: Vec<TranscriptionSelection>,
@@ -446,30 +468,28 @@ const STREAMING_ENGLISH_MIGRATION: &str = "streaming-english-model";
 /// Annotate became a default feature: on for everyone once.
 #[cfg(hex_capture)]
 const ANNOTATE_DEFAULT_MIGRATION: &str = "annotate-on-by-default";
+/// Labs › Screenshots' still timer used to default to 0 (Off). On macOS dev
+/// builds it now defaults to 2 seconds; the old automatic 0 becomes 2 once.
+const SCREENSHOT_TIMER_DEFAULT_MIGRATION: &str = "screenshot-timer-default";
+const SCREENSHOT_FREEZE_MIGRATION: &str = "screenshot-freeze-default";
 /// Settings saved by an `anomaly.hex` build. Up to 2.3.1 Hex was
 /// `com.kitlangton.hex2` and used the same folder, so a file without this
 /// ID may carry onboarding finished under grants macOS no longer gives the
 /// new identity; the macOS launch checks setup once
 /// (`onboarding::recheck_after_identity_change`).
 const ANOMALY_IDENTITY_MIGRATION: &str = "anomaly-hex-identity";
-#[cfg(hex_capture)]
 const MIGRATIONS: &[&str] = &[
     STREAMING_ENGLISH_MIGRATION,
+    #[cfg(hex_capture)]
     ANNOTATE_DEFAULT_MIGRATION,
     ANOMALY_IDENTITY_MIGRATION,
     MEETING_RETENTION_DEFAULT_MIGRATION,
     MEETING_SUMMARIES_MIGRATION,
     MEETING_LABS_SETTINGS_MIGRATION,
     labs::YEARLY_STATS_MERGE_MIGRATION,
-];
-#[cfg(not(hex_capture))]
-const MIGRATIONS: &[&str] = &[
-    STREAMING_ENGLISH_MIGRATION,
-    ANOMALY_IDENTITY_MIGRATION,
-    MEETING_RETENTION_DEFAULT_MIGRATION,
-    MEETING_SUMMARIES_MIGRATION,
-    MEETING_LABS_SETTINGS_MIGRATION,
-    labs::YEARLY_STATS_MERGE_MIGRATION,
+    SCREENSHOT_TIMER_DEFAULT_MIGRATION,
+    SCREENSHOT_FREEZE_MIGRATION,
+    labs::SIDEBAR_SEARCH_MERGE_MIGRATION,
 ];
 /// Scrawl's settings were read into `capture` once. Left out of
 /// `MIGRATIONS` so new settings import them too.
@@ -522,6 +542,9 @@ impl Default for AppSettings {
             cancel_hotkey: HotkeyBinding::cancel_default(),
             raw_dictation_hotkey: None,
             typed_text_hotkey: None,
+            translate_hotkey: None,
+            translate_target: DEFAULT_TRANSLATE_TARGET.to_owned(),
+            translate_speak: true,
             second_dictation_hotkey: None,
             model_switch_other: None,
             model_switch_hotkey: None,
@@ -530,6 +553,11 @@ impl Default for AppSettings {
             show_dock_icon: true,
             transcription: default_transcription(),
             network_asr: Default::default(),
+            chinese_script: ChineseScript::default(),
+            cjk_spacing: chinese::default_cjk_spacing(),
+            clean_up_what_i_say: dictation_defaults::default_clean_up_what_i_say(),
+            screen_vocabulary: dictation_defaults::default_screen_vocabulary(),
+            learn_from_corrections: dictation_defaults::default_learn_from_corrections(),
             transcription_device: TranscriptionDevice::Auto,
             transcription_recents: Vec::new(),
             keyboard_model_switching: KeyboardModelSwitching::default(),
@@ -558,46 +586,6 @@ impl Default for AppSettings {
             vocabulary_boost: crate::dictation::vocabulary::VocabularyBoost::default(),
             migrations: MIGRATIONS.iter().map(|id| id.to_string()).collect(),
             text_replacements: Vec::new(),
-        }
-    }
-}
-
-/// macOS input-source IDs mapped to the model and language they select. An
-/// absent entry means "Don't switch"; this never changes the model merely
-/// because dictation starts.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
-pub struct KeyboardModelSwitching {
-    pub enabled: bool,
-    pub mappings: std::collections::BTreeMap<String, KeyboardModelChoice>,
-}
-
-/// What one input source selects: a model and a language it supports.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct KeyboardModelChoice {
-    pub model: TranscriptionModelId,
-    pub language: String,
-}
-
-impl KeyboardModelChoice {
-    /// The picker's downloadable models only; Apple Speech is never mapped.
-    pub fn validate(&self) -> Result<()> {
-        let selection = TranscriptionSelection {
-            model: self.model,
-            language: self.language.clone(),
-        };
-        // An import stays mapped while it is missing or off, like the
-        // saved selection; switching to it then runs the default model.
-        if self.model.is_labs_gated() {
-            return crate::transcription::models::validate_saved(&selection);
-        }
-        let model = crate::transcription::models::validate(&selection)?;
-        match model.runtime {
-            crate::transcription::models::ModelRuntime::Gguf(_)
-            | crate::transcription::models::ModelRuntime::NetworkServer => Ok(()),
-            crate::transcription::models::ModelRuntime::AppleSpeech => {
-                Err(eyre!("{} can't be switched to by input source", model.name))
-            }
         }
     }
 }
@@ -772,8 +760,16 @@ impl AppSettings {
             return;
         };
         let mut warnings = Vec::new();
-        self.capture.routing =
-            scrawl_capture::router_config_from_scrawl(&root, &mut warnings).into();
+        let own_host = self.capture.routing.config().agent_host.clone();
+        let own_opencode = self.capture.routing.config().agent_opencode.clone();
+        let mut imported = scrawl_capture::router_config_from_scrawl(&root, &mut warnings);
+        if own_host.is_some() {
+            imported.agent_host = own_host;
+        }
+        if own_opencode.is_some() {
+            imported.agent_opencode = own_opencode;
+        }
+        self.capture.routing = imported.into();
         // A warning quotes the value it dropped, which may be the Jev key.
         if !warnings.is_empty() {
             tracing::info!(
@@ -878,12 +874,12 @@ impl AppSettings {
             self.shortcut_mode == crate::dictation::ShortcutMode::Toggle,
             Ordering::Relaxed,
         );
-        MEETINGS_ENABLED.store(
-            self.meetings.available() && crate::labs::Feature::Meetings.shipped(),
-            Ordering::Release,
-        );
+        MEETINGS_ENABLED.store(self.meetings.available(), Ordering::Release);
+        crate::meeting::watcher::wake();
         crate::labs::apply(&self.labs);
         crate::transcription::network_asr::apply(&self.network_asr);
+        #[cfg(target_os = "macos")]
+        crate::translate::configure(self);
         screenshots::apply_screenshots(self);
         #[cfg(hex_capture)]
         {
@@ -893,11 +889,8 @@ impl AppSettings {
                 .unwrap_or_else(|error| error.into_inner()) = self.capture.clone();
             CAPTURE_ON.store(self.capture_on(), Ordering::Release);
             crate::capture_host::record_own_windows(self.capture.show_overlays_in_recordings);
-            let flow = CapsuleFlow::ALL
-                .iter()
-                .position(|flow| *flow == self.capture.capsule_flow)
-                .unwrap_or_default();
-            CAPSULE_FLOW.store(flow as u8, Ordering::Release);
+            #[cfg(target_os = "macos")]
+            crate::screenshots::reconcile_settings();
         }
         HEX_MICROPHONE_ENABLED.store(self.experimental.hex_microphone, Ordering::Release);
         crate::audio::hex_microphone::sync_from_settings(
@@ -925,6 +918,8 @@ impl AppSettings {
             MeetingRetention::encode(self.meetings.audio_retention),
             Ordering::Release,
         );
+        MEETING_SPEAKER_NAMES.store(self.meetings.speaker_names, Ordering::Release);
+        MEETING_LIVE_CHAPTERS.store(self.meetings.live_chapters, Ordering::Release);
         MEETING_STOP_WHEN_CALL_ENDS.store(self.meetings.stop_when_call_ends, Ordering::Release);
         store_home_assistant_settings(&self.home_assistant);
         MEETING_DESCRIPTIVE_FILENAMES.store(
@@ -964,6 +959,8 @@ impl AppSettings {
             &self.dictation_processing,
             self.labs.voice_prompt,
         );
+        chinese::apply_chinese_output(self.chinese_script, self.cjk_spacing);
+        dictation_defaults::apply_dictation_defaults(self);
         crate::dictation::vocabulary::apply(&self.vocabulary, self.vocabulary_boost);
     }
 
@@ -1039,11 +1036,13 @@ impl AppSettings {
         self.migrate_meeting_summaries();
         self.migrate_meeting_labs();
         self.migrate_yearly_stats_lab();
+        self.migrate_sidebar_search_lab();
         #[cfg(hex_capture)]
         if !self.has_migration(ANNOTATE_DEFAULT_MIGRATION) {
             self.capture.enabled = true;
             self.migrations.push(ANNOTATE_DEFAULT_MIGRATION.into());
         }
+        self.migrate_screenshot_defaults();
     }
 
     /// The two retired summary switches become `meetings.summaries` once.
@@ -1150,43 +1149,10 @@ impl AppSettings {
         self.transcription = TranscriptionSelection::default();
     }
 
-    pub fn runtime_hotkeys(&self) -> RuntimeHotkeys {
-        RuntimeHotkeys {
-            dictation: self.dictation_hotkey.runtime(),
-            paste_last: self.paste_last_hotkey.as_ref().map(HotkeyBinding::runtime),
-            #[cfg(hex_capture)]
-            capture: self.capture_on().then(|| self.capture.hotkey.runtime()),
-            #[cfg(not(hex_capture))]
-            capture: None,
-            #[cfg(hex_capture)]
-            capture_replay: self
-                .active_capture_replay_hotkey()
-                .map(HotkeyBinding::runtime),
-            #[cfg(not(hex_capture))]
-            capture_replay: None,
-            raw_dictation: self
-                .raw_dictation_hotkey
-                .as_ref()
-                .map(HotkeyBinding::runtime),
-            typed_text: self.active_typed_text_hotkey().map(HotkeyBinding::runtime),
-            second_dictation: self
-                .active_second_dictation_hotkey()
-                .map(HotkeyBinding::runtime),
-            model_switch: self
-                .active_model_switch_hotkey()
-                .map(HotkeyBinding::runtime),
-            extra_dictation: std::array::from_fn(|index| {
-                self.active_extra_dictation_hotkey(index)
-                    .map(HotkeyBinding::runtime)
-            }),
-            extra_dictation_modes: std::array::from_fn(|index| self.extra_dictation_mode(index)),
-            cancel: self.active_cancel_hotkey().map(HotkeyBinding::runtime),
-        }
-    }
-
-    /// The cancel shortcut while it takes effect: in Toggle mode only.
+    /// The cancel shortcut while it takes effect: in Toggle mode, or in
+    /// every trigger mode while Labs › Cancel in any mode is on.
     pub fn active_cancel_hotkey(&self) -> Option<&HotkeyBinding> {
-        (self.shortcut_mode == crate::dictation::ShortcutMode::Toggle)
+        (self.shortcut_mode == crate::dictation::ShortcutMode::Toggle || self.cancel_in_any_mode())
             .then_some(&self.cancel_hotkey)
     }
 
@@ -1217,6 +1183,24 @@ impl AppSettings {
             .as_ref()
             .filter(|binding| binding.key.is_some())
             .filter(|binding| !self.hotkey_in_use(HotkeySlot::ModelSwitch, binding))
+    }
+
+    /// Labs › Meeting shortcut's binding while it takes effect: Meetings and
+    /// the lab on (and unlocked), bound with a key, and sharing no key with
+    /// another active shortcut. Otherwise nothing matches, suppresses, or
+    /// registers it.
+    pub fn active_meeting_hotkey(&self) -> Option<&HotkeyBinding> {
+        if !self.meetings.enabled
+            || crate::policy::Policy::current().locks(crate::policy::Lock::Meetings)
+            || !crate::labs::Feature::MeetingShortcut.saved_on(self)
+        {
+            return None;
+        }
+        self.meetings
+            .hotkey
+            .as_ref()
+            .filter(|binding| binding.key.is_some())
+            .filter(|binding| !self.hotkey_in_use(HotkeySlot::Meeting, binding))
     }
 
     /// Labs › Transform typed text's binding while it takes effect: Linux,
@@ -1573,6 +1557,61 @@ mod tests {
         assert!(!settings.capture.enabled, "only once");
     }
 
+    /// The old dev default `screenshots.timer_seconds` 0 becomes the new
+    /// 2-second default once on macOS dev builds; valid nonzero delays stay,
+    /// and Off chosen under the new version survives later loads.
+    #[test]
+    fn the_old_screenshot_timer_default_becomes_two_once_on_macos_dev_builds() {
+        let old_migrations = || {
+            let mut settings = AppSettings::default();
+            settings
+                .migrations
+                .retain(|id| id != SCREENSHOT_TIMER_DEFAULT_MIGRATION);
+            settings
+        };
+
+        let mut zero = old_migrations();
+        zero.screenshots.timer_seconds = 0;
+        zero.apply_one_time_migrations_with(|_| true);
+        if cfg!(target_os = "macos") && crate::dev_build::is_dev_build() {
+            assert_eq!(zero.screenshots.timer_seconds, 2);
+            assert!(zero.has_migration(SCREENSHOT_TIMER_DEFAULT_MIGRATION));
+        } else {
+            assert_eq!(zero.screenshots.timer_seconds, 0);
+            assert!(!zero.has_migration(SCREENSHOT_TIMER_DEFAULT_MIGRATION));
+        }
+
+        for seconds in [2, 3, 5, 10] {
+            let mut nonzero = old_migrations();
+            nonzero.screenshots.timer_seconds = seconds;
+            nonzero.apply_one_time_migrations_with(|_| true);
+            assert_eq!(nonzero.screenshots.timer_seconds, seconds);
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let _stable = crate::dev_build::pretend_stable();
+            let mut stable = old_migrations();
+            stable.screenshots.timer_seconds = 0;
+            stable.apply_one_time_migrations_with(|_| true);
+            assert_eq!(
+                stable.screenshots.timer_seconds, 0,
+                "stable keeps its old immediate default"
+            );
+            assert!(!stable.has_migration(SCREENSHOT_TIMER_DEFAULT_MIGRATION));
+        }
+
+        // Off chosen under the new version survives a restart: the saved
+        // migration ID keeps the old-default migration from running again.
+        let dir = TestSettingsDir::new("screenshot-timer-off");
+        let mut off = AppSettings::default();
+        off.screenshots.timer_seconds = 0;
+        off.write_to(&dir.path).unwrap();
+        let reloaded = AppSettings::load_from(&dir.path).unwrap();
+        assert_eq!(reloaded.screenshots.timer_seconds, 0);
+        assert_eq!(reloaded.screenshots.for_still().timer_seconds, 0);
+    }
+
     /// The two retired summary switches become one choice once; On this Mac
     /// wins over the old OpenCode fallback.
     #[test]
@@ -1678,6 +1717,31 @@ mod tests {
             Some(MeetingRetention::Day)
         );
         assert!(AppSettings::default().has_migration(MEETING_LABS_SETTINGS_MIGRATION));
+    }
+
+    /// The retired Inline settings search lab is part of New settings window
+    /// now: a saved switch turns that lab on once, and is never written back.
+    #[test]
+    fn retired_sidebar_search_becomes_new_settings_window_once() {
+        let migrated = |json: &str| {
+            let mut settings: AppSettings = serde_json::from_str(json).unwrap();
+            settings.apply_one_time_migrations_with(|_| true);
+            assert!(settings.has_migration(labs::SIDEBAR_SEARCH_MERGE_MIGRATION));
+            let written = serde_json::to_value(&settings).unwrap();
+            assert!(written["labs"].get("sidebar_search").is_none());
+            settings.labs
+        };
+        assert!(migrated(r#"{"labs":{"sidebar_search":true}}"#).new_settings_window);
+        assert!(!migrated(r#"{"labs":{"sidebar_search":false}}"#).new_settings_window);
+        assert!(!migrated("{}").new_settings_window);
+
+        let mut settings: AppSettings = serde_json::from_str(
+            r#"{"labs":{"new_settings_window":false,"sidebar_search":true},"migrations":["sidebar-search-merge"]}"#,
+        )
+        .unwrap();
+        settings.apply_one_time_migrations_with(|_| true);
+        assert!(!settings.labs.new_settings_window, "a later choice sticks");
+        assert!(AppSettings::default().has_migration(labs::SIDEBAR_SEARCH_MERGE_MIGRATION));
     }
 
     /// The retired Yearly stats lab is part of Dictation stats now: a saved
@@ -1855,6 +1919,27 @@ mod tests {
             AppSettings::load_from(&dir.path).unwrap().vocabulary,
             loaded.vocabulary
         );
+    }
+
+    #[test]
+    fn translate_only_claims_a_free_shortcut_while_enabled_and_supported() {
+        let mut settings = AppSettings::default();
+        let binding = HotkeyBinding {
+            modifiers: HotkeyModifiers::option(),
+            key: Some(HotkeyKey::named("t")),
+        };
+        settings.translate_hotkey = Some(binding.clone());
+        assert_eq!(settings.runtime_hotkeys().translate, None);
+        settings.labs.translate = true;
+        let live = crate::labs::Feature::Translate.saved_on(&settings);
+        assert_eq!(
+            settings.runtime_hotkeys().translate,
+            live.then(|| binding.runtime())
+        );
+        settings.dictation_hotkey = binding;
+        assert_eq!(settings.runtime_hotkeys().translate, None);
+        settings.repair_translate_hotkey();
+        assert_eq!(settings.translate_hotkey.is_none(), live);
     }
 
     /// Labs › Second dictation shortcut (issue 627): its binding takes
@@ -2374,6 +2459,66 @@ mod tests {
         ));
         assert_eq!(asked.providers.len(), 2);
         assert_eq!(asked.providers[0].policy, MeetingPolicy::Ask);
+    }
+
+    #[test]
+    fn meeting_hotkey_gates_on_meetings_and_lab_and_round_trips() {
+        let bare: AppSettings = serde_json::from_str(r#"{"meetings":{"enabled":true}}"#).unwrap();
+        assert_eq!(bare.meetings.hotkey, None);
+        assert_eq!(bare.active_meeting_hotkey(), None);
+
+        let chord = HotkeyBinding {
+            modifiers: HotkeyModifiers::control_option(),
+            key: Some(HotkeyKey {
+                code: 46,
+                label: "M".into(),
+            }),
+        };
+        let mut settings = AppSettings::default();
+        settings.meetings.hotkey = Some(chord.clone());
+        assert_eq!(
+            settings.active_meeting_hotkey(),
+            None,
+            "inactive while Meetings and Labs › Meeting shortcut are off"
+        );
+        assert!(!settings.hotkey_in_use(HotkeySlot::PasteLast, &chord));
+
+        settings.meetings.enabled = true;
+        assert_eq!(
+            settings.active_meeting_hotkey(),
+            None,
+            "inactive while Labs › Meeting shortcut is off"
+        );
+        assert!(!settings.hotkey_in_use(HotkeySlot::PasteLast, &chord));
+
+        settings.labs.meeting_shortcut = true;
+        assert_eq!(settings.active_meeting_hotkey(), Some(&chord));
+        assert_eq!(settings.runtime_hotkeys().meeting, Some(chord.runtime()));
+        assert!(settings.hotkey_in_use(HotkeySlot::PasteLast, &chord));
+
+        settings.meetings.enabled = false;
+        assert_eq!(
+            settings.active_meeting_hotkey(),
+            None,
+            "inactive when Meetings turns off"
+        );
+
+        settings.meetings.enabled = true;
+        settings.meetings.hotkey = Some(HotkeyBinding {
+            modifiers: HotkeyModifiers::control_option(),
+            key: None,
+        });
+        assert_eq!(
+            settings.active_meeting_hotkey(),
+            None,
+            "a modifier-only binding never activates"
+        );
+
+        settings.meetings.hotkey = Some(chord.clone());
+        let decoded: AppSettings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(decoded.meetings.hotkey, Some(chord));
+        assert!(decoded.labs.meeting_shortcut);
     }
 
     #[test]

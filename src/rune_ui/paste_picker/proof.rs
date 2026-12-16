@@ -33,7 +33,8 @@ struct Doc {
 
 fn choose(doc: &mut Doc, id: Id) {
     let scope = Scope::new(&doc.root, Some(7));
-    doc.body = match recent::resolve(&doc.store, Some(&scope), &id, NOW).unwrap() {
+    let output = recent::resolve(&doc.store, Some(&scope), &id, Default::default(), NOW);
+    doc.body = match output.unwrap() {
         Output::Text(text) => text,
         Output::Capture(dir, bundle) => {
             let payload =
@@ -100,15 +101,21 @@ fn view(doc: &Doc, cx: &mut Cx<Doc>) -> El {
             .color(p.text()),
         );
     if !doc.rows.is_empty() {
+        let view = View {
+            open: true,
+            total: doc.rows.len(),
+            rows: doc.rows.clone().into(),
+            ..View::default()
+        };
         page = page.child(view::card(
             &Shown {
-                rows: &doc.rows,
-                cursor: 0,
+                view: &view,
                 now: NOW,
                 trigger: &[],
             },
+            doc,
             p,
-            &|_, _| None,
+            |_: &Doc, _: &Path, _| None,
             // Row 1 is not the selection, so its click only selects on the
             // picker; here every click chooses, as the picker's Paste does.
             |doc: &mut Doc, act, _| {

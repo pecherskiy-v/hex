@@ -8,13 +8,22 @@ import java.util.Locale
 
 internal enum class Style { Polished, Casual, Notes, Verbatim }
 /** A keyboard layout's language: its keys, accents and typing model. Dictation languages are
- * [DictationLanguage]; a language can be dictated without a layout of its own. */
-internal enum class Spoken(val code: String, val label: String, val model: Boolean = true) {
+ * [DictationLanguage]; a language can be dictated without a layout of its own, and a layout can have keys
+ * without a typing model of its own yet ([hasModel] false): Magyar's QWERTZ, Svenska's QWERTY and Türkçe's Q type
+ * their letters as tapped. Русский's ЙЦУКЕН keys, which the language key beside space switches to (RussianLayout),
+ * read Russian's own typing model (ru.hextm, Leipzig corpora): it completes words and offers next words, and never
+ * autocorrects (KeyboardEngine). العربية is Labs › Keyboard › Arabic layout ([labs], off): its keys type as tapped too,
+ * as iPhone Hex's Arabic does. */
+internal enum class Spoken(val code: String, val label: String, val hasModel: Boolean = true, val labs: Boolean = false) {
     English("en", "English"), Spanish("es", "Español"), German("de", "Deutsch"), Norwegian("no", "Norsk"),
     French("fr", "Français"), Italian("it", "Italiano"), Portuguese("pt", "Português"),
     // Russian's ЙЦУКЕН keys, which the language key beside space switches to (RussianLayout). Its typing model
     // (ru.hextm, Leipzig corpora) completes words and offers next words; it never autocorrects (KeyboardEngine).
-    Russian("ru", "Русский");
+    Russian("ru", "Русский"), Hungarian("hu", "Magyar", hasModel = false),
+    Swedish("sv", "Svenska", hasModel = false), Turkish("tr", "Türkçe", hasModel = false),
+    // Apple's Arabic keyboard's rows and holds, as iPhone Hex draws them (iOS KeyboardLanguage.swift, #2433):
+    // Arabic writes without capitals, so shift types the same letters, and its digits are Eastern Arabic.
+    Arabic("ar", "العربية", hasModel = false, labs = true);
 
     // The dictation languages keep the codes the server's API asks for, where Bokmål is "no"; the keyboard and its
     // model use BCP 47 "nb".
@@ -24,6 +33,10 @@ internal enum class Spoken(val code: String, val label: String, val model: Boole
             "no", "nb", "nn" -> Norwegian
             else -> entries.firstOrNull { it.code == code }
         }
+        /** The layouts Keyboard › Keyboard layout offers: the Arabic one only while Labs › Keyboard › Arabic
+         * layout is on, so the lab off hides it exactly as a shipped build does. */
+        fun available(arabicLayout: Boolean = false): List<Spoken> =
+            entries.filter { !it.labs || (it == Arabic && arabicLayout) }
     }
 }
 
@@ -38,8 +51,10 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     Portuguese("pt", "Português", Spoken.Portuguese),
     // No layouts of their own yet: Polish's letters are held on the English keys. Russian has Cyrillic
     // keys, but its layout is the language key's own choice (RussianLayout) rather than one dictation
-    // follows, so dictating in Russian leaves whatever keys are showing.
-    Polish("pl", "Polski", null), Russian("ru", "Русский", null);
+    // follows, so dictating in Russian leaves whatever keys are showing. Hungarian has its QWERTZ, Swedish its
+    // QWERTY and Turkish its Q, but none of them has a typing model yet, so their letters type as tapped.
+    Polish("pl", "Polski", null), Russian("ru", "Русский", null), Hungarian("hu", "Magyar", Spoken.Hungarian),
+    Swedish("sv", "Svenska", Spoken.Swedish), Turkish("tr", "Türkçe", Spoken.Turkish);
 
     companion object {
         fun matching(code: String?): DictationLanguage? = when (code) {
@@ -51,6 +66,19 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
         fun automatic(keyboard: Spoken?, system: List<String>): DictationLanguage =
             entries.firstOrNull { keyboard != null && it.layout == keyboard }
                 ?: system.firstNotNullOfOrNull(::matching) ?: English
+        /** Labs › Automatic listens for the language: the languages Automatic chooses among, at most three. Its own
+         * language ([keyboard], [automatic]'s) comes first and is kept unless the speech is clearly another; then the
+         * phone's other languages Hex dictates, in the phone's order; then the last one picked by hand ([picked]). Bokmål
+         * and Nynorsk are one ([matching]); Danish, which Hex doesn't dictate, never counts. */
+        fun candidates(keyboard: DictationLanguage, system: List<String>, picked: DictationLanguage?): List<DictationLanguage> =
+            (listOf(keyboard) + system.mapNotNull(::matching) + listOfNotNull(picked)).distinct().take(3)
+        /** Labs › Keyboard › Recent languages first: how many hand-picked languages lead the Hex menu's Language page. */
+        const val RECENT_LIMIT = 3
+        /** The Language page's order with the lab on: [recent] (newest first), then every other language in its usual order. */
+        fun recentFirst(recent: List<DictationLanguage>): List<DictationLanguage> = (recent + entries).distinct()
+        /** [recent] once [picked] was chosen by hand: it moves to the front, kept once, at most [RECENT_LIMIT]. */
+        fun recorded(recent: List<DictationLanguage>, picked: DictationLanguage): List<DictationLanguage> =
+            (listOf(picked) + recent).distinct().take(RECENT_LIMIT)
     }
 }
 
@@ -58,7 +86,9 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
  * dictate it ([unsupported]), and the phone's other languages Hex dictates, a hold of the space bar away ([others]).
  * A language chosen in Settings or a pinned layout is the reason itself ([automatic] false), so neither carries the rest. */
 internal data class PhoneLanguage(val spoken: DictationLanguage, val unsupported: String? = null,
-                                  val others: List<DictationLanguage> = emptyList(), val automatic: Boolean = true)
+                                  val others: List<DictationLanguage> = emptyList(), val automatic: Boolean = true,
+                                  /** Labs › Automatic listens for the language: the languages it chooses among, when several. */
+                                  val listensAmong: List<DictationLanguage> = emptyList())
 
 /** The phone's languages, in the person's order: Android's system list, never Hex's own App language. From Android 13
  * an app language is folded into the process's configuration, Resources.getSystem()'s included, so only
@@ -80,14 +110,21 @@ internal fun phoneLanguage(chosen: DictationLanguage?, pinned: Spoken?, system: 
 
 /** The layout whose typing model the keyboard reads: the one pinned in Keyboard › Keyboard layout, else the
  * dictation language's own. Null when the keys are only English's stand-in for a language with no layout
- * (Nederlands, Polski) or one whose layout has no model of its own (Русский): English's next words and
- * autocorrections are not that language's. */
-internal fun typingLayout(pinned: Spoken?, spoken: DictationLanguage): Spoken? = (pinned ?: spoken.layout)?.takeIf { it.model }
+ * (Nederlands, Polski) or one whose layout has no model of its own yet (Magyar, Svenska, Türkçe): English's next
+ * words and autocorrections are not that language's, and a model-less layout's letters type as tapped. */
+internal fun typingLayout(pinned: Spoken?, spoken: DictationLanguage): Spoken? = (pinned ?: spoken.layout)?.takeIf { it.hasModel }
 
-/** The dictation language a swipe can't be read in, named in the strip's note: no layout pinned and none of its own,
- * so English's word list only stands in for the keys and swipes stay off. Null where swipes read a typing model. */
-internal fun swipeUnreadableIn(pinned: Spoken?, spoken: DictationLanguage): DictationLanguage? =
-    spoken.takeIf { typingLayout(pinned, spoken) == null }
+/** The language a swipe can't be read in, named in the strip's note, as the space bar or Keyboard layout names it:
+ * the layout's own when it has no typing model yet (Русский), else the dictation language when no layout is pinned
+ * and it has none of its own, so English's word list only stands in for the keys. Null where swipes read a model. */
+internal fun swipeUnreadableIn(pinned: Spoken?, spoken: DictationLanguage): String? {
+    val layout = pinned ?: spoken.layout
+    return when {
+        layout == null -> spoken.label
+        !layout.hasModel -> layout.label
+        else -> null
+    }
+}
 
 internal data class SpeechOptions(val style: Style, val spoken: DictationLanguage, val clean: Boolean,
                                    val lowercase: Boolean = false, val endWithPeriod: Boolean = true,
@@ -106,30 +143,55 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val replacements: List<WordReplacement> = emptyList(),
                                    /** Settings › Dictation › Maximum recording length, in minutes: a recording stops
                                     * itself there and transcribes what it heard. */
-                                   val limitMinutes: Int = 10) {
-    /** The recognizer's hints: the custom terms, with the lab on, plus the learned spellings. */
-    val recognitionHints get() = if (!learnFixes) vocabulary else hints
+                                   val limitMinutes: Int = 10,
+                                   /** Settings › Dictation › Translate what I say (Paste in English): Spanish spoken, English written. */
+                                   val translate: Boolean = false,
+                                   /** Labs › Faster English dictation: English dictations run the faster model when it is there. */
+                                   val fastEnglish: Boolean = false,
+                                   /** Labs › Automatic listens for the language's candidates, [spoken] first: empty unless
+                                    * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
+                                   val candidates: List<DictationLanguage> = emptyList()) {
+    /** The languages the chosen model may write in, [spoken] first. */
+    val languages get() = candidates.ifEmpty { listOf(spoken) }
+    /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
+     * was translated only when it was Spanish (whisper-language-choice.patch transcribes any other). */
+    fun writtenIn(heard: DictationLanguage) = copy(spoken = heard, translate = translate && heard == DictationLanguage.Spanish)
+    /** The recognizer's hints: the custom terms, with the lab on, plus the learned spellings. A translated dictation gets
+     * only the custom terms, as the lab's learned words are the language heard, not the one written. */
+    val recognitionHints get() = if (!learnFixes || translate) vocabulary else hints
 }
 
-/** The recognizers' hints: the custom terms alone unless the lab is on, then the terms and the learned spellings,
- * deduplicated and capped. */
-internal fun recognitionHints(terms: List<String>, learned: List<DictationFix>, learning: Boolean) =
-    if (learning) DictationFixes.hints(terms, learned) else terms
+/** The recognizers' hints: the custom terms alone unless the lab is on and the dictation isn't translated, then the
+ * terms and the learned spellings, deduplicated and capped. */
+internal fun recognitionHints(terms: List<String>, learned: List<DictationFix>, learning: Boolean, translated: Boolean = false) =
+    if (learning && !translated) DictationFixes.hints(terms, learned) else terms
 
-/** The spellings formatting forces: the custom terms, and only learned words that carry a capital. A plain
- * learned word ("there") is a hint, never a spelling, so it cannot rewrite another word that sounds the same. */
-internal fun forcedSpellings(terms: List<String>, learned: List<DictationFix>, learning: Boolean) =
-    if (!learning) terms else terms + DictationFixes.spellings(learned)
+/** The spellings formatting forces: the custom terms, and only learned words that carry a capital — never for a
+ * translated dictation, whose learned words are the language heard. A plain learned word ("there") is a hint, never a
+ * spelling, so it cannot rewrite another word that sounds the same. */
+internal fun forcedSpellings(terms: List<String>, learned: List<DictationFix>, learning: Boolean, translated: Boolean = false) =
+    if (!learning || translated) terms else terms + DictationFixes.spellings(learned)
 internal class SpeechPreferences(private val context: Context) {
     private val prefs = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
     private val fixes by lazy { DictationFixStore(context) }
     var style: Style
         get() = Style.entries.firstOrNull { it.name == prefs.getString("style", null) } ?: Style.Polished
         set(value) { prefs.edit().putString("style", value.name).apply() }
-    // Null means Automatic; never save the resolved locale over that choice.
+    // Null means Automatic; never save the resolved locale over that choice. A language picked by hand is also kept as
+    // "picked": Labs › Automatic listens for the language counts it once Automatic is chosen again.
     var language: DictationLanguage?
         get() = DictationLanguage.matching(prefs.getString("spoken", null))
-        set(value) { prefs.edit().putString("spoken", value?.code).apply() }
+        set(value) {
+            val edit = prefs.edit().putString("spoken", value?.code)
+            if (value != null) edit.putString("picked", value.code)
+            edit.apply()
+        }
+    /** Labs › Keyboard › Recent languages first: the languages last picked by hand in the Hex menu, newest first.
+     * Only language codes; recorded only while the lab is on and kept while it is off. */
+    var recentLanguages: List<DictationLanguage>
+        get() = prefs.getString("recentLanguages", null)?.split(',').orEmpty()
+            .mapNotNull { DictationLanguage.matching(it) }.distinct().take(DictationLanguage.RECENT_LIMIT)
+        set(value) { prefs.edit().putString("recentLanguages", value.joinToString(",") { it.code }).apply() }
     // Keyboard › Keyboard layout when chosen there (null while the layout follows dictation).
     private val typing = context.getSharedPreferences("typing", Context.MODE_PRIVATE)
     private fun phoneLanguages() = systemLocales(context).map { it.language }
@@ -141,8 +203,25 @@ internal class SpeechPreferences(private val context: Context) {
     /** What setup's Language row says: what Automatic dictates in and why, from the same languages. */
     val phoneLanguage: PhoneLanguage
         get() = phoneLanguage(language, Spoken.matching(typing.getString("layout", null)), systemLocales(context))
+            .copy(listensAmong = candidates.takeIf { it.size > 1 } ?: emptyList())
+    // Labs › Automatic listens for the language, on by default unless Faster English dictation is on.
+    var listenForLanguage: Boolean
+        get() = prefs.getBoolean("listenForLanguage", !fastEnglish)
+        set(value) { prefs.edit().putBoolean("listenForLanguage", value).apply() }
+    /** What Automatic chooses among, whether or not it is the language chosen now: [automaticLanguage] alone with the
+     * lab off. */
+    val automaticCandidates: List<DictationLanguage>
+        get() = if (!listenForLanguage) listOf(automaticLanguage)
+            else DictationLanguage.candidates(automaticLanguage, phoneLanguages(), DictationLanguage.matching(prefs.getString("picked", null)))
+    /** What a dictation chooses among now ([SpeechOptions.candidates]): empty unless Automatic is chosen with the lab on. */
+    val candidates: List<DictationLanguage>
+        get() = if (language != null || !listenForLanguage) emptyList() else automaticCandidates
+    /** Whether Translate what I say applies: Spanish is the dictation language, or one Automatic chooses among. */
+    val translatable get() = DictationLanguage.Spanish in candidates.ifEmpty { listOf(spoken) }
+    // Clean up what I say: on by default, as on Desktop and iPhone; off where the language has no
+    // rules (SpokenCleanup.supports), which Settings says rather than a switch reading On.
     var clean: Boolean
-        get() = prefs.getBoolean("clean", false)
+        get() = prefs.getBoolean("clean", true)
         set(value) { prefs.edit().putBoolean("clean", value).apply() }
     // Settings › Dictation › Lowercase: everything dictation writes, after the style.
     var lowercase: Boolean
@@ -171,6 +250,26 @@ internal class SpeechPreferences(private val context: Context) {
     var wordReplacements: List<WordReplacement>
         get() = WordReplacements.decode(prefs.getString("wordReplacements", null).orEmpty())
         set(value) { prefs.edit().putString("wordReplacements", WordReplacements.encode(WordReplacements.valid(value))).apply() }
+    // Settings › Dictation › Translate what I say (Paste in English), off by default: Spanish heard, English written — only
+    // Whisper (whisper-language-choice.patch) translates on the phone; the network server is asked English of every language
+    // it is given. Kept even where the language doesn't apply, as Settings says.
+    var translation: Boolean
+        get() = prefs.getBoolean("translation", false)
+        set(value) { prefs.edit().putBoolean("translation", value).apply() }
+    // Labs › Faster English dictation, off by default: English dictations use the faster model (Parakeet, downloaded from
+    // the model list) once it is there, whichever model is chosen for the rest.
+    var fastEnglish: Boolean
+        get() = prefs.getBoolean("fastEnglish", false)
+        set(value) { prefs.edit().putBoolean("fastEnglish", value).apply() }
+    // Faster English dictation turned off by hand (its switch or Delete download): Labs › Pick the English model for this
+    // phone never turns it on again. Kept when that lab goes off.
+    var fastEnglishOffByHand: Boolean
+        get() = prefs.getBoolean("fastEnglishOffByHand", false)
+        set(value) { prefs.edit().putBoolean("fastEnglishOffByHand", value).apply() }
+    // Labs › Pick the English model for this phone, off by default (ModelChoice).
+    var pickModel: Boolean
+        get() = prefs.getBoolean("pickModel", false)
+        set(value) { prefs.edit().putBoolean("pickModel", value).apply() }
     // Labs › Learn from my fixes: learn from dictation edits and apply what was learned, off by default.
     var learnFixes: Boolean
         get() = prefs.getBoolean("learnFixes", false)
@@ -224,15 +323,31 @@ internal class SpeechPreferences(private val context: Context) {
             return text
         }
         set(value) { prefs.edit().putString("signatureText", value).apply() }
-    fun options(): SpeechOptions {
-        val learned = if (learnFixes) fixes.active() else emptyList()
+    // Labs › Signature: off, the signature takes a line of its own; on, it ends the message's line.
+    var signatureSameLine: Boolean
+        get() = prefs.getBoolean("signatureSameLine", false)
+        set(value) { prefs.edit().putBoolean("signatureSameLine", value).apply() }
+    // Labs › Dictation sounds, off by default (DictationSounds); the set is kept while the lab is off.
+    var dictationSounds: Boolean
+        get() = prefs.getBoolean("dictationSounds", false)
+        set(value) { prefs.edit().putBoolean("dictationSounds", value).apply() }
+    var soundSet: SoundSet
+        get() = SoundSet.matching(prefs.getString("soundSet", null))
+        set(value) { prefs.edit().putString("soundSet", value.name).apply() }
+    /** [nextEnglish]: whether the next dictation is asked in English — the keyboard's Translate key says so for the one
+     * it starts (keyboard_space_translate); null keeps what the language says. */
+    fun options(nextEnglish: Boolean? = null): SpeechOptions {
+        // A translated dictation is English the model wrote: nothing learned applies to it, and it hints nothing.
+        val translated = translation && translatable && (nextEnglish ?: true)
+        val learned = if (learnFixes && !translated) fixes.active() else emptyList()
         val terms = if (customVocabulary) vocabularyTerms else emptyList()
         // Formatting forces the spellings in vocabulary. Learned words join it only when they carry a capital,
         // as iOS's spellings do; their other words are recognition hints alone.
-        val vocabulary = forcedSpellings(terms, learned, learnFixes)
+        val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
         return SpeechOptions(style, spoken, clean, lowercase, endWithPeriod, formatLists, spokenPunctuation,
-            vocabulary, learned, learnFixes, recognitionHints(terms, learned, learnFixes),
-            if (customVocabulary) wordReplacements else emptyList(), dictationLimitMinutes)
+            vocabulary, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
+            if (customVocabulary) wordReplacements else emptyList(), dictationLimitMinutes,
+            translate = translated, fastEnglish = fastEnglish, candidates = candidates)
     }
 
     companion object {

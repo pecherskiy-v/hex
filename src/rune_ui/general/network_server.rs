@@ -4,6 +4,7 @@ use rune::{El, TextEdit};
 use rune_kit::TextInput;
 
 use super::*;
+use crate::rune_ui::controls::button;
 use crate::transcription::models::{ModelRuntime, TranscriptionModelId};
 use crate::transcription::network_asr::Settings;
 

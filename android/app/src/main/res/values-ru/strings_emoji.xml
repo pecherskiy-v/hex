@@ -1,4 +1,5 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Названия разделов набора эмодзи со строчной буквы, как остальной текст Hex. -->
     <string name="emoji_category_recent" tools:override="true">Недавние</string>
     <string name="emoji_category_emotions" tools:override="true">Смайлики и эмоции</string>

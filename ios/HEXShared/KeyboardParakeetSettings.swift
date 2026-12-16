@@ -16,6 +16,9 @@ nonisolated struct KeyboardParakeetSettings {
     static let keyboardStateMultilingualKey = "experiments.keyboardParakeet.keyboardStateMultilingual"
     /// Why the keyboard said `.unavailable` (`UnavailableReason`); none from builds before 1.0.5.
     static let keyboardStateReasonKey = "experiments.keyboardParakeet.keyboardStateReason"
+    /// With `shortOfMemory` from the budget check: what was free then (bytes,
+    /// `os_proc_available_memory`), so Settings can say it. Stays on the iPhone.
+    static let keyboardStateFreeKey = "experiments.keyboardParakeet.keyboardStateFree"
     /// The keyboard's memory limit on this iPhone, as the keyboard measured it.
     static let keyboardLimitKey = "experiments.keyboardParakeet.keyboardLimit"
     static let keyboardLimitNotification = "anomaly.hex.keyboardParakeet.keyboardLimit"
@@ -40,13 +43,15 @@ nonisolated struct KeyboardParakeetSettings {
         case noNeuralEngine
         /// It loaded, but not on the Neural Engine. Set aside in that keyboard process.
         case notOnNeuralEngine
-        /// The load threw. Set aside in that keyboard process until Try again (`purgesCompiled`).
+        /// The load threw (set aside in that keyboard process), or a load or transcription ended
+        /// the keyboard twice in a row (`KeyboardParakeetKillGuard`, a day on this build). Either
+        /// until Try again (`purgesCompiled`).
         case loadFailed
     }
 
     private let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: KeyboardBridge.appGroup)) {
+    init(defaults: UserDefaults? = KeyboardBridge.sharedDefaults) {
         self.defaults = defaults
     }
 
@@ -111,19 +116,35 @@ nonisolated struct KeyboardParakeetSettings {
         _ state: KeyboardState?,
         multilingual: Bool = false,
         reason: UnavailableReason? = nil,
+        free: Int? = nil,
         now: Date = Date()
     ) {
-        // Hex reads these from another process: `.unavailable` gets its reason before the
-        // state, so it is never seen without one (`forgetUnavailableWithoutReason`).
+        // Hex reads these from another process: `.unavailable` gets its reason (and what was
+        // free) before the state, so it is never seen without one
+        // (`forgetUnavailableWithoutReason`).
         if state == .unavailable {
             defaults?.set(reason?.rawValue, forKey: Self.keyboardStateReasonKey)
+            if reason == .shortOfMemory, let free, free > 0 {
+                defaults?.set(free, forKey: Self.keyboardStateFreeKey)
+            } else {
+                defaults?.removeObject(forKey: Self.keyboardStateFreeKey)
+            }
         }
         defaults?.set(state?.rawValue, forKey: Self.keyboardStateKey)
         defaults?.set(multilingual, forKey: Self.keyboardStateMultilingualKey)
         defaults?.set(now.timeIntervalSince1970, forKey: Self.keyboardStateAtKey)
         if state != .unavailable {
             defaults?.removeObject(forKey: Self.keyboardStateReasonKey)
+            defaults?.removeObject(forKey: Self.keyboardStateFreeKey)
         }
+    }
+
+    /// What was free when the keyboard last said it was short of memory (bytes), where it
+    /// measured it: not after a memory warning, nor from a keyboard before it said.
+    var shortOfMemoryFree: Int? {
+        guard unavailableReason == .shortOfMemory,
+              let free = defaults?.object(forKey: Self.keyboardStateFreeKey) as? Int, free > 0 else { return nil }
+        return free
     }
 
     /// A keyboard from before 1.0.5 said `.unavailable` without a reason, and nothing else
@@ -195,7 +216,7 @@ nonisolated struct KeyboardParakeetNotice {
 
     private let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: KeyboardBridge.appGroup)) {
+    init(defaults: UserDefaults? = KeyboardBridge.sharedDefaults) {
         self.defaults = defaults
     }
 
@@ -227,17 +248,19 @@ nonisolated struct KeyboardParakeetNotice {
 }
 
 /// How much memory Parakeet needs in the keyboard, measured in Hex's keyboard on an iPhone 17 Pro
-/// on iOS 27.2, whose keyboard limit is 177 MB. The Neural Engine's copy of the model (468 MB for
-/// V2, 607 MB for Ultra) is outside the footprint iOS limits; what counts:
+/// on iOS 27.2 with FluidAudio 0.15.5 (re-measure on a physical iPhone on 0.18.5), whose keyboard
+/// limit is 177 MB. The Neural Engine's copy of the model (468 MB for V2, 607 MB for Ultra on
+/// 0.15.5) is outside the footprint iOS limits; what counts:
 /// - Hex's keyboard records at up to 91 MB with the model loaded: over twenty dictations in one
 ///   keyboard process, recordings started at 74.7–78.0 MB through the ninth and at 87.9–91.4 MB
 ///   after (56 MB for a first dictation, and with Apple's speech recognition throughout).
 /// - V2's first transcription rose 16 MB above the recording; Ultra's rose 9 MB, so both use
-///   V2's numbers. The first load, compiling, rose 42 MB in an idle probe keyboard
-///   (`~/dev/experiments/2026-11-22-hex-keyboard-asr/native`).
-/// - FluidAudio reads the whole recording into memory before it transcribes (the 48 kHz file as
-///   floats, a copy of it and the 16 kHz result, `AudioConverter.resampleAudioFile`): 7.9 MB
-///   for 18.9 s of audio in Hex's keyboard, about 0.42 MB a second, counted at 0.5.
+///   V2's numbers. The first load, compiling, rose 42 MB in an idle probe keyboard.
+/// - `KeyboardPCMFile` downsamples 48 kHz capture chunks incrementally to a 16 kHz mono PCM16 WAV
+///   during recording (~23 KB scratch), avoiding `AudioConverter.resampleAudioFile`'s post-stop
+///   48 kHz 3-buffer float spike (~0.45 MB/s, up to 45 MB at 90 s). Post-stop, 16 kHz Float32 is
+///   64 KB/s (and clips longer than 15 s map the 16 kHz PCM16 WAV in place one window at a time),
+///   counted conservatively at 0.125 MB/s (`megabyte / 8`, 2x a 16 kHz float copy).
 /// So a keyboard needs a limit of the recording footprint, the transcription's rise and `margin`
 /// (131 MB), as much left (`os_proc_available_memory`) as the load's rise plus 16 MB before it
 /// loads, and the transcription's rise plus 8 MB plus the recording's own cost before each
@@ -253,12 +276,12 @@ nonisolated enum KeyboardParakeetBudget {
     static var requiredLimit: Int { recordingFootprint + transcriptionRise + margin }
     static var loadHeadroom: Int { loadRise + 16 * megabyte }
     static var transcribeHeadroom: Int { transcriptionRise + 8 * megabyte }
-    /// What a second of audio costs while FluidAudio holds the recording.
-    static let audioCostPerSecond = megabyte / 2
-    /// The longest recording Parakeet transcribes in the keyboard: 45 MB of audio at
-    /// `audioCostPerSecond`, which with the 91 MB recording and the 16 MB transcription leaves
-    /// 25 MB under an iPhone 17 Pro's 177 MB, a margin the room check alone can't promise if
-    /// memory moves while it runs. Almost every dictation is far shorter.
+    /// What a second of 16 kHz audio costs while an in-keyboard speech model transcribes it
+    /// (16 kHz Float32 is 64 KB/s, counted at 128 KB/s for working headroom).
+    static let audioCostPerSecond = megabyte / 8
+    /// The longest recording Parakeet transcribes in the keyboard: 11.25 MB of audio budget at
+    /// `audioCostPerSecond`, keeping peak footprint safely under even 131–177 MB keyboard limits.
+    /// Almost every dictation is far shorter.
     static let longestAudio: TimeInterval = 90
 
     /// Room left for a transcription of `audioSeconds` of audio.

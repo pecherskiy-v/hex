@@ -211,6 +211,47 @@ class InsertionTest {
         assertEquals(2, space.move(580f, 50f, 340))
         assertEquals(false, space.up())
     }
+    // Labs › Keyboard › Hold space to move the cursor: a hold is a trackpad from where the finger is, and types no space.
+    @Test fun aHeldSpaceBarMovesTheCursorFromWhereItWasHeldAndTypesNothing() {
+        val space = SpaceGesture(start = 45f, step = 33f, stillSlop = 21f)
+        space.down(500f, 50f, 0)
+        assertEquals(null, space.move(510f, 50f, 200))
+        space.hold()
+        assertEquals(true, space.held)
+        assertEquals(0, space.move(530f, 50f, 600))
+        assertEquals(1, space.move(543f, 50f, 610))
+        assertEquals(-2, space.move(444f, 50f, 620))
+        assertEquals(false, space.up())
+        val still = SpaceGesture(start = 45f, step = 33f, stillSlop = 21f)
+        still.down(500f, 50f, 0); still.hold()
+        assertEquals(false, still.up())
+        still.down(500f, 50f, 1000)
+        assertEquals(false, still.held)
+        assertEquals(true, still.up())
+    }
+    // Labs › Keyboard › Hold delay: Default is exactly today's timing; the other steps scale the space bar's too.
+    @Test fun holdDelayDefaultKeepsTodaysTimingAndTheSpaceBarScales() {
+        assertEquals(HoldDelay.Default, HoldDelay.of(null))
+        assertEquals(HoldDelay.Default, HoldDelay.of("unknown"))
+        assertEquals(KeyboardMetrics.HOLD_MS, HoldDelay.Default.millis)
+        for (system in listOf(400L, 1000L, 1500L)) assertEquals(system, HoldDelay.Default.space(system))
+        assertEquals(listOf(150L, 200L, 300L, 500L, 300L), HoldDelay.entries.map { it.millis })
+        assertEquals(200L, HoldDelay.VeryShort.space(400))
+        assertEquals(266L, HoldDelay.Short.space(400))
+        assertEquals(666L, HoldDelay.Long.space(400))
+        for (step in HoldDelay.entries) assertEquals(step, HoldDelay.of(step.key))
+        for (step in HoldDelay.entries) assertTrue(step.space(400) > step.millis)
+        // Custom (#4070): Gboard's 100–700 ms in steps of 10; the other steps ignore the slider.
+        assertEquals(130L, HoldDelay.Custom.keys(130))
+        assertEquals(100L, HoldDelay.Custom.keys(40))
+        assertEquals(700L, HoldDelay.Custom.keys(900))
+        assertEquals(130L, HoldDelay.Custom.keys(127))
+        assertEquals(150L, HoldDelay.VeryShort.keys(130))
+        assertEquals(173L, HoldDelay.Custom.space(400, 130))
+        assertEquals(133L, HoldDelay.Custom.space(400, 100))
+        for (ms in HoldDelay.CUSTOM_MIN..HoldDelay.CUSTOM_MAX step HoldDelay.CUSTOM_STEP)
+            assertTrue(HoldDelay.Custom.space(400, ms) > HoldDelay.Custom.keys(ms))
+    }
     @Test fun aCursorSlideStepsOverWholeCharacters() {
         val moves = ArrayList<Int>()
         val text = "ab\uD83D\uDC4D\uD83C\uDFFDcd"
@@ -233,6 +274,16 @@ class InsertionTest {
         val slide = CursorSlide(target, text.length, text.length, readable = true)
         for (n in listOf(-1, -2, -3, -4, -5, -9, 1)) slide.moveTo(n)
         assertEquals(listOf(7, 6, 2, 1, 0, 8), moves)
+    }
+    @Test fun aHeldDeleteTakesWordsFasterTheLongerItIsHeld() {
+        // Labs › Keyboard › Delete words when held: 500, 400, 320, 256… ms, never under 90 ms.
+        val gaps = generateSequence(HeldDeleteWords.FIRST_GAP.toLong()) { HeldDeleteWords.next(it) }.take(12).toList()
+        assertEquals(listOf(500L, 400L, 320L, 256L, 205L, 164L, 131L, 105L, 90L, 90L), gaps.take(10))
+        assertEquals(90L, gaps.last())
+        // Its sliders (#3032): no acceleration keeps the initial delay; the most halves each gap, still never under 90.
+        assertEquals(listOf(800L, 800L, 800L), generateSequence(800L) { HeldDeleteWords.next(it, 0) }.take(3).toList())
+        assertEquals(listOf(1000L, 500L, 250L, 125L, 90L), generateSequence(1000L) { HeldDeleteWords.next(it, 50) }.take(5).toList())
+        assertEquals(50, HeldDeleteWords.clampSpeedup(90)); assertEquals(200, HeldDeleteWords.clampDelay(10))
     }
     @Test fun aDeleteSlideSelectsWholeWordsWithTheirSpaces() {
         assertEquals(listOf(4, 9, 14), DeleteSlide.wordLengths("far away from home").take(3))
@@ -445,6 +496,22 @@ class InsertionTest {
         assertEquals(SpaceRules.Marks(arrows = false, mic = false), SpaceRules.marks(90, true, true))
     }
 
+    @Test fun aClosingQuoteTakesTheSpaceOnlyWhileAQuoteIsOpen() {
+        assertEquals(true, SpaceRules.closingQuoteTakesSpace("she said \"see you soon "))
+        assertEquals(true, SpaceRules.closingQuoteTakesSpace("she said “see you soon "))
+        assertEquals(true, SpaceRules.closingQuoteTakesSpace("\"a\" and “b, "))
+        // No quote open: an opening quote keeps its space.
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("she said "))
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("\"hi\" she said "))
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("“hi” she said "))
+        // Only this paragraph counts.
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("\"open\nnext line "))
+        // Only one space after a word, never right after the quote that opened.
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("\"soon  "))
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("say \" "))
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace("\"soon"))
+        assertEquals(false, SpaceRules.closingQuoteTakesSpace(" "))
+    }
     @Test fun spacesAndMarksFollowGboard() {
         assertEquals(true, SpaceRules.periodFits("Hi "))
         assertEquals(true, SpaceRules.periodFits("at 5 "))
@@ -466,6 +533,17 @@ class InsertionTest {
         assertEquals(true, SpaceRules.takesPickedSpace('-', url = true))
         assertEquals(false, SpaceRules.takesPickedSpace('(', url = true))
         assertEquals(false, SpaceRules.takesPickedSpace('w', url = true))
+        // Labs › Keyboard › Space after punctuation (#3000): a clause mark puts the space back after itself ("here, "),
+        // except in a URL field, which keeps joining ("github.").
+        for (mark in ",.!?;:)") {
+            assertEquals("$mark", true, SpaceRules.movesPickedSpace(mark, url = false))
+            assertEquals("$mark", false, SpaceRules.movesPickedSpace(mark, url = true))
+        }
+        assertEquals(false, SpaceRules.movesPickedSpace('/', url = false))
+        assertEquals(false, SpaceRules.movesPickedSpace('-', url = false))
+        // Its space never makes a double-space period: a mark, not a letter or digit, is before it.
+        assertEquals(false, SpaceRules.periodFits("here, "))
+        assertEquals(false, SpaceRules.periodFits("here) "))
     }
     // iOS CleanupTaggerTests' English examples and its hand-written set, met with rules (no tagger).
     @Test fun englishCleanupRulesMeetTheTaggersExamples() {
@@ -587,7 +665,7 @@ class InsertionTest {
         assertEquals(PhoneLanguage(DictationLanguage.English, "中文"), phone("zh-CN"))
         // The phone's own list, whatever Hex's App language: English only, with Hex in 中文, is English, said as such.
         assertEquals(PhoneLanguage(DictationLanguage.English), phone("en-US"))
-        assertEquals(PhoneLanguage(DictationLanguage.English, "Svenska"), phone("sv-SE", "en-US"))
+        assertEquals(PhoneLanguage(DictationLanguage.English, "Dansk"), phone("da-DK", "en-US"))
         assertEquals(PhoneLanguage(DictationLanguage.Portuguese, others = listOf(DictationLanguage.English)), phone("pt-BR", "en-US"))
         assertEquals(PhoneLanguage(DictationLanguage.Spanish, others = listOf(DictationLanguage.English, DictationLanguage.Portuguese)),
             phone("es-ES", "en-US", "pt-BR"))
@@ -601,7 +679,10 @@ class InsertionTest {
         assertEquals(DictationLanguage.Russian, DictationLanguage.automatic(null, listOf("ru")))
         assertEquals(DictationLanguage.Russian, DictationLanguage.matching("ru"))
         assertEquals(null, DictationLanguage.Polish.layout)
+        // Русский dictates with the keys the language key chose (Russian's own rows, or the Latin ones): no layout follows it.
         assertEquals(null, DictationLanguage.Russian.layout)
+        assertEquals(DictationLanguage.English, DictationLanguage.automatic(Spoken.Russian, listOf("en")))
+        assertEquals(Spoken.Russian, Spoken.matching("ru"))
         fun format(text: String, style: Style, language: DictationLanguage) = SpokenText.format(text, SpeechOptions(style, language,
             clean = true, formatLists = true, spokenPunctuation = true))
         // Cleanup has no Polish rules, so the particle "no" ("well") is not English's correction marker.
@@ -622,7 +703,10 @@ class InsertionTest {
         assertEquals(Spoken.Portuguese, typingLayout(null, DictationLanguage.Portuguese))
         assertEquals(null, typingLayout(null, DictationLanguage.Dutch))
         assertEquals(null, typingLayout(null, DictationLanguage.Polish))
+        // Dictated Русский leaves the keys as they are (its layout is the language key's own choice); pinned, ЙЦУКЕН has
+        // a model of its own.
         assertEquals(null, typingLayout(null, DictationLanguage.Russian))
+        assertEquals(Spoken.Russian, typingLayout(Spoken.Russian, DictationLanguage.English))
         // A pinned Keyboard › Keyboard layout has its own model whatever is dictated.
         assertEquals(Spoken.English, typingLayout(Spoken.English, DictationLanguage.Portuguese))
         assertEquals(Spoken.English, typingLayout(Spoken.English, DictationLanguage.Dutch))
@@ -631,9 +715,12 @@ class InsertionTest {
     }
     @Test fun aSwipeNamesTheDictationLanguageWithoutATypingModel() {
         // A swipe there types nothing, so the strip says swipes aren't available in the language, as the space bar names it.
-        assertEquals("Nederlands", swipeUnreadableIn(null, DictationLanguage.Dutch)?.label)
-        assertEquals("Polski", swipeUnreadableIn(null, DictationLanguage.Polish)?.label)
-        assertEquals("Русский", swipeUnreadableIn(null, DictationLanguage.Russian)?.label)
+        assertEquals("Nederlands", swipeUnreadableIn(null, DictationLanguage.Dutch))
+        assertEquals("Polski", swipeUnreadableIn(null, DictationLanguage.Polish))
+        assertEquals("Русский", swipeUnreadableIn(null, DictationLanguage.Russian))
+        // A pinned layout's model reads swipes, whatever is dictated: nothing to say.
+        assertEquals(null, swipeUnreadableIn(Spoken.Russian, DictationLanguage.English))
+        assertEquals(null, swipeUnreadableIn(Spoken.English, DictationLanguage.Russian))
         // A pinned layout's model reads swipes, and so does a dictation language with its own: nothing to say.
         assertEquals(null, swipeUnreadableIn(Spoken.English, DictationLanguage.Dutch))
         assertEquals(null, swipeUnreadableIn(Spoken.German, DictationLanguage.Polish))
@@ -671,6 +758,23 @@ class InsertionTest {
         val rows = KeyRows.of(375f, landscape = false)
         for (percent in listOf(KeyboardHeight.MIN, 100, KeyboardHeight.MAX)) assertEquals(rows.gap, KeyboardHeight.of(percent).of(rows).gap, 0.001f)
         assertEquals(rows, KeyboardHeight.Normal.of(rows))
+    }
+    @Test fun customHeightSpansTheNamedStepsInWholePercents() {
+        // Labs › Keyboard › Custom height (#4077): every named step an older Hex kept is on the slider, at its ends
+        // Extra short and Extra tall.
+        assertEquals(KeyboardHeight.of("extra_short").percent, CustomHeight.MIN)
+        assertEquals(KeyboardHeight.of("extra_tall").percent, CustomHeight.MAX)
+        val steps = listOf("extra_short", "short", "mid_short", null, "mid_tall", "tall", "extra_tall").map { KeyboardHeight.of(it) }
+        assertEquals(listOf(75, 83, 92, 100, 108, 117, 125), steps.map { it.percent })
+        assertEquals(CustomHeight.MIN, CustomHeight.clamp(10))
+        assertEquals(CustomHeight.MAX, CustomHeight.clamp(400))
+        assertEquals(105, CustomHeight.clamp(105))
+        // Gboard 18.6 on a 384 dp phone: 53 dp rows over Normal's 50.3, the 10 dp gap kept.
+        val rows = KeyRows.of(384f, landscape = false)
+        val gboard = KeyboardHeight.scaled(rows, 1.05f)
+        assertEquals(52.8f, gboard.pitch, 0.1f)
+        assertEquals(rows.gap, gboard.gap, 0.001f)
+        for (step in steps) assertEquals(step.of(rows), KeyboardHeight.scaled(rows, step.share))
     }
     @Test fun heldKeysOfferGboardsOptions() {
         assertEquals(listOf("3", "e", "è", "é"), LetterFeedback.holds('e', "en", KeyboardLetters.digit(0, 2)).take(4))

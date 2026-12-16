@@ -18,10 +18,16 @@ pub(crate) struct Detail {
     pub text: String,
     /// Dictated without processing.
     pub raw: bool,
+    /// A dictation's transcript before processing, when it differs from
+    /// `text`: what the picker's Raw view shows and pastes.
+    pub raw_text: Option<String>,
     pub application: Option<String>,
     pub model: Option<String>,
-    /// A capture's length; 0 for a dictation.
+    /// How long it ran: a capture's recording, a dictation's audio; 0 when
+    /// unknown.
     pub duration_ms: u64,
+    /// How long a dictation took to become text; 0 when unknown.
+    pub latency_ms: u64,
     /// A capture's picture: its first keyframe, else its contact sheet.
     pub picture: Option<PathBuf>,
 }
@@ -50,8 +56,11 @@ fn detail(history: &History, captures: Option<&Scope<'_>>, row: &Row, now: u64) 
         Id::Dictation(id) => history.paste_words(*id, now).map(|words| Detail {
             text: words.text,
             raw: words.raw,
+            raw_text: words.raw_text,
             application: words.application,
             model: words.model,
+            duration_ms: words.audio_ms,
+            latency_ms: words.total_ms,
             ..Detail::default()
         }),
         Id::Capture(id) => {
@@ -75,24 +84,41 @@ pub(crate) enum Output {
     Capture(PathBuf, Box<ScrawlBundle>),
 }
 
+/// What `id` pastes now: a dictation's text (its transcript before
+/// processing for `Version::Raw`), or a capture.
 pub(crate) fn resolve(
     history: &History,
     captures: Option<&Scope<'_>>,
     id: &Id,
+    version: Version,
     now: u64,
 ) -> Option<Output> {
     match id {
-        Id::Dictation(id) => history.resolve_paste(*id, now).map(Output::Text),
+        Id::Dictation(id) => match version {
+            Version::Cleaned => history.resolve_paste(*id, now),
+            Version::Raw => history.resolve_raw_paste(*id, now),
+        }
+        .map(Output::Text),
         Id::Capture(id) => captures?
             .resolve(id, now)
             .map(|(dir, bundle)| Output::Capture(dir, Box::new(bundle))),
     }
 }
 
+/// Which of a dictation's texts a paste inserts: what was pasted, or the
+/// transcript before processing (the picker's Raw view). A capture has one.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum Version {
+    #[default]
+    Cleaned,
+    Raw,
+}
+
 /// Only constructed from the gesture/menu's frontmost application, never
 /// from the caller of a control request. Runs on the ordered output worker.
 pub(crate) struct Request {
     pub id: Option<Id>,
+    pub version: Version,
     pub target: Target,
 }
 
@@ -116,24 +142,28 @@ impl Target {
     }
 }
 
-/// Labs › Paste Last picker (macOS): the picker, unified History, and the
-/// words a deliberate cancel keeps. Off, every one of those is exactly as it
-/// was before the lab.
-pub(crate) fn enabled() -> bool {
-    crate::labs::paste_last_picker()
-}
+/// The rows the picker opens on: more than its card shows at once, so the
+/// first scroll has somewhere to go while the deep list is read.
+pub(crate) const FIRST: usize = 16;
+/// The rows it scrolls through once the deep list is read: each capture
+/// among them is a manifest read, so this is read after the picker opens.
+pub(crate) const DEEP: usize = 300;
 
-pub(crate) fn current_rows(history: &History) -> Vec<Entry> {
+/// The newest `limit` rows with their previews.
+pub(crate) fn current_rows(history: &History, limit: usize) -> Vec<Entry> {
     let settings = crate::app_settings::capture_settings();
     let roots = settings.enabled.then(|| settings.annotation_roots());
     let scope = roots
         .as_deref()
         .map(|r| Scope::in_roots(r, settings.bundle_days));
-    let now = crate::history::now_ms();
-    snapshot(history, scope.as_ref(), 8, now)
+    rows(history, scope.as_ref(), limit, crate::history::now_ms())
+}
+
+fn rows(history: &History, scope: Option<&Scope<'_>>, limit: usize, now: u64) -> Vec<Entry> {
+    snapshot(history, scope, limit, now)
         .into_iter()
         .map(|row| Entry {
-            detail: detail(history, scope.as_ref(), &row, now),
+            detail: detail(history, scope, &row, now),
             row,
         })
         .collect()
@@ -170,8 +200,14 @@ impl Request {
             .id
             .or_else(|| latest(history, scope.as_ref(), now))
             .ok_or_else(|| eyre!("nothing to paste"))?;
-        let output = resolve(history, scope.as_ref(), &id, crate::history::now_ms())
-            .ok_or_else(|| eyre!("that item is no longer available"))?;
+        let output = resolve(
+            history,
+            scope.as_ref(),
+            &id,
+            self.version,
+            crate::history::now_ms(),
+        )
+        .ok_or_else(|| eyre!("that item is no longer available"))?;
         if !self.target.unchanged() {
             return Err(eyre!("paste target changed"));
         }
@@ -243,18 +279,68 @@ mod tests {
             Some(picker[0].id.clone())
         );
         assert!(
-            matches!(resolve(&history, Some(&scope), &picker[1].id, 20), Some(Output::Text(text)) if text == "first")
+            matches!(resolve(&history, Some(&scope), &picker[1].id, Version::Cleaned, 20), Some(Output::Text(text)) if text == "first")
         );
         assert_eq!(
             latest(&history, Some(&scope), 20),
             Some(picker[0].id.clone())
         );
         fs::remove_dir_all(&capture).unwrap();
-        assert!(resolve(&history, Some(&scope), &picker[0].id, 20).is_none());
+        assert!(resolve(&history, Some(&scope), &picker[0].id, Version::Cleaned, 20).is_none());
         assert_eq!(
             latest(&history, Some(&scope), 20),
             Some(picker[1].id.clone())
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The picker opens on the first rows and scrolls through the deep list:
+    /// far more than the card's eight, newest first, each with its whole
+    /// text, the first rows the same items in the same order.
+    #[test]
+    fn the_first_rows_open_and_the_deep_list_reaches_far_back() {
+        let root = std::env::temp_dir().join(format!("hex-paste-deep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut store = HistoryStore::open(root.join("history.json"), HistoryRetention::Week, 0);
+        for i in 0..400u64 {
+            let text = format!("note {i}: {}", "words ".repeat(40));
+            store
+                .record(
+                    HistoryDraft {
+                        kind: HistoryKind::Dictation,
+                        raw_text: text.clone(),
+                        final_text: text,
+                        application: None,
+                        processing: None,
+                        audio_ms: 0,
+                        inference_ms: 0,
+                        total_ms: 0,
+                        recording: None,
+                        model: None,
+                    },
+                    1_000 + i,
+                )
+                .unwrap();
+        }
+        let history = History::new(store);
+        let now = 10_000;
+        let started = std::time::Instant::now();
+        let first = rows(&history, None, FIRST, now);
+        let opened = started.elapsed();
+        let deep = rows(&history, None, DEEP, now);
+        assert_eq!(first.len(), FIRST);
+        assert_eq!(deep.len(), DEEP);
+        const _: () = assert!(FIRST > 8 && DEEP > FIRST);
+        let ids = |rows: &[Entry]| rows.iter().map(|e| e.row.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&deep[..FIRST]), ids(&first));
+        assert!(deep[0].detail.text.starts_with("note 399:"));
+        assert!(deep[DEEP - 1].detail.text.starts_with("note 100:"));
+        assert!(
+            deep.iter()
+                .all(|e| e.detail.text.len() > 100 && e.row.preview.len() <= 100)
+        );
+        eprintln!("first {FIRST} rows of 400 read in {opened:?}");
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -362,11 +448,11 @@ mod tests {
             ["fresh hex annotation", "dictated", "older scrawl receipt"]
         );
         assert!(matches!(
-            resolve(&history, Some(&scope), &rows[0].id, 30),
+            resolve(&history, Some(&scope), &rows[0].id, Version::Cleaned, 30),
             Some(Output::Capture(dir, b)) if dir == fresh && b.destination.as_ref().is_some_and(|d| d.session == "ses_dest")
         ));
         assert!(matches!(
-            resolve(&history, Some(&scope), &rows[2].id, 30),
+            resolve(&history, Some(&scope), &rows[2].id, Version::Cleaned, 30),
             Some(Output::Capture(dir, _)) if dir == old_marked
         ));
         let d = detail(&history, Some(&scope), &rows[0], 30);

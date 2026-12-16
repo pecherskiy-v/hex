@@ -48,6 +48,11 @@ nonisolated struct SpeechModelUnavailable: HexDescribedError, Equatable {
         }
     }
 
+    /// Beside Home's Use <language> button, which says the rest: without "Try English."
+    var lineBesideOffer: String {
+        String(localized: "\(Self.interfaceName(language)) isn't available on this iPhone yet.")
+    }
+
     /// "Russian", "Norwegian Bokmål": the language alone, in Hex's interface language.
     static func interfaceName(_ identifier: String) -> String {
         let code = Locale(identifier: identifier).language.languageCode?.identifier ?? identifier
@@ -236,7 +241,7 @@ nonisolated enum SpeechModelInstall {
         let monitor = NWPathMonitor()
         defer { monitor.cancel() }
         let status = await withCheckedContinuation { (continuation: CheckedContinuation<NWPath.Status, Never>) in
-            let once = OnceFlag()
+            let once = OnceGate()
             monitor.pathUpdateHandler = { path in
                 if once.claim() { continuation.resume(returning: path.status) }
             }
@@ -372,15 +377,4 @@ nonisolated final class ProgressReading: @unchecked Sendable {
     }
 }
 
-private nonisolated final class OnceFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var claimed = false
 
-    func claim() -> Bool {
-        lock.withLock {
-            guard !claimed else { return false }
-            claimed = true
-            return true
-        }
-    }
-}

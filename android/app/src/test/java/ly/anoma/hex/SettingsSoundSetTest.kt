@@ -27,7 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Оформление › Звук нажатия › Звук: a choice sounds its sample, is kept and marked — and the page stays
+/** Labs › Keyboard › Key click volume › Звук: a choice sounds its sample, is kept and marked — and the page stays
  * open to try the sets against each other, closed by back alone. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "en")
@@ -57,7 +57,9 @@ class SettingsSoundSetTest {
             })
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Appearance").performScrollTo().performClick()
+        // The set is chosen from Labs › Keyboard › Key click volume's block (Hex RU: our click settings live in
+        // upstream Hex's row, no second screen of our own).
+        compose.onNodeWithText("Labs").performScrollTo().performClick()
         compose.onNodeWithText("Sound").performScrollTo()
         compose.waitForIdle()
         compose.onNodeWithText("Sound").performClick()
@@ -81,9 +83,9 @@ class SettingsSoundSetTest {
         assertTrue(pool.wasPathPlayed(letter))
         // Each tap felt as a key press: the keys' own haptic road asked of the vibrator, once a choice.
         assertEquals(3, TapCounts.asked.get())
-        // Back alone closes the page, onto Оформление again.
+        // Back alone closes the page, onto Labs again.
         compose.runOnUiThread { compose.activity.onBackPressed() }
         compose.waitForIdle()
-        compose.onNodeWithText("Keyboard background").assertExists()
+        compose.onNodeWithText("Key click volume").assertExists()
     }
 }

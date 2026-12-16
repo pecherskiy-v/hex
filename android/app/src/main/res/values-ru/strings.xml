@@ -1,4 +1,5 @@
-<resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Русский. Названия продуктов (Hex RU, Fluid Speech Pro) не переводятся; пути в настройках
          Android — как в русской версии Android. -->
     <string name="app_name">Hex RU</string>
@@ -8,7 +9,6 @@
     <!-- Подпись строки настроек: три строки целиком, а где больше — две и эта ссылка на остальные. -->
     <string name="note_more">Подробнее</string>
     <string name="note_less">Свернуть</string>
-
     <!-- Настройка -->
     <string name="setup_on_device" formatted="false">100% на устройстве</string>
     <string name="setup_welcome_title">Говорите, а не печатайте,\nв любом приложении.</string>
@@ -59,7 +59,6 @@
     <string name="setup_model_retry">Повторить</string>
     <string name="setup_model_details">Подробнее</string>
     <string name="setup_model_hide">Скрыть</string>
-
     <!-- Настройки › Диктовка › Fluid Speech Pro: модель на устройстве, скачивается из выбранного манифеста или
          копируется на телефон вручную. -->
     <string name="dictation_model_fluid">Fluid Speech Pro</string>
@@ -99,7 +98,6 @@
     <string name="dictation_model_source_hint">Адрес манифеста, например https://example.com/models/manifest.json — пусто для стандартного</string>
     <string name="dictation_model_source_default">Используется %1$s</string>
     <string name="dictation_model_notification_channel">Загрузка модели</string>
-
     <!-- Главный экран -->
     <string name="home_ready">Готово</string>
     <!-- Карточка наверху главного экрана, пока файлы модели не скачаны и загрузка не идёт: одна кнопка, а во
@@ -122,7 +120,6 @@
     <string name="home_clear">Очистить</string>
     <string name="home_keyboard_settings">Настройки клавиатуры</string>
     <string name="home_run_setup">Пройти настройку заново</string>
-
     <!-- Настройки -->
     <string name="settings_dictation">Диктовка</string>
     <string name="settings_keyboard">Клавиатура</string>
@@ -154,6 +151,7 @@
     </plurals>
     <string name="settings_clean">Убирать лишнее из речи</string>
     <string name="settings_clean_detail">Убирает слова-паразиты, повторы и исправленные слова</string>
+    <string name="settings_clean_unavailable">Доступно для английского, испанского, немецкого и норвежского</string>
     <string name="dictation_vocabulary">Свой словарь</string>
     <string name="dictation_vocabulary_detail">Пишите имена и термины по-своему</string>
     <string name="dictation_vocabulary_hint">По одному имени или термину в строке</string>
@@ -263,6 +261,10 @@
     <string name="settings_privacy_lab_touch">Среднее место, где вы касаетесь каждой клавиши. «Удалить выученное Hex» в экспериментах убирает это.</string>
     <string name="settings_privacy_lab_clipboard">Читает то, что вы копируете, и хранит последние 20 текстов, каждый — час, если его не закрепить; пропускает текст, помеченный приложением как чувствительный, и всё, скопированное при открытом поле пароля. Выключение удаляет их.</string>
     <string name="settings_privacy_lab_words">Слова из файла, который вы выбрали для импорта. Выключение останавливает подсказки; «Убрать импортированные слова» удаляет их.</string>
+    <string name="settings_privacy_lab_fast_taps">Одно число — насколько свободнее читаются быстрые нажатия; оно подстраивается по отменённым автозаменам и выбранным исправлениям. Выключение или «Удалить то, чему научился Hex» в Лаборатории сбрасывает его.</string>
+    <string name="settings_privacy_lab_learned">Слова, которые вы оставляете как напечатали, добавляются в пользовательский словарь Android, который могут читать и другие клавиатуры. Удаляйте их там или нажмите на строку, которую Hex показывает, когда добавляет слово; удаление Hex их не удаляет.</string>
+    <string name="settings_privacy_speech_recognizer">«Распознавание речи для приложений» в Лаборатории диктует на этом телефоне, когда приложение просит у системы распознавания речи Android именно Hex, и передаёт текст этому приложению, которое обращается с ним по своей политике. Hex не хранит ни записи, ни копии.</string>
+    <string name="settings_privacy_speech_requests">«Отвечать на голосовые запросы приложений» в Лаборатории диктует на этом телефоне, когда приложение или другая клавиатура просит голосовой ввод, и передаёт текст этому приложению, которое обращается с ним по своей политике. Hex не хранит ни записи, ни копии.</string>
     <string name="settings_privacy_feedback">«Сообщить о проблеме» ничего никуда не отправляет: оно копирует сведения, чтобы вы сами вставили их в публичный issue на GitHub, и открывает GitHub в браузере. В сведениях — версии, модель телефона и версия Android, состояние модели распознавания и основные настройки клавиатуры; текст диктовок, история, записи, словарь, буфер обмена и адреса серверов туда не попадают никогда.</string>
     <string name="settings_privacy_updates"></string>
     <!-- Настройки › Приватность › проверка новой версии оригинального Hex (базы Hex RU). -->
@@ -302,16 +304,33 @@
     <string name="signature_default">Отправлено из Hex RU</string>
     <string name="signature_one_line">Подпись должна быть одной строкой</string>
     <string name="signature_too_long">Не больше 200 символов</string>
+    <string name="signature_same_line">Добавлять в ту же строку</string>
     <string name="letter_symbols">Символы на буквенных клавишах</string>
     <string name="letter_symbols_detail">Удерживайте букву, чтобы ввести символ — например, удержание m даёт ?</string>
     <string name="number_row">Ряд цифр</string>
     <string name="number_row_detail">Показывает 1–0 над буквами</string>
     <string name="local_currency">Местная валюта</string>
     <string name="local_currency_detail">Валюта вашего региона на странице ?123 и при удержании d — вместо $</string>
+    <string name="tools_between_words">Инструменты клавиатуры между словами</string>
+    <string name="tools_between_words_detail">После конца предложения панель показывает инструменты верхней строки вместо слов для начала следующего, а кнопка в начале панели меняет подсказки на инструменты. При вводе слова возвращаются.</string>
     <string name="smart_quotes">Типографские кавычки</string>
     <string name="smart_quotes_detail">Вместо \' и \" вводит ’ ‘ “ ”</string>
     <string name="swipe_delete_letters">Удалять слова, набранные жестом, по буквам</string>
     <string name="swipe_delete_letters_detail">Delete после жеста убирает одну букву, а не слово целиком</string>
+    <string name="hold_delay">Задержка удержания</string>
+    <string name="hold_delay_detail">Сколько удерживать клавишу, пока не появятся диакритика и символы или не сработает удержание пробела</string>
+    <string name="hold_delay_very_short">Очень короткая</string>
+    <string name="hold_delay_short">Короткая</string>
+    <string name="hold_delay_default">По умолчанию</string>
+    <string name="hold_delay_long">Длинная</string>
+    <string name="hold_delay_custom">Своя</string>
+    <string name="hold_delay_millis">%d мс</string>
+    <string name="emoji_search">Поиск эмодзи</string>
+    <string name="emoji_search_detail">Добавляет строку поиска в панель эмодзи: введите английское слово, например «laugh», чтобы найти эмодзи</string>
+    <string name="emoji_favourites">Избранные эмодзи</string>
+    <string name="emoji_favourites_detail">Ряд над панелью эмодзи: сначала закреплённые вами эмодзи, затем самые используемые. Удерживайте эмодзи в ряду, чтобы закрепить или открепить его</string>
+    <string name="emoji_favourites_hold_pin">%1$s, удерживайте, чтобы закрепить</string>
+    <string name="emoji_favourites_hold_unpin">%1$s, в избранном, удерживайте, чтобы открепить</string>
     <string name="imported_words">Слова SwiftKey</string>
     <string name="imported_words_detail">Предлагает слова, которым SwiftKey научился у вас, из его выгрузки. Хранится на этом телефоне.</string>
     <string name="imported_words_import">Импортировать слова…</string>
@@ -344,8 +363,38 @@
         <item quantity="many">Импортировано: %s слов</item>
         <item quantity="other">Импортировано: %s слов</item>
     </plurals>
+    <string name="delete_words">Удалять слова при удержании</string>
+    <string name="delete_words_detail">Удерживаемая «Удалить» стирает слова целиком, тем быстрее, чем дольше вы её держите</string>
+    <string name="delete_words_delay">Начальная задержка</string>
+    <string name="delete_words_delay_ms">%1$d мс</string>
+    <string name="delete_words_speedup">Ускорение</string>
+    <string name="delete_words_speedup_percent">%1$d%%</string>
     <string name="marks_take_fix_space">Знаки после автоисправления</string>
     <string name="marks_take_fix_space_detail">Точка или запятая сразу после автоисправления ставится вплотную к слову</string>
+    <string name="marks_keep_space">Пробел после знаков препинания</string>
+    <string name="marks_keep_space_detail">Запятая или точка сразу после выбранного слова ставится вплотную к нему, а за ней пробел</string>
+    <string name="hold_click">Щелчок при открытии удержания</string>
+    <string name="hold_click_detail">Когда вибрация включена, удерживаемая клавиша щёлкает, как только появляются её символы или диакритика</string>
+    <string name="slide_ticks">Отклик при сдвиге</string>
+    <string name="slide_ticks_detail">Когда вибрация включена, сдвиг по пробелу даёт отклик на каждый символ, на который сдвинулся курсор, а сдвиг от «Удалить» — на каждое выделенное слово</string>
+    <string name="closing_quote_takes_space">Закрывающая кавычка забирает пробел</string>
+    <string name="closing_quote_takes_space_detail">Закрывающая кавычка, введённая при открытой кавычке, ставится вплотную к предыдущему слову</string>
+    <string name="swiftkey_layout">Раскладка SwiftKey</string>
+    <string name="swiftkey_layout_detail">Символы при удержании, нижний ряд и страницы символов как в SwiftKey; удерживайте запятую, чтобы говорить</string>
+    <string name="compact_german">Компактная немецкая раскладка</string>
+    <string name="compact_german_detail">Немецкая QWERTZ без клавиш ü, ö и ä; удерживайте a, o или u, чтобы их ввести</string>
+    <string name="hungarian_qwerty">Венгерская раскладка QWERTY</string>
+    <string name="hungarian_qwerty_detail">Венгерский на QWERTY вместо QWERTZ, с той же диакритикой при удержании</string>
+    <string name="arabic_layout">Арабская раскладка</string>
+    <string name="arabic_layout_detail">Добавляет العربية в Клавиатура › Раскладка клавиатуры, с арабскими клавишами Apple; буквы вводятся как нажаты (модели ввода пока нет)</string>
+    <string name="learn_words">Запоминать новые слова</string>
+    <string name="learn_words_detail">Слово, которое вы оставляете как напечатали и которого нет ни в одном словаре, попадает в ваш пользовательский словарь</string>
+    <string name="fast_taps">Свободнее читать быстрые нажатия</string>
+    <string name="fast_taps_detail">Читает быстрые нажатия с бо́льшим запасом вокруг каждой клавиши. Подстраивается на этом телефоне по отменённым автозаменам и выбранным исправлениям.</string>
+    <string name="letter_spaces">Буквы над пробелом как пробелы</string>
+    <string name="letter_spaces_detail">Буква, нажатая прямо над пробелом, может считаться пропущенным пробелом, даже несколько раз в одном слове</string>
+    <string name="shifted_words">Слово со сдвигом на клавишу</string>
+    <string name="shifted_words_detail">Слово, набранное всей рукой на одну клавишу в сторону, всё равно может быть прочитано как задуманное</string>
     <string name="adaptive_touch">Адаптивное касание</string>
     <string name="adaptive_touch_detail">Запоминает, где вы касаетесь каждой клавиши. Хранится на этом телефоне и сохраняет только средние значения, никогда — то, что вы печатаете.</string>
     <string name="adaptive_touch_learning">Обучение: %1$d из %2$d касаний</string>
@@ -355,12 +404,25 @@
     <string name="adaptive_touch_reset_action">Сбросить</string>
     <string name="clipboard_history">История буфера обмена</string>
     <string name="clipboard_history_detail">Читает то, что вы копируете, и хранит последние 20 текстов на этом телефоне, каждый — час, если его не закрепить. Пропускает текст, помеченный приложением как чувствительный. Выключение удаляет их.</string>
+    <string name="offer_copied">Предлагать только что скопированное</string>
+    <string name="offer_copied_detail">Когда включены история буфера обмена и инструменты клавиатуры, текст, скопированный за последние 2 минуты, один раз появляется в панели пустого поля. Нажмите, чтобы ввести его, или ✕, чтобы скрыть.</string>
     <string name="password_manager_suggestions">Подсказки менеджера паролей</string>
     <string name="password_manager_suggestions_detail">Показывает логины, коды и карты из вашего автозаполнения в полосе подсказок</string>
     <string name="voice_only_mode">Режим «только голос»</string>
-    <string name="voice_only_detail">Позволяет переключиться на Hex лишь для диктовки с другой клавиатуры, а потом вернуться обратно</string>
+    <string name="voice_only_detail">Позволяет переключиться на Hex только для диктовки с другой клавиатуры, например Gboard, и затем вернуться. Выберите «Только голос» в переключателе клавиатур Android; если его нет в списке, отметьте его под Hex в настройках экранной клавиатуры Android.</string>
+    <string name="speech_requests">Отвечать на голосовые запросы приложений</string>
+    <string name="speech_requests_detail">Когда микрофон другой клавиатуры, например SwiftKey, или приложение просит у Android голосовой ввод, Hex слушает и возвращает текст. В первый раз Android спросит, какое приложение использовать: выберите Hex и «Всегда». Микрофон Gboard не обращается к Android и остаётся с голосовым вводом Google: вместо этого используйте режим «Только голос» выше.</string>
     <string name="voice_bar_from_menu">Голосовая полоса из меню Hex</string>
     <string name="voice_bar_from_menu_detail">Добавляет «Только голос» в меню Hex: клавиши сворачиваются в небольшую полосу диктовки в том же поле</string>
+    <string name="voice_bar_first">Открывать как голосовую панель</string>
+    <string name="voice_bar_first_detail">Когда включена голосовая панель из меню Hex, клавиатура открывается как небольшая панель диктовки. «Показать клавиатуру» возвращает клавиши, пока клавиатура не закроется. В полях пароля клавиши показываются всегда.</string>
+    <string name="hardware_keyboard">Физическая клавиатура</string>
+    <string name="hardware_keyboard_detail">Когда подключена клавиатура Bluetooth или USB, оставляет панель с микрофоном и подсказками вместо того, чтобы скрывать клавиатуру, и исправляет то, что вы на ней печатаете. Ctrl+Space — диктовка</string>
+    <string name="recent_languages_first">Недавние языки первыми</string>
+    <string name="recent_languages_first_detail">Показывает языки, недавно выбранные в меню Hex, первыми после «Автоматически»</string>
+    <string name="custom_height">Своя высота</string>
+    <string name="custom_height_detail" formatted="false">Задаёт высоту клавиш с шагом 1% вместо шагов «Высоты», чтобы точно совпасть с другой клавиатурой</string>
+    <string name="custom_height_percent">%1$d%%</string>
     <string name="volume_in_menu">Громкость в меню Hex</string>
     <string name="volume_in_menu_detail">Добавляет «Громкость» в меню Hex: открываются настройки громкости телефона</string>
     <string name="theme">Тема</string>
@@ -389,6 +451,43 @@
     <string name="background_photo_failed_write">не удалось сохранить копию</string>
     <string name="background_dim">Затемнение</string>
     <string name="background_blur">Размытие</string>
+    <string name="key_colors">Цвета клавиш</string>
+    <string name="key_colors_replace">Выбранный цвет заменяет цвета клавиш темы; «Автоматически» оставляет цвета темы</string>
+    <string name="key_color">Цвет</string>
+    <string name="key_borders">Рамки клавиш</string>
+    <string name="key_borders_detail">Рисует рамку вокруг каждой клавиши</string>
+    <string name="key_corner">Скругление углов</string>
+    <string name="letter_size">Размер букв</string>
+    <string name="letter_size_detail">Буквы, символы на ?123 и =\&lt;, служебные клавиши и подсказки в углах</string>
+    <string name="digit_size">Размер цифр</string>
+    <string name="digit_size_detail">Цифровой ряд 1–0 над буквами и цифровые поля (телефон, PIN)</string>
+    <string name="key_hints">Подсказки в углах</string>
+    <string name="key_hints_detail">Мелкие цифры и символы в углах клавиш</string>
+    <string name="key_sound">Звук нажатия</string>
+    <string name="key_sound_detail">Собственный щелчок клавиш Hex на громкости ниже</string>
+    <string name="key_sound_vibrate">Щелчок в режиме вибрации</string>
+    <string name="key_sound_vibrate_detail">Щелчок звучит и в режиме вибровызова; в полностью беззвучном режиме и в «Не беспокоить» без звуков клавиши молчат</string>
+    <string name="sound_set">Звук</string>
+    <string name="sound_set_click">Щелчок</string>
+    <string name="sound_set_soft">Мягкий</string>
+    <string name="sound_set_mechanical">Механическая клавиатура</string>
+    <string name="sound_set_typewriter">Пишущая машинка</string>
+    <string name="sound_set_bubble">Пузырёк</string>
+    <string name="sound_set_drop">Капля</string>
+    <string name="sound_volume">Громкость звука</string>
+    <string name="haptic_strength">Сила вибрации</string>
+    <string name="one_handed">Клавиатура одной рукой</string>
+    <string name="one_handed_detail">Сужает клавиатуру и прижимает её к краю экрана; стрелка рядом возвращает обычную ширину</string>
+    <string name="one_hand_off">Выкл</string>
+    <string name="one_hand_left">Влево</string>
+    <string name="one_hand_right">Вправо</string>
+    <string name="one_hand_restore">Вернуть полную клавиатуру</string>
+    <string name="key_color_black">Чёрный</string>
+    <string name="key_color_white">Белый</string>
+    <string name="key_color_navy">Тёмно-синий</string>
+    <string name="key_color_forest">Лесной</string>
+    <string name="key_color_ember">Тлеющий</string>
+    <string name="key_color_burgundy">Бордовый</string>
     <string name="key_shape_plain">Обычная</string>
     <string name="key_shape_circle">Круг</string>
     <string name="key_shape_square">Скруглённый квадрат</string>
@@ -433,43 +532,6 @@
     <string name="own_holds_problem_long">Каждый вариант — до %1$d знаков</string>
     <string name="own_holds_remove_confirm_title">Убрать удержания клавиши %1$s?</string>
     <string name="own_holds_remove_confirm_text">%1$s. Чтобы снова пользоваться ими, их придётся ввести заново.</string>
-    <string name="key_colors">Цвета клавиш</string>
-    <string name="key_colors_replace">Выбранный цвет заменяет цвета клавиш темы; «Автоматически» оставляет цвета темы</string>
-    <string name="key_color">Цвет</string>
-    <string name="key_borders">Рамки клавиш</string>
-    <string name="key_borders_detail">Рисует рамку вокруг каждой клавиши</string>
-    <string name="key_corner">Скругление углов</string>
-    <string name="letter_size">Размер букв</string>
-    <string name="letter_size_detail">Буквы, символы на ?123 и =\&lt;, служебные клавиши и подсказки в углах</string>
-    <string name="digit_size">Размер цифр</string>
-    <string name="digit_size_detail">Цифровой ряд 1–0 над буквами и цифровые поля (телефон, PIN)</string>
-    <string name="key_hints">Подсказки в углах</string>
-    <string name="key_hints_detail">Мелкие цифры и символы в углах клавиш</string>
-    <string name="key_sound">Звук нажатия</string>
-    <string name="key_sound_detail">Собственный щелчок клавиш Hex на громкости ниже</string>
-    <string name="key_sound_vibrate">Щелчок в режиме вибрации</string>
-    <string name="key_sound_vibrate_detail">Щелчок звучит и в режиме вибровызова; в полностью беззвучном режиме и в «Не беспокоить» без звуков клавиши молчат</string>
-    <string name="sound_set">Звук</string>
-    <string name="sound_set_click">Щелчок</string>
-    <string name="sound_set_soft">Мягкий</string>
-    <string name="sound_set_mechanical">Механическая клавиатура</string>
-    <string name="sound_set_typewriter">Пишущая машинка</string>
-    <string name="sound_set_bubble">Пузырёк</string>
-    <string name="sound_set_drop">Капля</string>
-    <string name="sound_volume">Громкость звука</string>
-    <string name="haptic_strength">Сила вибрации</string>
-    <string name="one_handed">Клавиатура одной рукой</string>
-    <string name="one_handed_detail">Сужает клавиатуру и прижимает её к краю экрана; стрелка рядом возвращает обычную ширину</string>
-    <string name="one_hand_off">Выкл</string>
-    <string name="one_hand_left">Влево</string>
-    <string name="one_hand_right">Вправо</string>
-    <string name="one_hand_restore">Вернуть полную клавиатуру</string>
-    <string name="key_color_black">Чёрный</string>
-    <string name="key_color_white">Белый</string>
-    <string name="key_color_navy">Тёмно-синий</string>
-    <string name="key_color_forest">Лесной</string>
-    <string name="key_color_ember">Тлеющий</string>
-    <string name="key_color_burgundy">Бордовый</string>
     <string name="test_keyboard_on_home">Проверка клавиатуры на главном экране</string>
     <string name="test_keyboard_on_home_detail">Ставит поле «Проверить клавиатуру» на главный экран вместо страницы «Клавиатура»</string>
     <string name="words_open_label">Добавить в Hex</string>
@@ -588,7 +650,26 @@
     <string name="words_refused_bad_version">Hex не открыл этот файл: его версия непонятна Hex.</string>
     <string name="words_refused_cant_open">Hex не смог открыть этот файл.</string>
     <string name="quick_dictation">Диктовка из быстрых настроек</string>
+    <string name="speech_recognizer">Распознавание речи для приложений</string>
+    <string name="speech_recognizer_detail">Приложения, которые используют распознавание речи Android, например голосовой ассистент или приложение для умных очков, могут использовать Hex вместо Google. Hex слушает, пока вы не закончите говорить, через Bluetooth-гарнитуру, если она подключена, даже при выключенном экране, и возвращает текст. Выберите Hex в этом приложении или как голосовой ввод телефона, если Android это предлагает. Микрофон Gboard не обращается к Android и остаётся с голосовым вводом Google: чтобы диктовать с Hex, пока Gboard печатает, включите режим «Только голос» в разделе «Клавиатура» ниже.</string>
     <string name="quick_dictation_detail">Добавляет плитку Hex в быстрые настройки. Нажмите её в любом приложении, скажите что нужно — и Hex скопирует текст, чтобы вы его вставили. Для приложений, где Hex не может быть вашей клавиатурой, например рабочих.</string>
+    <string name="dictation_sounds">Звуки диктовки</string>
+    <string name="dictation_sounds_detail">Звук, когда Hex начинает слушать, когда вы заканчиваете, отменяете и когда диктовка не удаётся, и ещё один, когда медленный текст готов. В беззвучном режиме и режиме вибрации они не звучат.</string>
+    <string name="dictation_sound">Звук</string>
+    <string name="dictation_sound_classic">Классические клавиши</string>
+    <string name="dictation_sound_classic_detail">Два щелчка на старте, шорох на остановке</string>
+    <string name="dictation_sound_signature">Калимба</string>
+    <string name="dictation_sound_signature_detail">Мотив калимбы, который поднимается и возвращается домой</string>
+    <string name="dictation_sound_click">Щелчки</string>
+    <string name="dictation_sound_click_detail">Щелчки механических клавиш</string>
+    <string name="dictation_sound_soft">Мягкий тон</string>
+    <string name="dictation_sound_soft_detail">Тёплые округлые сигналы</string>
+    <string name="dictation_sound_wood">Дерево</string>
+    <string name="dictation_sound_wood_detail">Мягкая маримба и полые деревянные бруски</string>
+    <string name="dictation_sound_analog">Тёплый синтезатор</string>
+    <string name="dictation_sound_analog_detail">Мягкий аналоговый синтезатор</string>
+    <string name="dictation_sound_thock">Thock</string>
+    <string name="dictation_sound_thock_detail">Глубокий, бархатный звук клавиши</string>
     <string name="quick_tile">Диктовка Hex</string>
     <string name="quick_hint">Скажите и нажмите «Завершить диктовку»</string>
     <string name="quick_copied">Скопировано. Вставьте там, где вы печатали.</string>
@@ -724,4 +805,49 @@
     <string name="bubble_notification_text">Нажмите на кнопку, чтобы надиктовать. Удерживайте — меню.</string>
     <string name="bubble_notification_remove">Убрать</string>
     <string name="bubble_menu_remove">Отключить кнопку</string>
+    <!-- Исходный Hex: Лаборатория › Диктовка (быстрая английская, подбор модели, определение языка), Настройки ›
+         Диктовка › Переводить сказанное, Лаборатория › Клавиатура › Удержание пробела, Инструменты, громкость щелчка,
+         сила вибрации. -->
+    <string name="language_list_separator">", "</string>
+    <string name="settings_translate">Переводить сказанное</string>
+    <string name="settings_translate_detail">Говорите по-испански, Hex пишет по-английски</string>
+    <string name="settings_translate_heard">Испанскую речь Hex пишет по-английски, другие языки — как сказано</string>
+    <string name="settings_translate_needs_spanish">Только с испанского на английский. Чтобы включить, выберите язык диктовки Español</string>
+    <string name="fast_english">Быстрая диктовка на английском</string>
+    <string name="fast_english_detail">В несколько раз быстрее после разовой загрузки %1$d МБ. Другие языки не меняются.</string>
+    <string name="fast_english_download">Загрузить %1$d МБ</string>
+    <string name="fast_english_loading">Загрузка %1$d МБ · %2$d%%</string>
+    <string name="fast_english_ready">Готово · %1$d МБ</string>
+    <string name="fast_english_delete">Удалить загрузку</string>
+    <string name="fast_english_stopped">Загрузка остановлена</string>
+    <string name="fast_english_no_connection">Нет подключения</string>
+    <string name="fast_english_no_space">Недостаточно места</string>
+    <string name="fast_english_waiting_wifi">%1$d МБ. Начнётся сама по Wi-Fi.</string>
+    <string name="pick_model">Подобрать английскую модель для этого телефона</string>
+    <string name="pick_model_detail">Если диктовка на английском здесь медленная, Hex загрузит быструю английскую модель (%1$d МБ) по Wi-Fi и будет использовать её.</string>
+    <string name="listen_for_language">Автоматически определять язык на слух</string>
+    <string name="listen_for_language_detail">Диктует на том языке, на котором вы говорите, из языков вашей клавиатуры и телефона.</string>
+    <string name="keyboard_tools">Инструменты клавиатуры</string>
+    <string name="keyboard_tools_detail">Панель инструментов над клавиатурой: эмодзи, вставка, буфер обмена, настройки, отмена, стрелки курсора и режим переводчика — в выбранном ниже порядке</string>
+    <string name="hold_space">Удержание пробела</string>
+    <string name="hold_space_detail">Что делает неподвижное удержание пробела; сдвиг пальца по-прежнему перемещает курсор</string>
+    <string name="hold_space_languages">Сменить язык</string>
+    <string name="hold_space_languages_detail">При удержании открывается список языков диктовки, как раньше</string>
+    <string name="hold_space_cursor_choice">Перемещать курсор</string>
+    <string name="hold_space_cursor_detail_choice">Пока вы удерживаете клавишу, она работает как тачпад. Язык меняется в меню Hex</string>
+    <string name="hold_space_dictation">Диктовать</string>
+    <string name="hold_space_dictation_detail">Hex слушает, пока вы удерживаете клавишу, и пишет, когда вы её отпускаете</string>
+    <string name="key_click_volume">Громкость щелчка клавиш</string>
+    <string name="key_click_volume_detail">Воспроизводит щелчок клавиш с заданной вами громкостью вместо громкости телефона. Учитывает звуки при касании</string>
+    <string name="key_click_volume_percent">%1$d%%</string>
+    <string name="key_vibration">Сила вибрации клавиш</string>
+    <string name="key_vibration_detail">Вибрирует при нажатии клавиш с заданной вами силой вместо силы телефона. Учитывает вибрацию Hex и виброотклик системы</string>
+    <string name="key_vibration_unsupported">Этот телефон не умеет менять силу вибрации, поэтому клавиши оставляют обычный отклик</string>
+    <string name="key_vibration_percent">%1$d%%</string>
+    <string name="model_use_mobile_data">Через мобильный интернет</string>
+    <string name="model_try_again">Повторить</string>
+    <string name="dictation_local_parakeet_name">Parakeet (только английский)</string>
+    <string name="dictation_local_parakeet_detail">Только английский, быстрая модель исходного Hex</string>
+    <string name="key_click_volume_sound_off">Выключен «Звук нажатия» в Оформлении, поэтому на любой громкости ничего не звучит.</string>
+    <string name="key_vibration_haptics_off">Выключена «Вибрация» в Оформлении, поэтому клавиши не вибрируют на любой силе.</string>
 </resources>

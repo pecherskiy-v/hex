@@ -67,10 +67,10 @@ struct TranslateDictationRow: View {
             Toggle(isOn: Binding(get: { enabled }, set: turn)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Translate what I say")
-                        .font(.system(size: 15, weight: .regular))
+                        .font(.body)
                         .foregroundStyle(HexTheme.textBase)
                     Text("Speak one language, insert another")
-                        .font(.system(size: 12))
+                        .font(.footnote)
                         .foregroundStyle(HexTheme.textMuted)
                 }
             }
@@ -86,8 +86,8 @@ struct TranslateDictationRow: View {
                         .font(.system(size: 12)).foregroundStyle(HexTheme.textMuted)
                 }
                 HStack {
-                    Text("Insert in")
-                        .font(.system(size: 13))
+                    Text("Translate to")
+                        .font(.subheadline)
                         .foregroundStyle(HexTheme.textMuted)
                     Spacer()
                     Menu {
@@ -105,7 +105,7 @@ struct TranslateDictationRow: View {
                     } label: {
                         SettingsMenuValue(value: name(of: Locale.Language(identifier: target)))
                     }
-                    .accessibilityLabel("Insert in")
+                    .accessibilityLabel("Translate to")
                 }
 
                 state
@@ -159,7 +159,7 @@ struct TranslateDictationRow: View {
                     }
                     downloadButton(for: pair, again: false)
                 case .unsupported:
-                    note("Apple can't translate between these languages.")
+                    note("Apple can't translate \(name(of: pair.source)) to \(name(of: pair.target)) on this iPhone. Pick another language.")
                 default:
                     EmptyView()
                 }
@@ -173,13 +173,13 @@ struct TranslateDictationRow: View {
 
     private func note(_ text: LocalizedStringKey) -> some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.footnote)
             .foregroundStyle(HexTheme.textMuted)
     }
 
     private func note(verbatim text: String) -> some View {
         Text(verbatim: text)
-            .font(.system(size: 12))
+            .font(.footnote)
             .foregroundStyle(HexTheme.textMuted)
     }
 
@@ -223,7 +223,7 @@ struct TranslateDictationRow: View {
         return Button(again ? "Download \(language) again" : "Download \(language)") {
             requestDownload(pair)
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(.subheadline.weight(.medium))
     }
 
     /// Asks Apple where the pair stands; after the person turned translation on or picked a

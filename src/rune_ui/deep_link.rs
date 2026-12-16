@@ -1,16 +1,46 @@
 //! Links that open the window on a page: `hex://labs`,
 //! `hex://labs/<feature>` (`hex labs link <feature>` prints it), and
 //! `hex://settings/<pane>` (`hex-test://` in a test build). A Labs link
-//! opens the store, on Turned on with `?tab=on`, on a chip with
+//! opens the store, on Enabled with `?tab=on`, on a chip with
 //! `?category=<id>`, searching with `?search=<words>`, and on a lab's group
-//! chip when it names one; it never turns a lab on. Story links live
-//! in `story_link`.
+//! chip when it names one; it never turns a lab on.
 
 use rune::Tx;
 
 use super::labs::LabsLink;
-use super::story_link::{MAX_LINK, percent_decode};
 use super::{Pane, Ui};
+
+/// Longer links are ignored: they come from outside Hex.
+const MAX_LINK: usize = 2048;
+
+/// The scheme this build registers: a test build's never opens the real Hex.
+pub(crate) fn scheme() -> &'static str {
+    if crate::app_paths::is_macos_test_build() {
+        "hex-test"
+    } else {
+        "hex"
+    }
+}
+
+fn percent_decode(segment: &str) -> Option<String> {
+    let bytes = segment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        if bytes[i] == b'%'
+            && let (Some(&high), Some(&low)) = (bytes.get(i + 1), bytes.get(i + 2))
+            && let (Some(high), Some(low)) = (hex(high), hex(low))
+        {
+            out.push((high * 16 + low) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
 
 /// Where a link opens the window.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,7 +73,7 @@ impl LabsLink {
 }
 
 /// The main panes a `hex://settings/<pane>` link names.
-const PANES: [(&str, Pane); 6] = [
+const PANES: &[(&str, Pane)] = &[
     ("general", Pane::General),
     ("output", Pane::Output),
     // Only while Labs › Modes editor shows it; otherwise `open` logs and
@@ -51,6 +81,8 @@ const PANES: [(&str, Pane); 6] = [
     ("modes", Pane::Modes),
     ("history", Pane::History),
     ("meetings", Pane::Meetings),
+    #[cfg(all(target_os = "macos", hex_capture))]
+    ("screenshots", Pane::Screenshots),
     ("voice-filter", Pane::VoiceFilter),
 ];
 
@@ -95,6 +127,9 @@ pub(crate) fn labs_link(scheme: &str, feature: crate::labs::Feature) -> String {
 /// Opens the window's page for `target`; the caller brings the window forward.
 pub(crate) fn open(ui: &mut Ui, target: Target, tx: &mut Tx) {
     match target {
+        Target::Labs(link) if link.lab.as_deref() == Some("meetings") => {
+            open(ui, Target::Settings("meetings".into()), tx);
+        }
         Target::Labs(link) => super::labs::reveal(ui, &link, tx),
         Target::Settings(name) => {
             let pane = PANES

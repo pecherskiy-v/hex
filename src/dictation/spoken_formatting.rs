@@ -2,9 +2,11 @@
 //! break", "new paragraph", "open quote", "close quote", and "quote" …
 //! "unquote" around words, #1167) become line breaks
 //! and quotation marks, in English and Spanish ("nuevo párrafo", "nueva
-//! línea", "abre comillas", …). Matching ignores case and Spanish accents
-//! and needs word boundaries, so "newline" or "new liner" stay as they are.
-//! The commas, periods, and spaces a model puts around a command go with it.
+//! línea", "abre comillas", …), and in Italian and "auto" dictations also
+//! Italian ("a capo", "nuovo paragrafo", "apri virgolette", …; #4059).
+//! Matching ignores case and accents and needs word boundaries, so
+//! "newline" or "new liner" stay as they are. The commas, periods, and
+//! spaces a model puts around a command go with it.
 
 #[derive(Clone, Copy)]
 enum Command {
@@ -28,8 +30,36 @@ const COMMANDS: &[(&[&str], Command)] = &[
     (&["cierra", "comillas"], Command::CloseQuote),
 ];
 
-/// `c` lowercased with Spanish accents dropped, as the phrase lists are
-/// written: "Párrafo" reads as "parrafo".
+/// The Italian phrases, read only in Italian and "auto" dictations. "a capo"
+/// is also "at the head of", so "a capo del team" stays as it is.
+const ITALIAN: &[(&[&str], Command)] = &[
+    (&["nuovo", "paragrafo"], Command::Break("\n\n")),
+    (&["nuova", "riga"], Command::Break("\n")),
+    (&["nuova", "linea"], Command::Break("\n")),
+    (&["vai", "a", "capo"], Command::Break("\n")),
+    (&["a", "capo"], Command::Break("\n")),
+    (&["apri", "virgolette"], Command::OpenQuote),
+    (&["aperte", "virgolette"], Command::OpenQuote),
+    (&["chiudi", "virgolette"], Command::CloseQuote),
+    (&["chiuse", "virgolette"], Command::CloseQuote),
+];
+
+/// Words after "a capo" that make it "at the head of" rather than a break.
+const HEAD_OF: &[&str] = &[
+    "di", "del", "della", "dello", "dell", "dei", "degli", "delle", "d",
+];
+
+/// Whether a dictation in `language` reads the phrases of `code`: that
+/// language ("it", "it-IT"), or "auto" and no language, which say nothing
+/// about it.
+pub(super) fn reads(language: &str, code: &str) -> bool {
+    let language = language.trim();
+    let primary = language.split(['-', '_']).next().unwrap_or_default();
+    language.is_empty() || language == "auto" || primary.eq_ignore_ascii_case(code)
+}
+
+/// `c` lowercased with Spanish and Italian accents dropped, as the phrase
+/// lists are written: "Párrafo" reads as "parrafo".
 pub(super) fn fold(c: char) -> char {
     let mut lower = c.to_lowercase();
     let lower = match (lower.next(), lower.next()) {
@@ -37,31 +67,56 @@ pub(super) fn fold(c: char) -> char {
         _ => c,
     };
     match lower {
-        'á' => 'a',
-        'é' => 'e',
-        'í' => 'i',
-        'ó' => 'o',
-        'ú' | 'ü' => 'u',
+        'á' | 'à' => 'a',
+        'é' | 'è' => 'e',
+        'í' | 'ì' => 'i',
+        'ó' | 'ò' => 'o',
+        'ú' | 'ù' | 'ü' => 'u',
         other => other,
     }
 }
 
-/// `transcript` with its spoken formatting phrases applied.
-pub fn apply(transcript: &str) -> String {
+/// `transcript`, dictated in `language`, with its spoken formatting phrases
+/// applied.
+pub fn apply(transcript: &str, language: &str) -> String {
+    apply_commands(transcript, true, reads(language, "it"))
+}
+
+/// Only an explicit, nonempty quote/end-quote pair; other commands stay literal.
+pub fn apply_paired_quotes(transcript: &str) -> String {
+    apply_commands(transcript, false, false)
+}
+
+fn apply_commands(transcript: &str, all_commands: bool, italian: bool) -> String {
     let chars: Vec<char> = transcript.chars().collect();
     let mut out = String::with_capacity(transcript.len());
     let mut index = 0;
     // Where the "unquote" closing an open "quote" starts.
-    let mut pending_unquote: Option<usize> = None;
+    let mut pending_unquote: Option<(usize, usize)> = None;
     while index < chars.len() {
-        let word_start = index == 0 || !chars[index - 1].is_alphanumeric();
-        if pending_unquote == Some(index) {
+        let word_start = index == 0
+            || !(chars[index - 1].is_alphanumeric()
+                || matches!(chars[index - 1], '-' | '\'' | '’'));
+        if let Some((start, end)) = pending_unquote
+            && start == index
+        {
             pending_unquote = None;
-            let end = index + "unquote".len();
+            // ASR may put the same sentence mark on the content and its
+            // closing command. Keep the content's mark inside the quote.
+            let end = if chars.get(end).is_some_and(|c| {
+                matches!(c, '.' | '?' | '!') && out.trim_end().ends_with(['.', '?', '!'])
+            }) {
+                end + 1
+            } else {
+                end
+            };
             index = emit(&mut out, Command::CloseQuote, &chars, end);
             continue;
         }
-        if word_start && let Some((command, end)) = command_at(&chars, index) {
+        if all_commands
+            && word_start
+            && let Some((command, end)) = command_at(&chars, index, italian)
+        {
             index = emit(&mut out, command, &chars, end);
             continue;
         }
@@ -81,8 +136,9 @@ pub fn apply(transcript: &str) -> String {
 }
 
 /// The command whose words start at `start`, and where they end.
-fn command_at(chars: &[char], start: usize) -> Option<(Command, usize)> {
-    COMMANDS.iter().find_map(|(words, command)| {
+fn command_at(chars: &[char], start: usize, italian: bool) -> Option<(Command, usize)> {
+    let italian = if italian { ITALIAN } else { &[] };
+    COMMANDS.iter().chain(italian).find_map(|(words, command)| {
         let mut position = start;
         for (number, word) in words.iter().enumerate() {
             if number > 0 {
@@ -105,8 +161,20 @@ fn command_at(chars: &[char], start: usize) -> Option<(Command, usize)> {
         let word_end = chars
             .get(position)
             .is_none_or(|next| !next.is_alphanumeric());
-        word_end.then_some((*command, position))
+        let head_of = words.ends_with(&["a", "capo"]) && head_of_follows(chars, position);
+        (word_end && !head_of).then_some((*command, position))
     })
+}
+
+/// Whether "di", "del", "dell'", … follows `from` on the same line.
+fn head_of_follows(chars: &[char], from: usize) -> bool {
+    let start = skip(chars, from, &[]);
+    let word: String = chars[start..]
+        .iter()
+        .take_while(|c| c.is_alphanumeric())
+        .map(|&c| fold(c))
+        .collect();
+    HEAD_OF.contains(&word.as_str())
 }
 
 /// Where the whole word `word` starting at `start` ends, if it is there.
@@ -126,20 +194,64 @@ fn word_at(chars: &[char], start: usize, word: &str) -> Option<usize> {
 
 /// Where the first whole-word "unquote" after `from` starts, when some words
 /// come between: "quote unquote experts" is a figure of speech, not a quote.
-fn unquote_after(chars: &[char], from: usize) -> Option<usize> {
-    let mut words_between = false;
-    for index in from..chars.len() {
-        let word_start = index == 0 || !chars[index - 1].is_alphanumeric();
-        if word_start && word_at(chars, index, "unquote").is_some() {
-            return words_between.then_some(index);
+fn unquote_after(chars: &[char], from: usize) -> Option<(usize, usize)> {
+    let mut words = 0;
+    let mut index = from;
+    while index < chars.len() {
+        if matches!(chars[index], '\n' | '\r') {
+            return None;
         }
-        words_between |= chars[index].is_alphanumeric();
+        if matches!(chars[index], '.' | '?' | '!') {
+            let close = skip(chars, index + 1, &[]);
+            return (words > 0)
+                .then(|| close_at(chars, close).map(|end| (close, end)))
+                .flatten();
+        }
+        if !chars[index].is_alphanumeric() {
+            index += 1;
+            continue;
+        }
+        // "the end quote" names a quote; it is not a spoken closing command.
+        if word_at(chars, index, "end").is_some()
+            && chars[from..index]
+                .iter()
+                .collect::<String>()
+                .split_whitespace()
+                .next_back()
+                .is_some_and(|word| word.eq_ignore_ascii_case("the"))
+        {
+            return None;
+        }
+        let close = close_at(chars, index);
+        if let Some(end) = close {
+            return (1..=12).contains(&words).then_some((index, end));
+        }
+        // Nested quote commands make the pairing ambiguous.
+        if word_at(chars, index, "quote").is_some() || words == 12 {
+            return None;
+        }
+        words += 1;
+        while index < chars.len()
+            && (chars[index].is_alphanumeric() || matches!(chars[index], '\'' | '’' | '-'))
+        {
+            index += 1;
+        }
     }
     None
 }
 
+fn close_at(chars: &[char], index: usize) -> Option<usize> {
+    word_at(chars, index, "unquote").or_else(|| {
+        let end = word_at(chars, index, "end")?;
+        let quote = skip(chars, end, &[]);
+        (quote > end)
+            .then(|| word_at(chars, quote, "quote"))
+            .flatten()
+    })
+}
+
 fn is_space(c: char) -> bool {
-    c.is_whitespace() && c != '\n'
+    c.is_whitespace() && !matches!(c, '\n' | '\r')
 }
 
 fn trim_end(out: &mut String, also: &[char]) {
@@ -180,7 +292,7 @@ fn emit(out: &mut String, command: Command, chars: &[char], end: usize) -> usize
                 out.push(' ');
             }
             out.push('"');
-            skip(chars, end, &[',', '.'])
+            skip(chars, end, &[',', '.', ':'])
         }
         Command::CloseQuote => {
             trim_end(out, &[',']);
@@ -196,7 +308,11 @@ fn emit(out: &mut String, command: Command, chars: &[char], end: usize) -> usize
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
+    use super::apply_paired_quotes;
+
+    fn apply(text: &str) -> String {
+        super::apply(text, "en")
+    }
 
     #[test]
     fn breaks_replace_their_phrases_and_the_punctuation_around_them() {
@@ -259,6 +375,27 @@ mod tests {
     }
 
     #[test]
+    fn italian_phrases_work_in_italian_and_auto_dictations() {
+        for language in ["it", "it-IT", "auto", ""] {
+            let apply = |text| super::apply(text, language);
+            assert_eq!(apply("Ciao. A capo. Come stai?"), "Ciao.\nCome stai?");
+            assert_eq!(apply("ciao, vai a capo, come stai"), "ciao\ncome stai");
+            assert_eq!(apply("Uno. Nuovo paragrafo. Due."), "Uno.\n\nDue.");
+            assert_eq!(apply("uno nuova riga due"), "uno\ndue");
+            assert_eq!(
+                apply("ha detto apri virgolette sì chiudi virgolette e poi"),
+                "ha detto \"sì\" e poi"
+            );
+            assert_eq!(apply("È a capo del team"), "È a capo del team");
+            assert_eq!(apply("a capo dell'ufficio"), "a capo dell'ufficio");
+            assert_eq!(apply("Ciao. New line. Grazie"), "Ciao.\nGrazie");
+        }
+        for language in ["en", "es", "pt-BR"] {
+            assert_eq!(super::apply("uno a capo due", language), "uno a capo due");
+        }
+    }
+
+    #[test]
     fn other_words_are_left_alone() {
         for text in [
             "comillas",
@@ -275,5 +412,51 @@ mod tests {
         ] {
             assert_eq!(apply(text), text);
         }
+    }
+    #[test]
+    fn paired_quotes_are_bounded_and_leave_other_commands_literal() {
+        for (raw, want) in [
+            ("quote weekly sync unquote", "\"weekly sync\""),
+            (
+                "They said quote, check the parser. Unquote.",
+                "They said \"check the parser.\"",
+            ),
+            ("quote: Parser ready end quote.", "\"Parser ready\"."),
+            ("quote, Parser ready, unquote,", "\"Parser ready\","),
+            ("quote Parser ready. end quote.", "\"Parser ready.\""),
+            ("quote are you ready? End quote.", "\"are you ready?\""),
+            ("quote stop! Unquote.", "\"stop!\""),
+            ("Quote weekly sync end quote.", "\"weekly sync\"."),
+            ("quote new line period unquote", "\"new line period\""),
+            (
+                "new line quote hello unquote period",
+                "new line \"hello\" period",
+            ),
+        ] {
+            assert_eq!(apply_paired_quotes(raw), want);
+        }
+        for raw in [
+            "Give me a quote before the end quote please",
+            "self-quote hello unquote",
+            "single-quote foo unquote",
+            "Send me a quote. Don't unquote that string.",
+            "quote hello\nworld unquote",
+            "quote hello.\rEnd quote.",
+            "quote hello end\rquote",
+            "quote hello. A new sentence unquote",
+            "quote",
+            "quote unquote",
+            "quote end quote",
+            "new line period",
+            "quote one two three four five six seven eight nine ten eleven twelve thirteen unquote",
+        ] {
+            assert_eq!(apply_paired_quotes(raw), raw);
+        }
+        assert_eq!(
+            apply_paired_quotes(
+                "quote one two three four five six seven eight nine ten eleven twelve unquote"
+            ),
+            "\"one two three four five six seven eight nine ten eleven twelve\""
+        );
     }
 }

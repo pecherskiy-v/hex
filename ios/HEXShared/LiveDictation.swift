@@ -72,7 +72,8 @@ nonisolated struct LiveTranscriptAccumulator {
 }
 
 /// Where live words come from while the keyboard records: Apple's speech recognition fed as
-/// the audio arrives today, the keyboard's speech model later. `append` takes the capture's
+/// the audio arrives, or the speech model in keyboard reading the recording so far again
+/// (Labs › Live words from the speech model, `ParakeetLiveTranscriber`). `append` takes the capture's
 /// 16-bit mono chunks; `stop` frees it at once and reports nothing more.
 @MainActor
 protocol LiveTranscriptSource: AnyObject {
@@ -126,7 +127,7 @@ nonisolated struct LiveDictationSettings {
 
     private let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = UserDefaults(suiteName: KeyboardBridge.appGroup)) {
+    init(defaults: UserDefaults? = KeyboardBridge.sharedDefaults) {
         self.defaults = defaults
     }
 

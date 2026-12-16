@@ -39,7 +39,7 @@ pub fn run(command: Option<&LabsCommand>) -> Result<()> {
         println!(
             "{}",
             crate::rune_ui::deep_link::labs_link(
-                crate::rune_ui::story_link::scheme(),
+                crate::rune_ui::deep_link::scheme(),
                 resolve(feature, Feature::shipped)?
             )
         );
@@ -49,7 +49,7 @@ pub fn run(command: Option<&LabsCommand>) -> Result<()> {
     let settings = AppSettings::read()?;
     let (name, on) = match command {
         None | Some(LabsCommand::List) => {
-            print!("{}", list(&settings));
+            print!("{}", list(&settings, live_typing_note));
             return Ok(());
         }
         #[cfg(target_os = "macos")]
@@ -62,6 +62,12 @@ pub fn run(command: Option<&LabsCommand>) -> Result<()> {
         return Ok(());
     }
     let feature = resolve(name, Feature::shipped)?;
+    if feature == Feature::UnifiedCapture && feature.card_owner() == Feature::Screenshots {
+        println!(
+            "Unified capture is built into Screenshots in dev builds. Use `hex labs on screenshots` or `hex labs off screenshots`."
+        );
+        return Ok(());
+    }
     if let Some(lock) = feature.managed() {
         return Err(eyre!(lock.refusal()));
     }
@@ -144,7 +150,11 @@ fn live_typing_note() -> Option<&'static str> {
 
 /// The feature `name` names, if this OS has it and `reaches` admits it.
 /// Features that left Labs: `hex labs` still knows their names.
-const GRADUATED: [(&str, &str); 24] = [
+const GRADUATED: [(&str, &str); 42] = [
+    (
+        "meetings",
+        "meetings graduated: turn on Meetings in the Meetings pane, or hex settings set meetings.enabled true",
+    ),
     (
         "custom-models",
         "custom-models graduated: adding a model file and models found on this computer are always on now",
@@ -241,6 +251,74 @@ const GRADUATED: [(&str, &str); 24] = [
         "api-browser-access",
         "api-browser-access was removed: the local API no longer allows cross-origin browser requests",
     ),
+    (
+        "dictate-while-annotating",
+        "dictate-while-annotating graduated: the dictation shortcut always dictates while an Annotate capture records now",
+    ),
+    (
+        "playground",
+        "playground was removed: use `hex app -- --list-scenes` and `--snap` for headless scene renders",
+    ),
+    (
+        "clean-up-what-i-say",
+        "clean-up-what-i-say graduated: Clean up what I say is on by default in Output, or hex settings set clean_up_what_i_say false",
+    ),
+    (
+        "clean-up-what-i-say-v2",
+        "clean-up-what-i-say-v2 graduated: Clean up what I say is on by default in Output, or hex settings set clean_up_what_i_say false",
+    ),
+    (
+        "screen-vocabulary",
+        "screen-vocabulary graduated: Words on screen is on by default in General › Advanced › Dictation on macOS, or hex settings set screen_vocabulary false",
+    ),
+    (
+        "learn-from-corrections",
+        "learn-from-corrections graduated: Learn from corrections is on by default in General › Advanced › Dictation on macOS, or hex settings set learn_from_corrections false",
+    ),
+    (
+        "speaker-names",
+        "speaker-names graduated: Speaker names is on by default in Meetings › Settings on macOS and Windows, or hex settings set meetings.speaker_names false",
+    ),
+    (
+        "live-chapters",
+        "live-chapters graduated: Live chapters is on by default in Meetings › Settings, or hex settings set meetings.live_chapters false",
+    ),
+    (
+        "transcript-edits",
+        "transcript-edits graduated: Select lines is always available on finished transcripts in Meetings now",
+    ),
+    (
+        "meeting-import",
+        "meeting-import graduated: Import audio… is always available in Meetings on macOS now",
+    ),
+    (
+        "failure-notices",
+        "failure-notices graduated: Failure notices are always on now, and a failed dictation says why beside the HUD",
+    ),
+    (
+        "confirm-long-cancels",
+        "confirm-long-cancels graduated: once a dictation has recorded for 5 seconds, cancelling takes two presses",
+    ),
+    (
+        "meeting-indicator-display",
+        "meeting-indicator-display graduated: a meeting capsule can be thrown to any display on macOS and Windows",
+    ),
+    (
+        "calendar-select-all",
+        "calendar-select-all graduated: Select all and Deselect all are in the Calendars menu in Meetings › Settings on macOS",
+    ),
+    (
+        "paste-last-picker",
+        "paste-last-picker graduated: on macOS, tap Paste Last for the newest dictation or annotation, or hold it to pick another",
+    ),
+    (
+        "sidebar-search",
+        "sidebar-search moved into new-settings-window: turn on New settings window, or hex labs on new-settings-window",
+    ),
+    (
+        "settings-rows",
+        "settings-rows is called new-settings-window now: hex labs on new-settings-window",
+    ),
 ];
 
 pub(super) fn resolve(name: &str, reaches: impl Fn(Feature) -> bool + Copy) -> Result<Feature> {
@@ -253,6 +331,7 @@ pub(super) fn resolve(name: &str, reaches: impl Fn(Feature) -> bool + Copy) -> R
             eyre!(
                 "unknown Labs feature {name:?}; this Hex has: {}",
                 Feature::available_where(reaches)
+                    .filter(|feature| feature.card_owner() == *feature)
                     .map(Feature::name)
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -260,21 +339,26 @@ pub(super) fn resolve(name: &str, reaches: impl Fn(Feature) -> bool + Copy) -> R
         })
 }
 
-fn list(settings: &AppSettings) -> String {
-    let width = Feature::available()
+/// The table `hex labs` prints. `live_typing_note` is read before the rows
+/// on the caller's thread: on macOS it asks the input sources, which answer
+/// only on the main thread, where `hex labs` runs.
+fn list(settings: &AppSettings, live_typing_note: impl FnOnce() -> Option<&'static str>) -> String {
+    let cards = || Feature::available().filter(|feature| feature.card_owner() == *feature);
+    let width = cards()
         .map(|feature| feature.name().len())
         .max()
         .unwrap_or_default();
+    let note = cards()
+        .any(|feature| feature == Feature::LiveTyping && feature.managed().is_none())
+        .then(live_typing_note)
+        .flatten()
+        .map(|note| format!(" ({note})"))
+        .unwrap_or_default();
     let mut out = String::new();
-    for feature in Feature::available() {
+    for feature in cards() {
         let on = feature.on(settings)
             || (feature == Feature::VoiceFilter
                 && crate::audio::hex_microphone::driver_bundle_installed());
-        let note = (feature == Feature::LiveTyping && feature.managed().is_none())
-            .then(live_typing_note)
-            .flatten()
-            .map(|note| format!(" ({note})"))
-            .unwrap_or_default();
         out.push_str(&format!(
             "{:<width$}  {:<7}  {:<8}  {}{note} (hex settings {})\n",
             feature.name(),
@@ -286,7 +370,11 @@ fn list(settings: &AppSettings) -> String {
                 "off"
             },
             feature.audience().name(),
-            feature.description(),
+            if feature == Feature::Screenshots && Feature::UnifiedCapture.card_owner() == feature {
+                "Use unified capture for screenshots and recordings. Set labs.screenshot_auto_close to close cards after five seconds"
+            } else {
+                feature.description()
+            },
             feature.settings_key(),
         ));
     }
@@ -297,4 +385,26 @@ fn list(settings: &AppSettings) -> String {
 pub fn run_retired_experiments() -> Result<()> {
     println!("Experiments are now Labs: hex labs, hex labs on|off <feature>");
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn only_dev_lists_screenshot_controls_as_one_lab() {
+    let settings = AppSettings::default();
+    // A test thread isn't the main thread the Live typing note is read on.
+    let dev = list(&settings, || None);
+    let _stable = crate::dev_build::pretend_stable();
+    let stable = list(&settings, || None);
+    for feature in [
+        Feature::Screenshots,
+        Feature::UnifiedCapture,
+        Feature::ScreenshotAutoClose,
+    ] {
+        let listed = |text: &str| {
+            text.lines()
+                .any(|line| line.split_whitespace().next() == Some(feature.name()))
+        };
+        assert!(listed(&stable), "{}", feature.name());
+        assert_eq!(listed(&dev), feature == Feature::Screenshots);
+    }
 }

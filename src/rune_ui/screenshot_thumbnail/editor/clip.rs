@@ -12,8 +12,11 @@ use crate::app_settings::{ExportSize, RecordingQuality};
 
 /// Frames along the filmstrip, read when the recording opens.
 pub(super) const FRAMES: usize = 12;
-/// Their long edge, in pixels.
-pub(super) const FRAME_PX: u32 = 960;
+/// Filmstrip frame long edge, in pixels (also used for 2×2 contact sheets).
+pub(crate) const FRAME_PX: u32 = 960;
+/// Full-resolution poster frame long edge for crisp Retina preview and zoom flight.
+#[cfg(target_os = "macos")]
+pub(super) const POSTER_PX: u32 = 2560;
 /// The filmstrip's height.
 pub(super) const STRIP_H: f32 = 44.0;
 /// Play and the playhead's time, left of the filmstrip.
@@ -56,6 +59,9 @@ pub(crate) struct Clip {
     pub(crate) duration_ms: u64,
     /// The filmstrip's frames and their times, in order.
     pub(crate) frames: Vec<(u64, Shot)>,
+    /// High-resolution first frame for crisp Retina preview & zoom flight
+    /// while `player` loads or sits at the start.
+    pub(crate) poster: Option<Shot>,
     pub(crate) words: Vec<Word>,
     /// The span kept, in ms.
     pub(crate) trim: [u64; 2],
@@ -68,10 +74,14 @@ pub(crate) struct Clip {
     pub(crate) playing: bool,
     /// The animation seconds the playhead last moved while playing.
     ticked: Option<f64>,
-    /// The movie itself, which plays over the frame once Play is pressed
-    /// (`live`). Headless runs have none and step the filmstrip instead.
+    /// The movie itself (`live`), which plays over the frame from the first
+    /// play or scrub (`moved`). Headless runs have none and step the
+    /// filmstrip instead.
     pub(crate) player: Option<rune::Player>,
     pub(crate) live: bool,
+    /// Played or scrubbed since it opened. Until then the frame is `poster`,
+    /// which is sharper than the still a paused player shows of its start.
+    pub(crate) moved: bool,
     /// The movie's size on disk, and its picture's in pixels (zero when
     /// unknown), for the export's estimate.
     pub(crate) bytes: u64,
@@ -89,6 +99,7 @@ impl Clip {
             movie,
             duration_ms,
             frames,
+            poster: None,
             words,
             trim: [0, duration_ms],
             holding: None,
@@ -98,14 +109,62 @@ impl Clip {
             ticked: None,
             player: None,
             live: false,
+            moved: false,
             bytes: 0,
             pixels: [0, 0],
         }
     }
 
-    /// The frame above the filmstrip.
+    /// The frame above the filmstrip. Prefers the full-resolution `poster`
+    /// while the live GPU player is mounted or on the opening frame so the
+    /// editor layout and zoom flight never upscale a 960 px strip thumbnail.
     pub(crate) fn picture(&self) -> Option<&Shot> {
+        if (self.live || self.shown == 0)
+            && let Some(poster) = &self.poster
+        {
+            return Some(poster);
+        }
         self.frames.get(self.shown).map(|(_, shot)| shot)
+    }
+
+    /// The movie to draw over the frame: none until it has played or been
+    /// scrubbed, so a recording opens on its sharp `poster`.
+    pub(crate) fn movie(&self) -> Option<&rune::Player> {
+        self.player.as_ref().filter(|_| self.live && self.moved)
+    }
+
+    /// Takes `loaded`'s frames, read from the movie since this opened from
+    /// its card, keeping the player, the playhead, and the size the picture
+    /// is shown at: the card knew the area recorded, which the movie doesn't
+    /// say, so a small Retina recording stays the size it was on screen.
+    pub(crate) fn upgrade(&mut self, mut loaded: Clip) {
+        let points = self
+            .poster
+            .as_ref()
+            .map(|poster| poster.size[0] as f32 / poster.scale.max(1.0));
+        // A movie no larger than the strip's frames has no poster of its own:
+        // its first frame is already every pixel.
+        let mut poster = loaded.poster.take().or_else(|| {
+            loaded.frames.first().map(|(_, first)| Shot {
+                image: first.image.clone(),
+                rgba: first.rgba.clone(),
+                size: first.size,
+                scale: first.scale,
+            })
+        });
+        if let (Some(poster), Some(points)) = (&mut poster, points)
+            && points >= 1.0
+        {
+            poster.scale = poster.size[0] as f32 / points;
+        }
+        loaded.poster = poster;
+        loaded.player = self.player.take();
+        loaded.live = self.live;
+        loaded.moved = self.moved;
+        loaded.playing = self.playing;
+        loaded.at_ms = self.at_ms.min(loaded.duration_ms);
+        loaded.shown = loaded.frame_at(loaded.at_ms);
+        *self = loaded;
     }
 
     /// About how many bytes the span kept takes exported at `size`,
@@ -174,6 +233,7 @@ impl Clip {
         }
         self.playing = true;
         self.ticked = None;
+        self.moved = true;
         if let Some(player) = &self.player {
             player.seek(self.at_ms as f64 / 1000.0);
             player.play();
@@ -222,12 +282,13 @@ impl Clip {
     }
 
     /// Puts the playhead at `ms` inside the span kept, paused, with the
-    /// frame there shown.
+    /// frame there shown. Keeps the live GPU player mounted when available so
+    /// scrubbing stays at full native resolution.
     pub(crate) fn scrub(&mut self, ms: u64) {
         self.pause();
+        self.moved = true;
         self.at_ms = ms.clamp(self.trim[0], self.trim[1]);
         self.shown = self.frame_at(self.at_ms);
-        self.live = false;
         if let Some(player) = &self.player {
             player.seek(self.at_ms as f64 / 1000.0);
         }
@@ -370,10 +431,17 @@ pub(super) fn load(movie: PathBuf, words: Vec<Word>) -> anyhow::Result<Clip> {
     let times: Vec<u64> = (0..FRAMES as u64)
         .map(|i| last * i / (FRAMES as u64 - 1))
         .collect();
-    let frames = helper::frames(&movie, FrameTimes::At(&times), FRAME_PX)?
-        .into_iter()
-        .map(|frame| {
-            let rgba = std::sync::Arc::new(frame.rgba);
+    let display_scale = {
+        use scrawl_capture::screens;
+        let displays = screens::displays();
+        let at = screens::pointer().unwrap_or_default();
+        screens::index_at(&displays, at)
+            .map_or(2.0_f32, |i| (displays[i].scale as f32).clamp(1.0, 3.0))
+    };
+    let poster_edge = probe.width.max(probe.height).min(POSTER_PX);
+    let decode_shot =
+        |frame: scrawl_capture::model::RgbaFrame, scale: f32| -> anyhow::Result<Shot> {
+            let rgba = frame.rgba;
             let image = rune::ImageCache::new(std::sync::Arc::new(|| {})).rgba(
                 frame.width,
                 frame.height,
@@ -382,19 +450,42 @@ pub(super) fn load(movie: PathBuf, words: Vec<Word>) -> anyhow::Result<Clip> {
             image
                 .wait()
                 .map_err(|_| anyhow::anyhow!("could not decode a frame"))?;
-            Ok((
-                frame.t_ms,
-                Shot {
-                    image,
-                    rgba,
-                    size: [frame.width, frame.height],
-                    scale: 1.0,
-                },
-            ))
+            Ok(Shot {
+                image,
+                rgba,
+                size: [frame.width, frame.height],
+                scale,
+            })
+        };
+    let (raw_frames, raw_poster) = std::thread::scope(|scope| {
+        let poster_task = (poster_edge > FRAME_PX).then(|| {
+            let movie = &movie;
+            scope.spawn(move || helper::frames(movie, FrameTimes::At(&[0]), poster_edge))
+        });
+        let strip = helper::frames(&movie, FrameTimes::At(&times), FRAME_PX);
+        let poster = poster_task.and_then(|h| h.join().ok().and_then(Result::ok));
+        (strip, poster)
+    });
+    let frames = raw_frames?
+        .into_iter()
+        .map(|frame| {
+            let t_ms = frame.t_ms;
+            decode_shot(frame, 1.0).map(|shot| (t_ms, shot))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
     anyhow::ensure!(!frames.is_empty(), "the recording has no frames");
+    let poster = raw_poster
+        .and_then(|mut list| list.pop())
+        .and_then(|frame| {
+            let scale = if frame.width.max(frame.height) > FRAME_PX {
+                display_scale
+            } else {
+                1.0
+            };
+            decode_shot(frame, scale).ok()
+        });
     let mut clip = Clip::new(movie, duration_ms, frames, words);
+    clip.poster = poster;
     clip.bytes = bytes;
     clip.pixels = [probe.width, probe.height];
     Ok(clip)

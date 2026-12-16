@@ -14,12 +14,24 @@ pub(crate) struct DesktopActivity {
 
 impl DesktopActivity {
     pub(crate) fn refresh(&mut self, reader: &mut EventReader) {
-        if let Err(error) = reader.refresh() {
-            tracing::warn!(%error, path = %reader.path().display(), "could not refresh desktop activity");
-            self.error = Some(error.to_string());
-            return;
+        self.refresh_changed(reader);
+    }
+
+    pub(crate) fn refresh_changed(&mut self, reader: &mut EventReader) -> bool {
+        match reader.refresh_changed() {
+            Ok(false) if self.error.is_none() => false,
+            Ok(_) => {
+                *self = Self::from_events(reader.events().iter().rev());
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, path = %reader.path().display(), "could not refresh desktop activity");
+                let message = Some(error.to_string());
+                let changed = self.error != message;
+                self.error = message;
+                changed
+            }
         }
-        *self = Self::from_events(reader.events().iter().rev());
     }
 
     pub(crate) fn state_label(&self) -> Option<ListenerStatus> {
@@ -108,6 +120,8 @@ pub(crate) fn failure_explanation(message: &str) -> String {
         crate::desktop::i18n::tr("No microphone is available. Connect a microphone.").to_owned()
     } else if crate::paste::refused_by_macos(message) {
         crate::desktop::i18n::tr(crate::paste::POST_EVENT_REFUSED).to_owned()
+    } else if crate::paste::blocked_by_windows(message) {
+        crate::desktop::i18n::tr(crate::paste::WINDOWS_PASTE_BLOCKED).to_owned()
     } else {
         message.to_owned()
     }
@@ -403,6 +417,11 @@ mod tests {
             failure_explanation(crate::paste::POST_EVENT_REFUSED),
             crate::desktop::i18n::tr(crate::paste::POST_EVENT_REFUSED),
             "a refused paste names the pane to add Hex to"
+        );
+        assert_eq!(
+            failure_explanation(crate::paste::WINDOWS_PASTE_BLOCKED),
+            crate::desktop::i18n::tr(crate::paste::WINDOWS_PASTE_BLOCKED),
+            "a blocked Windows paste says the words are on the clipboard"
         );
     }
 }

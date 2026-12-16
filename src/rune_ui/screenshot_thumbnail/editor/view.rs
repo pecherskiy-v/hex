@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use rune::tok::space;
 use rune::{
     Anim, Cursor, Cx, Drag, El, Phase, PopupMenu, Spring, SpringPair, TextStyle, Transition, Tx,
     el, row, text,
@@ -10,17 +11,20 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
 use super::clip::{Clip, Grip, duration_label, position_label, size_label};
+use super::layers;
 use super::marks::{self, Mark, Tool};
 use super::{
-    Editor, Layout, Listen, Out, PAD, Pressed, SendList, Sessions, Shot, Talk, clamp_panel,
-    matching, talk, zoom,
+    Editor, Layout, Listen, Out, PAD, Pressed, SendList, Sessions, Shot, clamp_panel, matching,
+    zoom,
 };
 use crate::app_settings::ExportSize;
 use crate::desktop::i18n::tr;
 use crate::rune_ui::capture_capsule::ink::{ink_red, layer};
 use crate::rune_ui::capture_capsule::surface::{self, CHIP_H, CHIP_PX, SHELL_RADIUS, medium};
-use crate::rune_ui::controls::{PAUSE, PLAY, Paint, status_dot};
-use crate::rune_ui::icons::{ARROW_TOOL, BOX_TOOL, CROP_TOOL, MIC, PEN, TEXT_TOOL};
+use crate::rune_ui::controls::{PAUSE, PLAY, Paint};
+use crate::rune_ui::icons::{
+    ARROW_TOOL, BOX_TOOL, CROP_TOOL, PEN, REDACT_TOOL, REDO, TEXT_TOOL, UNDO,
+};
 
 /// The panel's corner, the capsule's and the thumbnail's.
 const RADIUS: f32 = SHELL_RADIUS;
@@ -29,14 +33,17 @@ const INNER_RADIUS: f32 = RADIUS - PAD;
 /// The open Send to… list.
 const LIST_W: f32 = 320.0;
 const ROW_H: f32 = 32.0;
-/// In on the HUD family's spring; out shorter, none. Reduce Motion fades.
-const ENTER: Spring =
-    crate::rune_ui::capture_capsule::tuning::spring(crate::rune_hud::spring::MORPH);
-const LEAVE: Spring = Spring::new(0.22, 0.0);
+/// Calm critically-damped entrance (`SETTLE`) and faster exit (`SNAP_EXIT`).
+/// Reduce Motion fades.
+const ENTER: Spring = Spring::new(0.28, 0.0);
+const LEAVE: Spring = Spring::new(0.20, 0.0);
 const REDUCED: Spring =
     crate::rune_ui::capture_capsule::tuning::spring(crate::rune_hud::spring::REDUCED_FADE);
-/// How small it grows from.
+/// How small it grows from when opened directly (without a card zoom).
 const ENTER_SCALE: f32 = 0.96;
+/// Toolbar icon buttons at Regular (24 points) leave the 560-point panel
+/// room for six tools, undo and redo, Copy, Save, Send to…, Annotate, and ✕.
+const TOOLBAR_ICON: ControlSize = ControlSize::Regular;
 
 /// The type of a text mark, `size` points.
 pub(super) fn text_style(size: f32) -> TextStyle {
@@ -51,6 +58,17 @@ pub(super) fn text_style(size: f32) -> TextStyle {
 /// `mark` drawn on a shot shown at `fit` points a pixel; `scale` is the
 /// shot's pixels per point.
 pub(super) fn mark_el(mark: &Mark, fit: f32, scale: f32) -> Option<El> {
+    if let Mark::Image(img) = mark {
+        return Some(layers::image_mark_el(img, fit));
+    }
+    if let Some([left, top, right, bottom]) = mark.redaction() {
+        // Match the opaque pixels in the exported PNG in either theme.
+        return Some(
+            el().absolute(left * fit, top * fit)
+                .size((right - left) * fit, (bottom - top) * fit)
+                .fill(rune::Color::BLACK),
+        );
+    }
     if let Mark::Text { at, text: typed } = mark {
         return Some(
             text(typed)
@@ -98,7 +116,11 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
     for shadow in &k.elevation.overlay {
         panel = panel.box_shadow(*shadow);
     }
-    let travel = if cx.is_reduced_motion() {
+    // When zooming from a card, `zoom::chrome` is the single authority for the
+    // panel's opacity reveal so no competing scale/opacity transition fights it.
+    let travel = if s.zoom.is_some() && !cx.is_reduced_motion() {
+        Transition::none()
+    } else if cx.is_reduced_motion() {
         Transition::opacity().springs(SpringPair::new(REDUCED, REDUCED))
     } else {
         Transition::opacity()
@@ -143,7 +165,8 @@ pub(crate) fn view(s: &Editor, cx: &mut Cx<Editor>) -> El {
             .child(transport_el(p, clip, layout))
             .child(strip_el(p, clip, layout));
     }
-    let mut panel = panel.child(words_el(p, s, layout));
+    let mut panel =
+        layers::panel_drop_target(panel.child(words_el(p, s, layout)), s.clip.is_none());
     if let Some(list) = &s.send {
         panel = panel.child(send_list(p, list).absolute(w - PAD - LIST_W, PAD + CHIP_H + 4.0));
     }
@@ -156,10 +179,10 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
     let [ix, iy, iw, ih] = layout.image;
     let fit = layout.fit;
     let scale = shot.scale;
-    let cursor = if s.tool == Tool::Text {
-        Cursor::Text
-    } else {
-        Cursor::Crosshair
+    let cursor = match (s.selected_image.is_some(), s.tool) {
+        (true, _) => Cursor::Default,
+        (false, Tool::Text) => Cursor::Text,
+        _ => Cursor::Crosshair,
     };
     let image = el()
         .key("shot")
@@ -174,8 +197,8 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
     if let Some(player) = s
         .clip
         .as_ref()
-        .filter(|c| c.live)
-        .and_then(|c| c.player.as_ref())
+        .filter(|_| !s.zooming())
+        .and_then(Clip::movie)
     {
         image = image.child(
             el().key("movie")
@@ -185,21 +208,7 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
                 .video(player, rune::SurfaceFit::Fit),
         );
     }
-    // A recording's frame takes no marks.
-    if s.clip.is_none() {
-        image =
-            image
-                .hit()
-                .cursor(cursor)
-                .on_drag(move |s: &mut Editor, d: &mut Drag, tx: &mut Tx| {
-                    if d.phase == Phase::Down {
-                        s.send = None;
-                        s.keys();
-                    }
-                    s.draw(d.phase, [d.x / fit, d.y / fit]);
-                    tx.wake_after(Duration::ZERO);
-                });
-    }
+    image = layers::attach_canvas_input(image, s.clip.is_none(), cursor, fit);
     let marks = s
         .marks
         .iter()
@@ -209,6 +218,12 @@ fn canvas_el(p: Paint, s: &Editor, shot: &Shot, layout: Layout) -> El {
         if let Some(mark) = mark_el(mark, fit, scale) {
             image = image.child(mark.key(key));
         }
+    }
+    if let Some(selected) = s.selected_image_mark() {
+        image = image.child(layers::selection_overlay(p, selected.rect, fit));
+    }
+    if s.drop_hover {
+        image = image.child(layers::drop_hover_overlay(p, [iw, ih], INNER_RADIUS));
     }
     if let Some((at, typed)) = &s.typing {
         let size = marks::TEXT_PT * scale * fit;
@@ -277,11 +292,17 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
                 .px(6.0),
         );
     }
+    if s.clip.is_none() {
+        bar = bar
+            .child(history_button(p, s, false))
+            .child(history_button(p, s, true))
+            .child(el().w(space::S1).h_full());
+    }
     for tool in Tool::ALL.into_iter().filter(|_| s.clip.is_none()) {
         bar = bar.child(
             IconButton::new(icon(tool))
                 .variant(IconButtonVariant::Ghost)
-                .control_size(ControlSize::Large)
+                .control_size(TOOLBAR_ICON)
                 .label(tr(tool.name()))
                 .help(tr(tool.name()))
                 .expanded(s.tool == tool)
@@ -317,7 +338,15 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
             k,
             Button::new(tr("Retry"))
                 .variant(ButtonVariant::Ghost)
-                .on_press_tx(|s: &mut Editor, tx| s.retry(tx)),
+                .on_press(|s: &mut Editor, tx: &mut Tx| s.retry(tx)),
+        ));
+    }
+    if cfg!(target_os = "macos") && s.clip.is_none() && crate::app_settings::capture_on_now() {
+        bar = bar.child(push(
+            k,
+            Button::new(tr("Annotate"))
+                .variant(ButtonVariant::Ghost)
+                .on_press(|s: &mut Editor, tx: &mut Tx| s.annotate(tx)),
         ));
     }
     // A recording's size is picked beside it, so its save says what it does.
@@ -330,13 +359,13 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
         k,
         Button::new(pressed_label(s, Pressed::Copy, tr("Copy")))
             .variant(ButtonVariant::Contrast)
-            .on_press_tx(|s: &mut Editor, tx| s.deliver(Out::Copy, tx)),
+            .on_press(|s: &mut Editor, tx: &mut Tx| s.deliver(Out::Copy, tx)),
     ))
     .child(push(
         k,
         Button::new(pressed_label(s, Pressed::Save, save))
             .variant(ButtonVariant::Ghost)
-            .on_press_tx(|s: &mut Editor, tx| s.choose_save(tx)),
+            .on_press(|s: &mut Editor, tx: &mut Tx| s.choose_save(tx)),
     ))
     .child(push(
         k,
@@ -351,10 +380,33 @@ fn toolbar(p: Paint, s: &Editor, w: f32) -> El {
             .control_size(ControlSize::Large)
             .label(tr("Close"))
             .help(tr("Close"))
-            .on_press_tx(|s: &mut Editor, tx| s.close(tx))
+            .on_press(|s: &mut Editor, tx: &mut Tx| s.close(tx))
             .build(k)
             .key("close"),
     )
+}
+
+/// Undo or Redo, greyed until there is a step on that stack.
+fn history_button(p: Paint, s: &Editor, redo: bool) -> El {
+    let k = p.k;
+    let label = if redo { tr("Redo") } else { tr("Undo") };
+    let stack = if redo { &s.redo_stack } else { &s.undo_stack };
+    IconButton::new(if redo { &REDO } else { &UNDO })
+        .variant(IconButtonVariant::Ghost)
+        .control_size(TOOLBAR_ICON)
+        .label(label)
+        .help(label)
+        .shortcut(if redo { "⇧⌘Z" } else { "⌘Z" })
+        .disabled(stack.is_empty())
+        .on_press(move |s: &mut Editor| {
+            if redo {
+                s.redo();
+            } else {
+                s.undo();
+            }
+        })
+        .build(k)
+        .key(if redo { "redo" } else { "undo" })
 }
 
 /// `label`, or how far the export pressed on it is.
@@ -391,7 +443,7 @@ fn export_size(k: &rune_kit::Kit, s: &Editor) -> El {
                 .child(text(shown).font(font).color(ink).single_line())
                 .child(rune::icon(&rune_theme_opencode::icons::CHEVRON_DOWN, 10.0).color(ink))
         })
-        .on_press_tx(move |_: &mut Editor, tx| {
+        .on_press(move |_: &mut Editor, tx: &mut Tx| {
             let menu = PopupMenu::picker(options.clone(), size.id());
             tx.popup_menu(menu, "export-size", |s: &mut Editor, picked, tx| {
                 if let Some(size) = ExportSize::ALL
@@ -415,9 +467,9 @@ fn estimate_label(size: ExportSize, bytes: u64) -> String {
     }
 }
 
-/// Under the shot: the microphone, then what was said over the shot, or
-/// how to say it. While a dictation goes, the microphone carries the
-/// recording dot and the words end with where it's at.
+/// Under the shot: what was said over it. While a dictation goes the
+/// words end with where it's at; with nothing said and nothing going, the
+/// row is gone, leaving the shot the room.
 fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
     let k = p.k;
     let [x, y, w, h] = layout.words;
@@ -432,7 +484,7 @@ fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
             .key("words")
             .absolute(x, y)
             .size(w, h)
-            .py(super::WORDS_PY)
+            .py(space::S1)
             .center_y()
             .child(
                 words
@@ -442,64 +494,50 @@ fn words_el(p: Paint, s: &Editor, layout: Layout) -> El {
                     .min_w(0.0),
             );
     }
-    let recording = s.listen == Listen::Recording;
-    let mic_label = if recording {
-        tr("Finish talking")
-    } else {
-        tr("Talk over it")
-    };
-    let mut mic = IconButton::new(&MIC)
-        .variant(IconButtonVariant::Ghost)
-        .control_size(ControlSize::Large)
-        .label(mic_label)
-        .help(mic_label)
-        .expanded(recording)
-        .on_press(|_: &mut Editor| talk(Talk::Toggle))
-        .build(k)
-        .key("mic");
-    if recording {
-        mic = mic.child(status_dot(p.danger()).absolute(19.0, 4.0));
+    if !s.shows_words() {
+        return el().key("words").absolute(x, y).size(w, 0.0);
     }
     let status = match s.listen {
         Listen::Idle => None,
         Listen::Recording => Some(tr("Listening…")),
         Listen::Transcribing => Some(surface::processing()),
     };
-    let words = if !s.words.is_empty() {
-        text(&s.words).color(p.text())
-    } else if let Some(status) = status {
-        text(status).color(p.muted())
-    } else {
-        text(tr("Hold your dictation shortcut to talk over it")).color(p.faint())
-    };
     let mut line = row()
         .grow(1.0)
         .h_full()
-        .py(super::WORDS_PY)
+        .py(space::S1)
         .center_y()
-        .gap(8.0)
-        .child(
-            words
+        .gap(space::S2);
+    if s.words.is_empty() {
+        if let Some(status) = status {
+            line = line.child(
+                text(status)
+                    .font(medium())
+                    .color(p.muted())
+                    .max_lines(super::WORDS_LINES)
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        }
+    } else {
+        line = line.child(
+            text(&s.words)
                 .font(medium())
+                .color(p.text())
                 .max_lines(super::WORDS_LINES)
                 .grow(1.0)
                 .min_w(0.0),
         );
-    if let Some(status) = status.filter(|_| !s.words.is_empty()) {
-        line = line.child(
-            text(status)
-                .font(surface::small())
-                .color(p.muted())
-                .single_line(),
-        );
+        if let Some(status) = status {
+            line = line.child(
+                text(status)
+                    .font(surface::small())
+                    .color(p.muted())
+                    .single_line(),
+            );
+        }
     }
-    let mut bar = row()
-        .key("words")
-        .absolute(x, y)
-        .size(w, h)
-        .gap(super::GAP)
-        .child(mic.self_start())
-        .child(line);
+    let mut bar = row().key("words").absolute(x, y).size(w, h).child(line);
     if !s.words.is_empty() && s.listen == Listen::Idle {
         bar = bar.child(
             IconButton::new(k.glyph.close)
@@ -537,7 +575,7 @@ fn transport_el(p: Paint, clip: &Clip, layout: Layout) -> El {
         .label(name)
         .help(name)
         .shortcut("Space")
-        .on_press_tx(|s: &mut Editor, tx| {
+        .on_press(|s: &mut Editor, tx: &mut Tx| {
             if let Some(clip) = &mut s.clip {
                 clip.toggle_play();
             }
@@ -695,6 +733,7 @@ fn icon(tool: Tool) -> &'static rune::Icon {
         Tool::Arrow => &ARROW_TOOL,
         Tool::Box => &BOX_TOOL,
         Tool::Text => &TEXT_TOOL,
+        Tool::Redact => &REDACT_TOOL,
         Tool::Crop => &CROP_TOOL,
     }
 }
@@ -791,9 +830,10 @@ fn send_list(p: Paint, list: &SendList) -> El {
         if i == list.selected {
             entry = entry.fill(k.c.hover);
         }
-        body = body.child(
-            entry.on_press_tx(move |s: &mut Editor, tx| s.deliver(Out::Send(dest.clone()), tx)),
-        );
+        body =
+            body.child(entry.on_press(move |s: &mut Editor, tx: &mut Tx| {
+                s.deliver(Out::Send(dest.clone()), tx)
+            }));
     }
     body
 }

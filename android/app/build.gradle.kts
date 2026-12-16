@@ -9,6 +9,18 @@ plugins {
     id("com.google.android.gms.oss-licenses-plugin")
 }
 
+// Labs › Dictation sounds plays desktop Hex's own sound sets, read from the repository rather than copied: the
+// dictation sounds of each set only (none of the onboarding sounds), as assets/sounds/<set>/<sound>.wav.
+val soundAssets = layout.buildDirectory.dir("generated/sounds/assets")
+val prepareDictationSounds by tasks.registering(Sync::class) {
+    val sets = listOf("classic", "signature", "click", "soft", "wood", "analog", "thock")
+    val sounds = listOf("start", "stop", "done", "cancel", "error")
+    from(rootProject.file("../resources/audio/sounds")) {
+        sets.forEach { set -> sounds.forEach { include("$set/$it.wav") } }
+    }
+    into(soundAssets.map { it.dir("sounds") })
+}
+
 // Resolve the key relative to its private properties file, never to a checked-in path.
 val uploadProperties = providers.environmentVariable("HEX_ANDROID_KEYSTORE_PROPERTIES").orNull
     ?.let(::file) ?: File(System.getProperty("user.home"), ".config/hex-android/keystore.properties")
@@ -77,13 +89,17 @@ android {
         // The anomalyco/hex release this build's code carries: what Home names as the base of Hex RU and
         // Settings › Приватность checks GitHub for a newer one of. Update it when merging with
         // github.com/anomalyco/hex.
-        buildConfigField("String", "UPSTREAM_VERSION", "\"0.2.2\"")
+        buildConfigField("String", "UPSTREAM_VERSION", "\"0.2.3\"")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild.cmake {
             arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-            targets += listOf("hexspeech")
+            // hexspeech: whisper.cpp (Settings › Dictation's Fluid Speech Pro, GigaAM and Whisper models run from
+            // Kotlin; Whisper's own models decode here). hexenglish: Parakeet through transcribe.cpp, for the English
+            // models upstream Hex picks for the phone (Labs › Dictation › Faster English) — built only when asked for
+            // by name, loaded only when such a model is chosen.
+            targets += listOf("hexspeech", "hexenglish")
         }
     }
     externalNativeBuild.cmake {
@@ -127,9 +143,15 @@ android {
     }
     sourceSets["debug"].java.srcDir("src/play/java")
     sourceSets["release"].java.srcDir("src/play/java")
+    // Labs › Diagnostics' speed-test clip ships only where the page does.
+    sourceSets["debug"].assets.srcDir("src/diagnostics/assets")
+    sourceSets["preview"].assets.srcDir("src/diagnostics/assets")
     packaging.resources.excludes += "DebugProbesKt.bin"
     buildFeatures { compose = true; buildConfig = true }
-    androidResources { noCompress += listOf("hextm", "valid", "capitals") }
+    // TypingModel.asset maps each typing file through openFd, which fails on a compressed asset (TypingAssetsTest).
+    // Labs › Dictation sounds hands SoundPool each sound through openFd too.
+    androidResources { noCompress += listOf("hextm", "valid", "capitals", "spellings", "wav") }
+    sourceSets["main"].assets.srcDir(soundAssets)
     // The strip's own tests draw it as the phone would: Robolectric runs the view code against the app's
     // real resources, where a plain unit test can neither lay a view out nor ask what it shows.
     testOptions { unitTests { isIncludeAndroidResources = true } }
@@ -185,7 +207,7 @@ val verifyTypingModels by tasks.registering {
     val dir = file("src/main/assets/typing")
     val names = listOf("en.hextm", "es.hextm", "de.hextm", "nb.hextm", "fr.hextm", "it.hextm", "pt.hextm", "ru.hextm", "en.valid",
         "es.valid", "de.valid", "nb.valid", "fr.valid", "it.valid", "pt.valid",
-        "en.capitals", "es.capitals", "de.capitals", "fr.capitals", "it.capitals", "pt.capitals")
+        "en.capitals", "es.capitals", "de.capitals", "fr.capitals", "it.capitals", "pt.capitals", "en.spellings")
     val manifest = dir.resolve("SHA256SUMS")
     inputs.files(names.map(dir::resolve) + manifest)
     doLast {
@@ -197,7 +219,7 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(verifyInter, verifyTypingModels) }
+tasks.named("preBuild").configure { dependsOn(prepareDictationSounds, verifyInter, verifyTypingModels) }
 // Every native library the APK ships — Hex's own libhexspeech, onnxruntime's and AndroidX's prebuilt ones — gets the
 // check Hex's libraries get when they are built (src/main/cpp/check-imports.cmake): no call that starts, replaces or
 // traces a process or loads a shared object, and nothing exported but JNI entry points.

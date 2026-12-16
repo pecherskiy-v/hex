@@ -66,16 +66,19 @@ pub(crate) mod status_item;
 mod wake;
 
 use activation::{observe_activation, reopen_on_activation};
-use launch::{LaunchWindow, launched_as_login_item, observe_launch, take_login_launch_activation};
+use launch::{
+    LaunchWindow, at_launch, launched_as_login_item, observe_launch, remember,
+    take_ignored_launch_activation,
+};
 use main_menu::install_main_menu;
 use runtime::run_runtime;
-use wake::{pump_now, relay, start_pump_timer};
+use wake::{PumpPace, pump_now, relay, start_pump_timer};
 
 pub(crate) use request::{Request, ShortcutTarget};
 pub(crate) use wake::wake_pump;
 
 #[cfg(test)]
-use wake::pump_interval;
+use wake::{pump_interval, pump_pace_interval};
 
 #[cfg(test)]
 mod tests;
@@ -85,7 +88,6 @@ const RUNTIME_TICK: Duration = Duration::from_millis(250);
 /// Seconds a window opened at launch has to draw its first frame before the
 /// status item, HUD, and menu are set up anyway.
 const LAUNCH_SETUP_DEADLINE: f64 = 1.0;
-const MODEL_MENU_REFRESH: Duration = Duration::from_secs(1);
 const MEETING_MENU_REFRESH: Duration = Duration::from_millis(500);
 /// 'aevt' / 'rapp': the Apple event LaunchServices sends when the app is
 /// opened again while it runs (Dock, Finder, `open`).
@@ -101,6 +103,10 @@ pub(crate) struct Published {
     pub(crate) update_notes: Option<crate::desktop::host::UpdateNotes>,
     pub(crate) settings: AppSettings,
     preparation: crate::transcription::preparation::PreparationStatus,
+    model_menu: Vec<crate::desktop::tray_menu::ModelMenuEntry>,
+    /// A dictation records, from the listener's event log; read only by
+    /// Labs › Dictate from menu bar's row, so it stays false with that off.
+    pub(crate) dictating: bool,
 }
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -182,7 +188,9 @@ impl RuntimeHandle {
     pub(crate) fn meeting(&self, request: MeetingRequest) -> Result<(), String> {
         self.meeting_requests
             .try_send(request)
-            .map_err(|error| format!("could not reach the meeting recorder: {error}"))
+            .map_err(|error| format!("could not reach the meeting recorder: {error}"))?;
+        crate::meeting::watcher::wake();
+        Ok(())
     }
 
     pub(crate) fn recognition(&self, control: RecognitionControl) -> Result<(), String> {
@@ -195,6 +203,7 @@ impl RuntimeHandle {
 static RUNTIME: OnceLock<RuntimeHandle> = OnceLock::new();
 static WINDOW: OnceLock<rune::AppHandle<Ui>> = OnceLock::new();
 static UPDATER: OnceLock<crate::updater::Updater> = OnceLock::new();
+static RESTART_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 /// The running app's runtime; `None` outside [`run`] (headless snapshots).
 pub(crate) fn runtime() -> Option<RuntimeHandle> {
@@ -207,7 +216,12 @@ pub(crate) fn update_action(action: &crate::desktop::host::DesktopAction) -> Res
     UPDATER
         .get()
         .ok_or_else(|| eyre!("the updater is not running"))?
-        .act(action)
+        .act(action)?;
+    if matches!(action, DesktopAction::RestartIntoUpdate) {
+        RESTART_REQUESTED.store(true, Ordering::Release);
+        wake_pump();
+    }
+    Ok(())
 }
 
 pub(crate) fn update_status() -> DesktopUpdateStatus {
@@ -232,6 +246,7 @@ pub(crate) fn quit() {
 pub(crate) fn set_dock_icon_visible(visible: bool) {
     if crate::app_settings::set_dock_icon_visible(visible) {
         crate::rune_hud::activation_policy_changed();
+        wake_pump();
     }
 }
 
@@ -244,6 +259,7 @@ pub(crate) fn window_closed() {
         show_dock_icon,
         crate::macos_rune::status_item::installed(),
     ));
+    wake_pump();
 }
 
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
@@ -309,9 +325,13 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     crate::keyboard::initialize_layout()?;
     crate::updater::finish_on_launch();
     let _ = UPDATER.set(crate::updater::Updater::start());
+    // A Hex.app nobody has linked puts `hex` on PATH for agents, on a thread
+    // of its own; any other launch leaves PATH alone.
+    crate::agent_install::cli::auto_install_for_app_bundle();
     // Never a silent launch failure: invalid settings start with defaults
     // and the window says why (#744).
     let launch = AppSettings::load_for_launch();
+    crate::audio::airpods_stereo::start();
     let mut settings = launch.settings;
     let settings_error = launch
         .note
@@ -372,10 +392,11 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
                 controller_command_receiver,
                 meeting_request_receiver,
             ) {
-                tracing::error!(%error, "meeting controller stopped");
+                let detail = format!("{error:#}");
+                tracing::error!(error = %detail, "meeting controller stopped");
                 let _ = controller_events_sender.send(ControllerEvent::Failed {
                     title: "Meeting detection stopped".into(),
-                    error: error.to_string(),
+                    error: detail,
                 });
             }
         })?;
@@ -429,6 +450,9 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
             };
             *lock(&recognition_failure) = Some(failure);
             recognition_indicator.send(DictationIndicatorEvent::Failed { message: None });
+            if let Some(runtime) = runtime() {
+                let _ = runtime.send(Request::ReloadSettings);
+            }
         })?;
 
     let (requests, request_receiver) = mpsc::channel();
@@ -474,7 +498,9 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
         .macos_window(native);
     // The first-run tour opens centred at one size; a tiling window manager
     // would otherwise stretch it to half the screen.
-    if !onboarding_completed {
+    // Local layout tuning needs to cross the inspector's docking threshold
+    // even when the isolated development profile hasn't finished the tour.
+    if !onboarding_completed && !cfg!(hex_live_knobs) {
         app = app.window_options(crate::rune_ui::fixed_window());
     }
     let window = app.handle();
@@ -488,12 +514,14 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     } else {
         LaunchWindow::decide(
             hidden,
+            crate::labs::start_in_menu_bar(),
             settings.show_dock_icon,
             setup_ready,
             onboarding_completed,
             true,
         )
     };
+    remember(launch_window);
     let open_at_launch = launch_window == LaunchWindow::Open;
     if let Some(error) = settings_error {
         window.update(move |ui, _| crate::rune_ui::show_error(ui, error));
@@ -529,8 +557,12 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     };
     let hud = crate::rune_hud::install(&mut app);
     crate::rune_ui::live_text::install(&mut app, crate::rune_hud::live_text_place);
+    crate::voice_remote::hud::install(&mut app, crate::rune_hud::live_text_place);
     #[cfg(hex_capture)]
     crate::rune_ui::paste_picker::install(&mut app);
+    if crate::labs::Feature::Translate.shipped() {
+        crate::rune_ui::translate::install(&mut app);
+    }
     // The capture capsule, picker, and ink.
     #[cfg(hex_capture)]
     let capture_overlays =
@@ -574,7 +606,11 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
         meeting_waiters: Vec::new(),
         meeting_state: MeetingMenuState::Idle,
         meeting_menu_at: Instant::now(),
-        model_menu_at: Instant::now(),
+        open_menu_at: Instant::now(),
+        meeting_dirty: true,
+        last_hide_icon: crate::labs::hide_menu_bar_icon(),
+        last_meetings_enabled: crate::app_settings::meetings_enabled(),
+        last_published: None,
         show_dock_icon: settings.show_dock_icon,
     };
     // Quit ends the loop and finishes below; AppKit's own terminate (the quit
@@ -582,6 +618,7 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     // will-terminate notification finishes there instead.
     DRAIN.set(move || {
         shutdown.store(true, Ordering::Relaxed);
+        crate::meeting::watcher::wake();
         // The staged bundle swap is atomic and touches no meeting files, so
         // it goes first: it must never wait on a slow controller. A recording
         // that was in flight has already stopped accepting new work
@@ -604,6 +641,7 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
             }
         }
         crate::audio::recording_environment::wait_until_restored(Duration::from_secs(2));
+        crate::audio::airpods_stereo::shutdown_sync();
         if let Err(error) = drained_event_log.flush_within(Duration::from_millis(500)) {
             tracing::warn!(%error, "could not flush the event log before quitting");
         }
@@ -612,7 +650,9 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     // is in place before the loop runs; the rest of `target` waits below.
     let target = MenuTarget::new(mtm);
     observe_termination(&target);
-    if launch_window == LaunchWindow::OpenUnlessLoginItem {
+    // A launch without the window still gets one activation from macOS; the
+    // handler below decides whether it opens the window or is ignored.
+    if launch_window != LaunchWindow::Open {
         observe_launch(&target);
     }
     // The status item, HUD, and main menu wait for the window's first frame
@@ -697,7 +737,11 @@ struct Pump {
     meeting_waiters: Vec<control::MeetingWaiter>,
     meeting_state: MeetingMenuState,
     meeting_menu_at: Instant,
-    model_menu_at: Instant,
+    open_menu_at: Instant,
+    meeting_dirty: bool,
+    last_hide_icon: bool,
+    last_meetings_enabled: bool,
+    last_published: Option<Arc<Published>>,
     show_dock_icon: bool,
 }
 
@@ -706,8 +750,8 @@ struct PumpState {
     /// Created on the main thread, so it stays out of the `Send` [`Pump`].
     indicator: DictationIndicatorUi,
     timer: Retained<NSTimer>,
-    /// The timer runs every frame, not at the idle interval ([`wake`]).
-    fast: bool,
+    /// Current timer cadence ([`wake`]).
+    pace: PumpPace,
     _menu_target: Retained<MenuTarget>,
 }
 
@@ -794,14 +838,15 @@ fn start_main_thread() {
             andEventID: REOPEN_APPLICATION,
         ];
     }
-    let fast = indicator.animating();
-    let timer = start_pump_timer(fast);
+    pump.runtime.subscribe(Arc::new(wake_pump));
+    let pace = pump.pace(&indicator);
+    let timer = start_pump_timer(pace);
     PUMP.with(|slot| {
         *slot.borrow_mut() = Some(PumpState {
             pump,
             indicator,
             timer,
-            fast,
+            pace,
             _menu_target: target,
         });
     });
@@ -873,6 +918,27 @@ pub(crate) fn open_routing_rules() {
     with_window(|window| show(window, Destination::RoutingRules));
 }
 
+fn spawn_clipboard_copy(
+    what: &'static str,
+    render: impl FnOnce() -> Result<String> + Send + 'static,
+) {
+    let spawned = thread::Builder::new()
+        .name("hex-meeting-copy".into())
+        .spawn(move || {
+            let copied = objc2::rc::autoreleasepool(|_| {
+                let markdown = render()?;
+                arboard::Clipboard::new()?.set_text(markdown)?;
+                Ok::<(), color_eyre::Report>(())
+            });
+            if let Err(error) = copied {
+                tracing::warn!(%error, "could not copy {what}");
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "could not spawn worker to copy {what}");
+    }
+}
+
 fn bring_forward(window: &rune::AppHandle<Ui>) {
     // An open window always shows the Dock icon: hiding it
     // would deactivate Hex and drop the window behind other apps.
@@ -882,9 +948,28 @@ fn bring_forward(window: &rune::AppHandle<Ui>) {
         app.activate();
     }
     window.open();
+    wake_pump();
+    if let Some(runtime) = runtime() {
+        let _ = runtime.send(Request::ReloadSettings);
+    }
 }
 
 impl Pump {
+    fn pace(&self, indicator: &DictationIndicatorUi) -> PumpPace {
+        if indicator.animating() {
+            PumpPace::Fast
+        } else if window_visible()
+            || crate::macos_rune::status_item::is_menu_open()
+            || !self.meeting_waiters.is_empty()
+            || RESTART_REQUESTED.load(Ordering::Acquire)
+            || matches!(self.meeting_state, MeetingMenuState::Recording { .. })
+        {
+            PumpPace::Active
+        } else {
+            PumpPace::Idle
+        }
+    }
+
     fn tick(&mut self, indicator: &mut DictationIndicatorUi) {
         if self.shutdown.load(Ordering::Relaxed) {
             self.runtime_cancel();
@@ -897,10 +982,12 @@ impl Pump {
             .and_then(crate::updater::Updater::take_restart)
         {
             Some(Ok(())) => {
+                RESTART_REQUESTED.store(false, Ordering::Release);
                 self.window.quit();
                 return;
             }
             Some(Err(error)) => {
+                RESTART_REQUESTED.store(false, Ordering::Release);
                 tracing::warn!(error = %format!("{error:#}"), "could not restart into the update");
             }
             None => {}
@@ -929,9 +1016,11 @@ impl Pump {
         while let Ok(event) = self.controller_events.try_recv() {
             self.settle_meeting_waiters(Some(&event));
             self.controller_event(event);
-            self.meeting_menu_at = Instant::now();
+            self.meeting_dirty = true;
         }
-        self.settle_meeting_waiters(None);
+        if !self.meeting_waiters.is_empty() {
+            self.settle_meeting_waiters(None);
+        }
         #[cfg(hex_capture)]
         if let Some(overlays) = &mut self.capture_overlays {
             overlays.follow_recordings();
@@ -939,27 +1028,54 @@ impl Pump {
         if self.status_actions.is_none() {
             return;
         }
-        let now = Instant::now();
-        if now >= self.model_menu_at {
-            if let Some(published) = self.runtime.published() {
+        let menu_open = crate::macos_rune::status_item::is_menu_open();
+        if let Some(published) = self.runtime.published()
+            && self
+                .last_published
+                .as_ref()
+                .is_none_or(|prev| !Arc::ptr_eq(prev, &published))
+        {
+            let models_changed = self.last_published.as_ref().is_none_or(|prev| {
+                prev.model_menu != published.model_menu || prev.preparation != published.preparation
+            });
+            if models_changed {
                 crate::macos_rune::status_item::update_transcription(
-                    &published.settings,
+                    &published.model_menu,
                     &published.preparation,
                 );
-                crate::macos_rune::status_item::update_annotate(&published.settings);
-                crate::macos_rune::status_item::update_paste_last(&published.settings);
             }
-            self.model_menu_at = now + MODEL_MENU_REFRESH;
+            crate::macos_rune::status_item::update_paste_last(&published.settings);
+            crate::macos_rune::status_item::update_software(&published.update_status);
+            crate::macos_rune::status_item::update_pause();
+            if menu_open {
+                crate::macos_rune::status_item::update_annotate(&published.settings);
+            }
+            self.meeting_dirty = true;
+            self.last_published = Some(published);
         }
-        if now >= self.meeting_menu_at {
-            crate::macos_rune::status_item::update_meeting(
-                &self.meeting_state,
-                crate::app_settings::meetings_enabled(),
-            );
+        let hide_icon = crate::labs::hide_menu_bar_icon();
+        let meetings_enabled = crate::app_settings::meetings_enabled();
+        if hide_icon != self.last_hide_icon || meetings_enabled != self.last_meetings_enabled {
+            self.last_hide_icon = hide_icon;
+            self.last_meetings_enabled = meetings_enabled;
+            self.meeting_dirty = true;
+        }
+        let now = Instant::now();
+        let timer_ticking = matches!(self.meeting_state, MeetingMenuState::Recording { .. })
+            && (menu_open || !crate::labs::hide_meeting_menu_bar_timer());
+        if self.meeting_dirty || (timer_ticking && now >= self.meeting_menu_at) {
+            crate::macos_rune::status_item::update_meeting(&self.meeting_state, meetings_enabled);
+            self.meeting_dirty = false;
+            self.meeting_menu_at = now + MEETING_MENU_REFRESH;
+        }
+        if menu_open && now >= self.open_menu_at {
             crate::macos_rune::status_item::update_calendar_menu();
             crate::macos_rune::status_item::update_software(&update_status());
             crate::macos_rune::status_item::update_pause();
-            self.meeting_menu_at = now + MEETING_MENU_REFRESH;
+            if let Some(published) = &self.last_published {
+                crate::macos_rune::status_item::update_annotate(&published.settings);
+            }
+            self.open_menu_at = now + MEETING_MENU_REFRESH;
         }
     }
 
@@ -986,13 +1102,30 @@ impl Pump {
                 }
                 show_vocabulary(&self.window, false);
             }
+            // Labs › Dictate from menu bar: what the dictation shortcut and
+            // `hex dictation toggle` do, into the app in front.
+            StatusItemAction::ToggleDictation => {
+                let ready = self
+                    .runtime
+                    .published()
+                    .is_some_and(|published| published.listener.running);
+                if !crate::labs::dictation_menu() || !ready {
+                    return;
+                }
+                let (reply, _) = std::sync::mpsc::sync_channel(1);
+                let _ = self.runtime.recognition(RecognitionControl::Capture {
+                    action: crate::control::CaptureAction::Toggle,
+                    print: None,
+                    raw: false,
+                    microphone: None,
+                    reply,
+                });
+            }
             StatusItemAction::SelectModel(model) => {
                 let _ = self.runtime.send(Request::SelectInstalledModel(model));
-                self.model_menu_at = Instant::now();
             }
             StatusItemAction::CancelModelPreparation => {
                 let _ = self.runtime.send(Request::CancelModel);
-                self.model_menu_at = Instant::now();
             }
             StatusItemAction::ToggleAnnotate => {
                 #[cfg(hex_capture)]
@@ -1091,28 +1224,21 @@ impl Pump {
                 {
                     tracing::warn!(%error, "could not mute the meeting microphone");
                 }
-                self.meeting_menu_at = Instant::now();
+                self.meeting_dirty = true;
             }
             StatusItemAction::CopyLastMeetingTranscript => {
-                let copied = crate::meeting::latest_transcript_markdown().and_then(|markdown| {
-                    arboard::Clipboard::new()?.set_text(markdown)?;
-                    Ok(())
+                spawn_clipboard_copy("last meeting transcript", || {
+                    crate::meeting::latest_transcript_markdown()
                 });
-                if let Err(error) = copied {
-                    tracing::warn!(%error, "could not copy last meeting transcript");
-                }
             }
             StatusItemAction::CopyChapter(index) => {
                 let MeetingMenuState::Recording { id, .. } = &self.meeting_state else {
                     return;
                 };
-                let copied = crate::meeting::section_for_id(id, index).and_then(|markdown| {
-                    arboard::Clipboard::new()?.set_text(markdown)?;
-                    Ok(())
+                let id = id.clone();
+                spawn_clipboard_copy("a meeting section", move || {
+                    crate::meeting::section_for_id(&id, index)
                 });
-                if let Err(error) = copied {
-                    tracing::warn!(%error, "could not copy a meeting section");
-                }
             }
             StatusItemAction::OpenMeetings => show(&self.window, Destination::Meetings(None)),
             // Labs › Pause from menu bar: only keyboard shortcuts stop; the
@@ -1135,6 +1261,9 @@ impl Pump {
 
     fn controller_event(&mut self, event: ControllerEvent) {
         self.capsules.event(&event);
+        crate::meeting::finished_events::follow(&self.meeting_state, &event);
+        // The shared recording state the local API reads.
+        crate::meeting::active::mirror_event(&event);
         match event {
             ControllerEvent::Offer(..)
             | ControllerEvent::OfferWithdrawn(_)
@@ -1145,14 +1274,7 @@ impl Pump {
                 self.meeting_state = MeetingMenuState::Starting { stopping: false }
             }
             ControllerEvent::RecordingStarted { id, title, .. } => {
-                self.meeting_state = MeetingMenuState::Recording {
-                    started: Instant::now(),
-                    id,
-                    title,
-                    chapters: Vec::new(),
-                    warning: None,
-                    stopping: false,
-                };
+                self.meeting_state = MeetingMenuState::recording_started(id, title);
             }
             ControllerEvent::SourceWarning { warning } => {
                 self.meeting_state.source_warning(warning)
@@ -1178,7 +1300,7 @@ impl Pump {
                 }
             }
             ControllerEvent::Stopping => self.meeting_state.stopping_requested(),
-            ControllerEvent::Transcribing => self.meeting_state = MeetingMenuState::Transcribing,
+            ControllerEvent::Transcribing => self.meeting_state.transcribing(),
             ControllerEvent::Finished(manifest) => {
                 tracing::info!(id = %manifest.id, "meeting transcript ready");
                 self.meeting_state = MeetingMenuState::Idle;
@@ -1189,11 +1311,16 @@ impl Pump {
             }
             ControllerEvent::NotesProgress(_) | ControllerEvent::NotesFinished(_) => {}
             ControllerEvent::Failed { title, error } => {
-                tracing::error!(%title, %error, "meeting failed");
+                let kind = if matches!(self.meeting_state, MeetingMenuState::Transcribing { .. }) {
+                    crate::rune_ui::MeetingFailureKind::Transcription
+                } else {
+                    crate::rune_ui::MeetingFailureKind::Recording
+                };
+                tracing::error!(%title, %error, ?kind, "meeting failed");
                 self.meeting_state = MeetingMenuState::Idle;
                 let message = format!("{title}: {error}");
                 self.window
-                    .update(move |ui, _| crate::rune_ui::meeting_failed(ui, message));
+                    .update(move |ui, _| crate::rune_ui::meeting_failed(ui, kind, message));
                 show(&self.window, Destination::Meetings(None));
             }
             ControllerEvent::ImportFailed { error } => {
@@ -1303,19 +1430,9 @@ objc2::define_class!(
             with_window(|window| window.close());
         }
 
-        #[unsafe(method(togglePlayground:))]
-        fn toggle_playground(&self, _sender: Option<&AnyObject>) {
-            if crate::rune_ui::playground::enabled() {
-                with_window(|window| window.update(|_, tx| tx.toggle_playground()));
-            }
-        }
-
         #[unsafe(method(minimizeWindow:))]
         fn minimize_window(&self, _sender: Option<&AnyObject>) {
-            let mtm = self.mtm();
-            if let Some(window) = NSApplication::sharedApplication(mtm).keyWindow() {
-                window.miniaturize(None);
-            }
+            with_window(|window| window.minimize());
         }
 
         #[unsafe(method(handleReopen:withReplyEvent:))]
@@ -1323,15 +1440,16 @@ objc2::define_class!(
             with_window(|window| show(window, Destination::Settings));
         }
 
-        /// Observed only when the Dock icon is shown and setup is done: a
-        /// manual launch opens the window, a login-item launch stays quiet.
+        /// A manual launch opens the window unless the window is set to stay
+        /// closed, in which case this launch's activation is ignored too.
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn application_did_finish_launching(&self, _notification: Option<&AnyObject>) {
             let login_item = launched_as_login_item();
-            if LaunchWindow::OpenUnlessLoginItem.opens(login_item) {
+            if at_launch().opens(login_item) {
                 with_window(bring_forward);
             } else {
-                tracing::info!("launched as a login item; starting without the window");
+                launch::ignore_launch_activation();
+                tracing::info!("starting without the window");
             }
         }
 
@@ -1340,7 +1458,7 @@ objc2::define_class!(
         #[unsafe(method(applicationDidBecomeActive:))]
         fn application_did_become_active(&self, _notification: Option<&AnyObject>) {
             let app = NSApplication::sharedApplication(self.mtm());
-            if !take_login_launch_activation() && reopen_on_activation(
+            if !take_ignored_launch_activation() && reopen_on_activation(
                 app.activationPolicy() == NSApplicationActivationPolicy::Regular,
                 app.keyWindow().is_some(),
                 window_visible(),

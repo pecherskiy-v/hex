@@ -71,6 +71,10 @@ internal class PiecewiseDictation(private val model: Recognizer) : Recognizer {
         val pieces = speechPieces(count, voicedAt(pcm, count))
         if (pieces.size <= 1) return model.decode(pcm, count, options, job)
         val texts = ArrayList<String>(pieces.size)
+        // The first piece's language choice (Labs › Automatic listens for the language) is the dictation's: every piece
+        // after the first is formatted in it too, as the one it was written in.
+        var spoken: DictationLanguage? = null
+        var spokenSet = false
         for (piece in pieces) {
             val kept = piece.last + 1 - piece.first
             // The model hears at least 1.1 s (zeros after it, as a short recording pads itself).
@@ -81,12 +85,15 @@ internal class PiecewiseDictation(private val model: Recognizer) : Recognizer {
             val heard = model.decode(reuse, padded, options, job)
             // A failure that said why (the model's files missing, say) stops the pieces.
             val text = heard.text ?: return heard
+            if (!spokenSet) { spoken = heard.spoken; spokenSet = true }
             texts.add(text)
         }
-        return Heard(joinedSpeech(texts))
+        return Heard(joinedSpeech(texts), spoken = spoken)
     }
 
     override fun abort(job: Long) = model.abort(job)
+
+    override fun timed(times: DictationTimes, options: SpeechOptions) = model.timed(times, options)
 
     /** The voiced 40 ms blocks' sample positions, the test recording itself runs. */
     private fun voicedAt(pcm: ShortArray, count: Int): List<Int> {

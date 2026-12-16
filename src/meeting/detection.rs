@@ -2,15 +2,19 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
 
+mod catalog;
 mod detector;
+pub use catalog::MeetingSource;
+pub(crate) use catalog::provider_key_for_site;
+use catalog::{
+    call_site_host, desktop_call_app, known_provider_label, requires_long_stability, site_call,
+};
 pub use detector::{MeetingDetector, OfferId};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::app_settings::{
-    KNOWN_MEETING_PROVIDERS, MORE_MEETING_PROVIDERS, MeetingPolicy, MeetingProviderChoice,
-};
+use crate::app_settings::{MeetingPolicy, MeetingProviderChoice};
 use crate::dictation::browser_page::BrowserPages;
 use crate::dictation::context::ContextSnapshot;
 use crate::microphone_activity::ActiveMicrophoneApplication;
@@ -35,38 +39,6 @@ const DROPOUT_GRACE: Duration = Duration::from_secs(2);
 /// A page the browser showed while it held the microphone still names the
 /// call this long after it was last read.
 const BROWSER_PAGE_MEMORY: Duration = Duration::from_secs(60);
-
-/// Websites whose pages are calls whenever a browser holds the microphone on
-/// them. Google Meet is separate: only its meeting paths are calls. Teams
-/// pages are the Microsoft Teams app's service, so they carry its provider
-/// key rather than one of their own (see [`provider_key_for_site`]).
-const CALL_SITES: [(&str, MeetingSource); 7] = [
-    ("banshee.app", MeetingSource::Banshee),
-    ("web.whatsapp.com", MeetingSource::WhatsApp),
-    ("app.v2.gather.town", MeetingSource::Gather),
-    ("app.gather.town", MeetingSource::Gather),
-    ("teams.microsoft.com", MeetingSource::Teams),
-    ("teams.cloud.microsoft", MeetingSource::Teams),
-    ("teams.live.com", MeetingSource::Teams),
-];
-
-/// The other call websites Hex names, with the label an offer's "…"
-/// saves as that site's provider. FaceTime pages have their own choice,
-/// shown apart from the app's name.
-const MORE_CALL_SITES: [(&str, MeetingSource, &str); 4] = [
-    (
-        "voice.google.com",
-        MeetingSource::GoogleVoice,
-        "Google Voice",
-    ),
-    ("messenger.com", MeetingSource::Messenger, "Messenger"),
-    (
-        "facetime.apple.com",
-        MeetingSource::FaceTime,
-        "FaceTime (web)",
-    ),
-    ("web.groupme.com", MeetingSource::GroupMe, "GroupMe"),
-];
 
 /// How long a condition has held across observations, by the monotonic
 /// clock, so a slow loop iteration cannot stretch a threshold.
@@ -115,46 +87,12 @@ pub struct MeetingCandidate {
     /// code), so two calls in one app are told apart (#1113).
     #[serde(default)]
     pub call: Option<String>,
-}
-
-fn known_provider_label(key: &str) -> Option<&'static str> {
-    KNOWN_MEETING_PROVIDERS
-        .iter()
-        .find(|(known, _)| *known == key)
-        .map(|(_, label)| *label)
-        .or_else(|| {
-            CALL_SITES
-                .iter()
-                .find(|(host, _)| *host == key)
-                .map(|(_, source)| source.label())
-        })
-        .or_else(|| {
-            MORE_MEETING_PROVIDERS
-                .iter()
-                .find(|(known, _)| *known == key)
-                .map(|(_, label)| *label)
-        })
-        .or_else(|| {
-            MORE_CALL_SITES
-                .iter()
-                .find(|(host, _, _)| *host == key)
-                .map(|(_, _, label)| *label)
-        })
-        .or_else(|| is_webex_host(key).then_some(MeetingSource::Webex.label()))
-}
-
-/// The provider key a website's calls use. Teams pages are the Microsoft
-/// Teams app's own service, so the app's choice covers them instead of a
-/// separate row per website host.
-pub(crate) fn provider_key_for_site(host: &str) -> &str {
-    if matches!(
-        host,
-        "teams.microsoft.com" | "teams.cloud.microsoft" | "teams.live.com"
-    ) {
-        "com.microsoft.teams2"
-    } else {
-        host
-    }
+    /// The call service web app the browser on the microphone was started as
+    /// (a Teams PWA on Linux, #3872). It only labels the call: the browser's
+    /// other windows share that process, so the key, answer, and wait stay
+    /// the browser's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_app: Option<String>,
 }
 
 /// A website or app whose calls share one answer (Ask each time, Record
@@ -194,6 +132,7 @@ impl MeetingCandidate {
             site: None,
             application_name: None,
             call: None,
+            web_app: None,
         }
     }
 
@@ -227,9 +166,11 @@ impl MeetingCandidate {
     fn app_label(&self) -> Option<String> {
         match self.source {
             MeetingSource::Manual => None,
-            MeetingSource::BrowserCall => {
-                self.site.clone().or_else(|| self.application_name.clone())
-            }
+            MeetingSource::BrowserCall => self
+                .site
+                .clone()
+                .or_else(|| self.web_app.clone())
+                .or_else(|| self.application_name.clone()),
             source => Some(source.label().into()),
         }
     }
@@ -240,7 +181,10 @@ impl MeetingCandidate {
             return self.title.clone();
         }
         match self.source {
-            MeetingSource::BrowserCall => match (&self.site, &self.application_name) {
+            MeetingSource::BrowserCall => match (
+                &self.site,
+                self.web_app.as_ref().or(self.application_name.as_ref()),
+            ) {
                 (Some(site), _) => format!("{site} call detected"),
                 (None, Some(application)) => format!("{application} call detected"),
                 (None, None) => "Call detected".into(),
@@ -255,6 +199,19 @@ impl MeetingCandidate {
     /// name Settings lists them under; a Teams page is the Teams app's
     /// service, so it carries the app's key.
     pub fn provider(&self) -> Option<MeetingProvider> {
+        if self.source == MeetingSource::BrowserCall {
+            let key = self
+                .site
+                .as_deref()
+                .or(self.application.as_deref())?
+                .to_string();
+            let label = self
+                .site
+                .clone()
+                .or_else(|| self.application_name.clone())
+                .unwrap_or_else(|| key.clone());
+            return Some(MeetingProvider { key, label });
+        }
         let site = self.site.as_deref().map(provider_key_for_site);
         let key = site.or(self.application.as_deref())?.to_string();
         let label = known_provider_label(&key)
@@ -276,10 +233,7 @@ impl MeetingCandidate {
     pub fn on_web(&self) -> bool {
         self.site.is_some()
             || crate::microphone_activity::is_browser_id(self.application.as_deref())
-            || matches!(
-                self.source,
-                MeetingSource::BrowserCall | MeetingSource::GoogleMeet | MeetingSource::Banshee
-            )
+            || self.source.is_web_only()
     }
 
     /// The user's answer for this call, or `default` when it has none.
@@ -292,9 +246,9 @@ impl MeetingCandidate {
     }
 
     /// The answer saved for this call: the website's when it has one, else
-    /// the app's (a browser's answer covers its other sites). A Teams page
-    /// keeps an answer other than Ask saved for its own earlier host key; an
-    /// Ask there no longer shadows the Teams app's answer.
+    /// the app's (a browser's answer covers its other sites). A mapped call
+    /// page keeps an answer other than Ask saved for its own earlier host key;
+    /// an Ask there no longer shadows the desktop app's answer.
     fn own_policy(&self, choices: &[MeetingProviderChoice]) -> Option<MeetingPolicy> {
         let chosen = |key: Option<&str>| {
             let key = key?;
@@ -304,6 +258,9 @@ impl MeetingCandidate {
                 .map(|choice| choice.policy)
         };
         let raw = self.site.as_deref();
+        if self.source == MeetingSource::BrowserCall {
+            return chosen(raw).or_else(|| chosen(self.application.as_deref()));
+        }
         let site = raw.map(provider_key_for_site);
         let legacy = if site == raw {
             chosen(raw)
@@ -318,22 +275,10 @@ impl MeetingCandidate {
     }
 
     fn required_stability(&self) -> Duration {
-        match self.source {
-            // WhatsApp also takes the microphone for voice notes (#835), and
-            // Gather can hold it while you sit in a space (#855). So can the
-            // other messaging apps, and Messenger and
-            // GroupMe send voice clips too.
-            MeetingSource::BrowserCall
-            | MeetingSource::WhatsApp
-            | MeetingSource::Gather
-            | MeetingSource::Signal
-            | MeetingSource::Telegram
-            | MeetingSource::WeChat
-            | MeetingSource::Line
-            | MeetingSource::Element
-            | MeetingSource::Messenger
-            | MeetingSource::GroupMe => BROWSER_STABLE_FOR,
-            _ => STABLE_FOR,
+        if requires_long_stability(self.source, self.site.as_deref()) {
+            BROWSER_STABLE_FOR
+        } else {
+            STABLE_FOR
         }
     }
 }
@@ -548,62 +493,6 @@ impl CallSwitch {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MeetingSource {
-    Manual,
-    GoogleMeet,
-    Banshee,
-    Zoom,
-    Teams,
-    SlackHuddle,
-    FaceTime,
-    WhatsApp,
-    Gather,
-    Discord,
-    BrowserCall,
-    // After `BrowserCall` so its generated key stays the same as before
-    // these were added.
-    Signal,
-    Telegram,
-    WeChat,
-    Line,
-    Webex,
-    Element,
-    Phone,
-    GoogleVoice,
-    Messenger,
-    GroupMe,
-}
-
-impl MeetingSource {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Manual => "Meeting",
-            Self::GoogleMeet => "Google Meet",
-            Self::Banshee => "Banshee",
-            Self::Zoom => "Zoom",
-            Self::Teams => "Microsoft Teams",
-            Self::SlackHuddle => "Slack huddle",
-            Self::FaceTime => "FaceTime",
-            Self::WhatsApp => "WhatsApp",
-            Self::Gather => "Gather",
-            Self::Discord => "Discord",
-            Self::BrowserCall => "Browser call",
-            Self::Signal => "Signal",
-            Self::Telegram => "Telegram",
-            Self::WeChat => "WeChat",
-            Self::Line => "LINE",
-            Self::Webex => "Webex",
-            Self::Element => "Element",
-            Self::Phone => "Phone",
-            Self::GoogleVoice => "Google Voice",
-            Self::Messenger => "Messenger",
-            Self::GroupMe => "GroupMe",
-        }
-    }
-}
-
 /// The call `context` describes.
 pub fn candidate_from_context(context: &ContextSnapshot) -> Option<MeetingCandidate> {
     let application = context.application.as_deref()?;
@@ -639,10 +528,12 @@ pub fn candidate_from_context(context: &ContextSnapshot) -> Option<MeetingCandid
         return Some(meet);
     }
     if is_browser_application(&application_lower)
-        && let Some(host) = context.browser_host()
-        && let Some(source) = call_site_source(host)
+        && let Some(url) = &context.browser_url
+        && let Some((source, site)) = site_call(url)
     {
-        return Some(candidate(source, &call_site_host(host), ""));
+        let mut found = candidate(source, &site, "");
+        found.site = Some(site);
+        return Some(found);
     }
     if application_lower.contains("zoom")
         && (title_lower.contains("meeting") || title_lower.contains("webinar"))
@@ -685,82 +576,32 @@ pub fn candidate_from_microphone(
         if matches && let Some(mut candidate) = candidate_from_context(context) {
             candidate.application = Some(canonical_bundle.into());
             candidate.application_name = Some(application_name);
-            candidate.site = site.or(candidate.site.take());
+            candidate.site = candidate.site.take().or(site);
             return Some(candidate);
         }
         let mut candidate = candidate(MeetingSource::BrowserCall, canonical_bundle, "");
         candidate.application = Some(canonical_bundle.into());
         candidate.application_name = Some(application_name);
         candidate.site = site;
+        if candidate.site.is_none() {
+            name_after_web_app(&mut candidate, application.call_web_app_name());
+        }
         return Some(candidate);
     }
-    let (source, title) = match canonical_bundle {
-        "us.zoom.xos" => (MeetingSource::Zoom, "Zoom meeting"),
-        "com.microsoft.teams2" => (MeetingSource::Teams, "Microsoft Teams meeting"),
-        "com.tinyspeck.slackmacgap" => (MeetingSource::SlackHuddle, "Slack huddle"),
-        "com.apple.FaceTime" => (MeetingSource::FaceTime, "FaceTime call"),
-        "net.whatsapp.WhatsApp" => (MeetingSource::WhatsApp, "WhatsApp call"),
-        "com.gather.GatherV2" => (MeetingSource::Gather, "Gather call"),
-        "com.hnc.Discord" => (MeetingSource::Discord, "Discord call"),
-        _ => more_call_app(canonical_bundle)?,
-    };
+    let (source, title) = desktop_call_app(canonical_bundle)?;
     let mut candidate = candidate(source, canonical_bundle, title);
     candidate.application = Some(canonical_bundle.into());
     candidate.application_name = Some(application_name);
     Some(candidate)
 }
 
-/// The other call apps Hex knows, and the title each call gets.
-fn more_call_app(canonical_bundle: &str) -> Option<(MeetingSource, &'static str)> {
-    Some(match canonical_bundle {
-        "org.whispersystems.signal-desktop" => (MeetingSource::Signal, "Signal call"),
-        "ru.keepcoder.Telegram" => (MeetingSource::Telegram, "Telegram call"),
-        "com.tencent.xinWeChat" => (MeetingSource::WeChat, "WeChat call"),
-        "jp.naver.line.mac" => (MeetingSource::Line, "LINE call"),
-        "com.webex.meetingmanager" => (MeetingSource::Webex, "Webex meeting"),
-        "im.riot.app" => (MeetingSource::Element, "Element call"),
-        "com.apple.mobilephone" => (MeetingSource::Phone, "Phone call"),
-        _ => return None,
-    })
-}
-
-/// A website host as a site key: lowercase, without `www.`, and a Webex
-/// subdomain as `webex.com`, so one choice covers every Webex page.
-fn call_site_host(host: &str) -> String {
-    let host = site_host(host);
-    if is_webex_host(&host) {
-        "webex.com".into()
-    } else {
-        host
-    }
-}
-
-/// Whether a website host is Webex's: `webex.com` or any of its subdomains.
-fn is_webex_host(host: &str) -> bool {
-    host == "webex.com" || host.ends_with(".webex.com")
-}
-
-/// A website host as a site key: lowercase, without `www.`.
-fn site_host(host: &str) -> String {
-    host.strip_prefix("www.")
-        .unwrap_or(host)
-        .to_ascii_lowercase()
-}
-
-/// The call service a browser page on `host` belongs to, if it is a known
-/// call site.
-fn call_site_source(host: &str) -> Option<MeetingSource> {
-    let host = site_host(host);
-    if let Some((_, source)) = CALL_SITES.iter().find(|(known, _)| *known == host) {
-        return Some(*source);
-    }
-    if is_webex_host(&host) {
-        return Some(MeetingSource::Webex);
-    }
-    MORE_CALL_SITES
-        .iter()
-        .find(|(known, _, _)| *known == host)
-        .map(|(_, source, _)| *source)
+/// Labels a browser call with no page after the call service web app its
+/// browser was started as (a Teams PWA on Linux, #3872). Only the offer
+/// headline and the app label change, never the title: the browser's other
+/// windows share that process, so the hint may be wrong, and the call keeps
+/// the browser's key, answer, and 20 s wait, and never records automatically.
+fn name_after_web_app(candidate: &mut MeetingCandidate, web_app: Option<String>) {
+    candidate.web_app = web_app.filter(|name| !name.trim().is_empty());
 }
 
 /// The last page a browser showed while it held the microphone. The call's
@@ -812,10 +653,12 @@ impl BrowserPageMemory {
 }
 
 fn is_browser_application(application_lower: &str) -> bool {
-    // Arc's, Aside's, and Zen's names are too short or too common to match as
-    // a substring: `Citizen`, `Seaside`, and `Zendesk` are not browsers.
+    // Arc's, Aside's, Dia's, and Zen's names are too short or too common to
+    // match as a substring: `Citizen`, `Seaside`, `Media`, and `Zendesk` are
+    // not browsers.
     application_lower == "arc"
         || application_lower == "aside"
+        || application_lower == "dia"
         || application_lower == "zen"
         || application_lower.starts_with("zen ")
         || [
@@ -845,6 +688,7 @@ fn context_matches_browser(
         "com.microsoft.edgemac" => lower.contains("edge"),
         "company.thebrowser.Browser" => lower == "arc",
         "at.studio.AsideBrowser" => lower == "aside",
+        "company.thebrowser.dia" => lower == "dia",
         "com.vivaldi.Vivaldi" => lower.contains("vivaldi"),
         "net.imput.helium" => lower.contains("helium"),
         "com.ardia.browser" => lower.contains("ardia"),
@@ -867,6 +711,7 @@ fn candidate(source: MeetingSource, identity: &str, title: &str) -> MeetingCandi
         site: None,
         application_name: None,
         call: None,
+        web_app: None,
     }
 }
 
@@ -897,6 +742,28 @@ pub fn call_page(pages: &BrowserPages) -> (Option<Url>, Option<String>) {
     (url, title)
 }
 
+/// The page that names a call, given a browser's front tab from its
+/// scripting dictionary: that tab when it names a call, else a call any of
+/// the browser's windows shows (`pages`, read only then), else that tab.
+/// Chrome's dictionary lists only normal windows, so a call in an installed
+/// web app (Google Meet's) is never its front tab (#3417).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn front_tab_or_call_page(
+    front: (Url, Option<String>),
+    pages: impl FnOnce() -> BrowserPages,
+) -> (Option<Url>, Option<String>) {
+    let names_a_call = |url: Option<&Url>, title: Option<&str>| {
+        url.is_some_and(names_call) || title.is_some_and(title_names_call)
+    };
+    if !names_a_call(Some(&front.0), front.1.as_deref()) {
+        let (url, title) = call_page(&pages());
+        if names_a_call(url.as_ref(), title.as_deref()) {
+            return (url, title);
+        }
+    }
+    (Some(front.0), front.1)
+}
+
 /// An http(s) page address.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 fn web_url(url: &str) -> Option<Url> {
@@ -909,7 +776,7 @@ fn web_url(url: &str) -> Option<Url> {
 /// call or another known call site.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
 pub fn names_call(url: &Url) -> bool {
-    is_google_meet_call(url) || url.host_str().and_then(call_site_source).is_some()
+    is_google_meet_call(url) || site_call(url).is_some()
 }
 
 /// Whether a browser tab's title names a call (a Google Meet call's).
@@ -938,6 +805,7 @@ pub(crate) const BROWSER_TITLE_SUFFIXES: &[&str] = &[
     " - Safari",
     " - Arc",
     " - Aside",
+    " - Dia",
     " - Vivaldi",
     " - Helium",
     " - Ardia",
@@ -1036,6 +904,9 @@ mod tests {
 
     fn context(application: &str, url: Option<&str>, title: &str) -> ContextSnapshot {
         ContextSnapshot {
+            mode: None,
+            transcription_model: None,
+            heard_language: None,
             application: Some(application.into()),
             browser_url: url.map(|url| Url::parse(url).unwrap()),
             window_title: Some(title.into()),
@@ -1254,6 +1125,41 @@ mod tests {
     }
 
     #[test]
+    fn tuple_calls_are_detected_on_every_desktop() {
+        // Tuple's app on macOS plus its Sidekick, Triggers and XPC helpers,
+        // and its executable on Windows and Linux.
+        for bundle_id in [
+            "app.tuple.app",
+            "app.tuple.app.helper",
+            "app.tuple.app.helper.Renderer",
+            "app.tuple.app-Triggers",
+            "app.tuple.sidekick",
+            "app.tuple.webcam-capturer",
+            "app.tuple.window-veil",
+            "app.tuple.log",
+            "Tuple.exe",
+            "Tuple",
+            "tuple",
+            "tuple.exe",
+        ] {
+            let app = ActiveMicrophoneApplication {
+                pid: 7,
+                bundle_id: bundle_id.into(),
+                name: "Tuple".into(),
+            };
+            let call = candidate_from_microphone(&app, &ContextSnapshot::default())
+                .unwrap_or_else(|| panic!("{bundle_id} is Tuple"));
+            assert_eq!(call.source, MeetingSource::Tuple, "{bundle_id}");
+            assert_eq!(call.application.as_deref(), Some("app.tuple.app"));
+            assert_eq!(call.title, "Tuple call");
+            assert_eq!(call.required_stability(), STABLE_FOR);
+            assert_eq!(call.provider().unwrap().label, "Tuple");
+            assert_eq!(call.offer_title(), "Tuple call detected");
+        }
+        assert_eq!(known_provider_label("app.tuple.app"), Some("Tuple"));
+    }
+
+    #[test]
     fn whatsapp_calls_are_detected_after_a_voice_note_would_have_ended() {
         let mut offers = Vec::new();
         for (bundle_id, name) in [
@@ -1373,6 +1279,20 @@ mod tests {
                 MeetingSource::Phone,
                 "com.apple.mobilephone",
                 "Phone call",
+                STABLE_FOR,
+            ),
+            (
+                "app.tuple.app",
+                MeetingSource::Tuple,
+                "app.tuple.app",
+                "Tuple call",
+                STABLE_FOR,
+            ),
+            (
+                "app.tuple.sidekick",
+                MeetingSource::Tuple,
+                "app.tuple.app",
+                "Tuple call",
                 STABLE_FOR,
             ),
         ] {
@@ -1652,8 +1572,13 @@ mod tests {
         let first = watch.detector.open_offer().unwrap();
         watch.detector.offer_timed_out(first);
         assert!(watch.run(Some(&meet), &[], 10_000).is_empty());
+        // A microphone that drops a check or two (a device switch, a
+        // Bluetooth link settling) is the same call: not offered again (#3873).
+        assert!(watch.run(None, &[], 2_000).is_empty());
+        assert!(watch.run(Some(&meet), &[], 10_000).is_empty());
+        assert_eq!(watch.detector.open_offer(), None);
         // Joining releases and retakes the microphone: offered again.
-        assert!(watch.run(None, &[], 500).is_empty());
+        assert!(watch.run(None, &[], 3_500).is_empty());
         assert_eq!(
             watch.stable(&meet, &[]),
             Some(Detection::Offer(meet.clone()))
@@ -1663,7 +1588,7 @@ mod tests {
         // cannot shorten this offer's snooze.
         assert_ne!(watch.detector.open_offer(), Some(first));
         watch.detector.offer_timed_out(first);
-        assert!(watch.run(None, &[], 500).is_empty());
+        assert!(watch.run(None, &[], 3_500).is_empty());
         assert!(watch.run(Some(&meet), &[], 10_000).is_empty());
     }
 
@@ -1848,6 +1773,15 @@ mod tests {
         .unwrap();
         assert_eq!(aside.title, "Weekly Architecture");
         assert!(aside.named);
+
+        let dia = candidate_from_context(&context(
+            "Dia",
+            Some("https://meet.google.com/abc-defg-hij"),
+            "Meet – Weekly Architecture - Dia",
+        ))
+        .unwrap();
+        assert_eq!(dia.title, "Weekly Architecture");
+        assert!(dia.named);
     }
 
     #[test]
@@ -2033,6 +1967,44 @@ mod tests {
         );
         assert_eq!(title.as_deref(), Some("Docs"));
         assert_eq!(call_page(&BrowserPages::default()), (None, None));
+    }
+
+    #[test]
+    fn a_web_app_s_call_outranks_the_browser_s_front_tab() {
+        let front = || {
+            (
+                Url::parse("https://news.example.com/").unwrap(),
+                Some("News".to_string()),
+            )
+        };
+        let mut pages = BrowserPages::default();
+        pages.push_title(Some("News".into()));
+        pages.push_url(Some("https://news.example.com/".into()));
+        pages.push_title(Some("Meet - Design sync".into()));
+        let (url, title) = front_tab_or_call_page(front(), || pages.clone());
+        assert_eq!(url, None);
+        assert_eq!(title.as_deref(), Some("Meet - Design sync"));
+
+        // Without a call elsewhere, the front tab stands.
+        let (url, title) = front_tab_or_call_page(front(), BrowserPages::default);
+        assert_eq!(
+            url.as_ref().map(Url::as_str),
+            Some("https://news.example.com/")
+        );
+        assert_eq!(title.as_deref(), Some("News"));
+    }
+
+    #[test]
+    fn a_front_tab_that_names_a_call_reads_no_other_window() {
+        let front = (
+            Url::parse("https://meet.google.com/abc-defg-hij").unwrap(),
+            Some("Meet - abc-defg-hij".to_string()),
+        );
+        let (url, _) = front_tab_or_call_page(front, || panic!("other windows were read"));
+        assert_eq!(
+            url.as_ref().map(Url::as_str),
+            Some("https://meet.google.com/abc-defg-hij")
+        );
     }
 
     fn meet_in_brave(url: &str, title: &str) -> MeetingCandidate {
@@ -2649,6 +2621,48 @@ mod tests {
         assert_eq!(
             candidate(MeetingSource::SlackHuddle, "slack", "Slack huddle").offer_title(),
             "Slack huddle detected"
+        );
+    }
+
+    /// A Chrome process started as the Teams web app also runs every Chrome
+    /// window opened later, so a call it holds may be a Meet tab: the web
+    /// app only labels the call, which stays Chrome's and keeps no title of
+    /// its own (#3872).
+    #[test]
+    fn a_web_app_labels_a_browser_call_but_never_makes_it_the_service_s() {
+        let mut call = candidate_from_microphone(&brave(), &ContextSnapshot::default()).unwrap();
+        name_after_web_app(&mut call, Some("Microsoft Teams".into()));
+        assert_eq!(call.offer_title(), "Microsoft Teams call detected");
+        let start = call.recording_start();
+        assert_eq!(
+            start.title, None,
+            "a calendar or notes title may still name it"
+        );
+        assert_eq!(start.title_source, crate::meeting::TitleSource::Call);
+        assert!(!call.named);
+        assert_eq!(start.app.as_deref(), Some("Microsoft Teams"));
+        assert_eq!(call.source, MeetingSource::BrowserCall);
+        let provider = call.provider().unwrap();
+        assert_eq!(
+            (provider.key.as_str(), provider.label.as_str()),
+            ("com.brave.Browser", "Brave Browser"),
+            "the browser's answer, not Teams'"
+        );
+        assert!(!call.can_always_record());
+        assert_eq!(call.required_stability(), BROWSER_STABLE_FOR);
+        let always_teams = [choice("com.microsoft.teams2", MeetingPolicy::AlwaysRecord)];
+        assert_eq!(
+            call.policy(&always_teams, MeetingPolicy::Ask),
+            MeetingPolicy::Ask
+        );
+
+        let mut unnamed = candidate_from_microphone(&brave(), &ContextSnapshot::default()).unwrap();
+        name_after_web_app(&mut unnamed, None);
+        assert_eq!(unnamed.web_app, None);
+        assert_eq!(unnamed.offer_title(), "Brave Browser call detected");
+        assert_eq!(
+            unnamed.recording_start().app.as_deref(),
+            Some("Brave Browser")
         );
     }
 
@@ -3290,6 +3304,38 @@ mod tests {
     }
 
     #[test]
+    fn a_google_meet_call_in_dia_records_after_about_two_seconds() {
+        // Dia, like Arc, is by The Browser Company but has its own bundle
+        // ID; Arc's `company.thebrowser.Browser` does not cover it.
+        let dia = ActiveMicrophoneApplication {
+            pid: 5420,
+            bundle_id: "company.thebrowser.dia".into(),
+            name: "Dia".into(),
+        };
+        assert!(dia.is_browser());
+        let meet = candidate_from_microphone(
+            &dia,
+            &context(
+                "Dia",
+                Some("https://meet.google.com/abc-defg-hij"),
+                "Meet - Design sync",
+            ),
+        )
+        .unwrap();
+        assert_eq!(meet.source, MeetingSource::GoogleMeet);
+        assert_eq!(meet.application.as_deref(), Some("company.thebrowser.dia"));
+        assert_eq!(meet.application_name.as_deref(), Some("Dia"));
+        assert_eq!(meet.site.as_deref(), Some("meet.google.com"));
+        let always = [choice("meet.google.com", MeetingPolicy::AlwaysRecord)];
+        let mut watch = Watch::new();
+        assert!(watch.run(Some(&meet), &always, 2_000).is_empty());
+        assert_eq!(
+            watch.run(Some(&meet), &always, 500),
+            [(2_000, Detection::Record(meet))]
+        );
+    }
+
+    #[test]
     fn a_google_meet_call_in_arc_without_its_address_is_known_by_its_title() {
         let arc_helper = ActiveMicrophoneApplication {
             pid: 5120,
@@ -3352,8 +3398,7 @@ mod tests {
         assert_eq!(watch.detector.open_offer(), None);
         assert_eq!(watch.detector.take_withdrawn_offers(), vec![offer_id]);
 
-        // A stale timeout for that offer must not replace Stopped's 3 s grace
-        // with TimedOut's immediate reset on absence.
+        // A stale timeout for that offer must not replace Stopped's snooze.
         watch.detector.offer_timed_out(offer_id);
         assert!(watch.detector.take_withdrawn_offers().is_empty());
         assert!(watch.run(None, &[], 2_000).is_empty());

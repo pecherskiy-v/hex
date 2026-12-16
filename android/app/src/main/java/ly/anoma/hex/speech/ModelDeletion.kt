@@ -36,21 +36,27 @@ internal object ModelDeletion {
 
     /** What dictation switches to when the chosen [model] is deleted: Fluid Speech Pro while its files are on the
      * phone, else the first other model in the list that is, else no model at all — dictation then only while the
-     * server answers, as «Без запасной модели» says. */
+     * server answers, as «Без запасной модели» says. Parakeet writes English only ([ParakeetModel]), so it never
+     * stands in for a model of every language. */
     fun fallback(app: Context, model: LocalModel): LocalModel {
         if (model != LocalModel.Fluid && LocalModel.Fluid.recognizer.present(app)) return LocalModel.Fluid
-        return LocalModel.entries.firstOrNull { it != model && it != LocalModel.None && it.resolver(app).present(app) }
-            ?: LocalModel.None
+        return LocalModel.entries.firstOrNull { it != model && it != LocalModel.None && it != LocalModel.Parakeet &&
+            it.resolver(app).present(app) } ?: LocalModel.None
     }
 
     /** Удалить, after the question was answered so: the files and any parts go, the model is let out of memory, and
      * when it was the one chosen the choice moves to [fallback] — the one the question named. The message follows
-     * as a Toast. */
+     * as a Toast. Parakeet's files are also what Labs › Faster English dictation runs on: gone, its switch goes off
+     * for good, as its own switch would have it ([ModelChoice.offByHandWhenFasterEnglishTurned]). */
     fun delete(app: Context, model: LocalModel, fallback: LocalModel = fallback(app, model)) {
         val chosen = LocalModel.read(app) == model
         model.folder(app)?.let { FluidModelDownload.delete(app, it) }
         model.resolver(app).releaseSoon()
         if (chosen) LocalModel.write(app, fallback)
+        if (model == LocalModel.Parakeet) SpeechPreferences(app).let { s ->
+            s.fastEnglish = false
+            s.fastEnglishOffByHand = ModelChoice.offByHandWhenFasterEnglishTurned(on = false, offByHand = s.fastEnglishOffByHand)
+        }
         say(app, deleted(app, model))
     }
 

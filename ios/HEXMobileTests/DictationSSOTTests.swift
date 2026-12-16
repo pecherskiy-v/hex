@@ -339,18 +339,21 @@ final class DictationSSOTTests: XCTestCase {
         XCTAssertEqual(DictationEngine.onDeviceRecognizer.displayName, "Apple Speech")
         XCTAssertEqual(DictationEngine.parakeetV2.displayName, "Parakeet V2")
         XCTAssertEqual(DictationEngine.parakeetUltra.displayName, "Parakeet Ultra")
+        XCTAssertEqual(DictationEngine.cohereNano.displayName, "Cohere Nano")
 
         XCTAssertFalse(DictationEngine.undecided.isAppleSpeech)
         XCTAssertTrue(DictationEngine.appleSpeech.isAppleSpeech)
         XCTAssertTrue(DictationEngine.onDeviceRecognizer.isAppleSpeech)
         XCTAssertFalse(DictationEngine.parakeetV2.isAppleSpeech)
         XCTAssertFalse(DictationEngine.parakeetUltra.isAppleSpeech)
+        XCTAssertFalse(DictationEngine.cohereNano.isAppleSpeech)
 
         XCTAssertTrue(DictationEngine.undecided.downloads)
         XCTAssertTrue(DictationEngine.appleSpeech.downloads)
         XCTAssertFalse(DictationEngine.onDeviceRecognizer.downloads)
         XCTAssertTrue(DictationEngine.parakeetV2.downloads)
         XCTAssertTrue(DictationEngine.parakeetUltra.downloads)
+        XCTAssertTrue(DictationEngine.cohereNano.downloads)
 
         XCTAssertFalse(DictationEngine.undecided.keyboardSpeechFollowsApp(keyboardNeedsHex: false))
         XCTAssertFalse(DictationEngine.undecided.keyboardSpeechFollowsApp(keyboardNeedsHex: true))
@@ -360,10 +363,30 @@ final class DictationSSOTTests: XCTestCase {
         // until it has the multilingual one loaded: Hex gets that model ready for it.
         XCTAssertFalse(DictationEngine.parakeetUltra.keyboardSpeechFollowsApp(keyboardNeedsHex: false))
         XCTAssertFalse(DictationEngine.parakeetUltra.keyboardSpeechFollowsApp(keyboardNeedsHex: true))
+        XCTAssertFalse(DictationEngine.cohereNano.keyboardSpeechFollowsApp(keyboardNeedsHex: false))
+        XCTAssertFalse(DictationEngine.cohereNano.keyboardSpeechFollowsApp(keyboardNeedsHex: true))
         XCTAssertTrue(DictationEngine.appleSpeech.keyboardSpeechFollowsApp(keyboardNeedsHex: false))
         XCTAssertFalse(DictationEngine.appleSpeech.keyboardSpeechFollowsApp(keyboardNeedsHex: true))
         XCTAssertTrue(DictationEngine.onDeviceRecognizer.keyboardSpeechFollowsApp(keyboardNeedsHex: false))
         XCTAssertFalse(DictationEngine.onDeviceRecognizer.keyboardSpeechFollowsApp(keyboardNeedsHex: true))
+
+        // Opt-in Labs 14-language model defaults OFF and resolves languages cleanly.
+        let suite = "hex.tests.cohere.\(UUID().uuidString)"
+        let ud = UserDefaults(suiteName: suite)!
+        defer { ud.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(CohereNanoSettings(defaults: ud).isEnabled)
+        XCTAssertFalse(CohereNanoSettings(defaults: nil).isEnabled)
+        let langs = LanguageSettings(defaults: ud)
+        let auto = CohereNanoSettings.resolvedLanguage(settings: langs, preferred: ["en-US"])
+        XCTAssertEqual(auto?.tokenID, 21)
+        langs.dictationLanguage = "ja-JP"
+        let ja = CohereNanoSettings.resolvedLanguage(settings: langs)
+        XCTAssertEqual(ja?.identifier, "ja-JP")
+        XCTAssertEqual(ja?.tokenID, 98)
+        langs.dictationLanguage = "ru-RU"
+        XCTAssertNil(CohereNanoSettings.resolvedLanguage(settings: langs))
+        XCTAssertFalse(CohereNanoModelStore.isKeyboardEligible(physicalMemory: 6_000_000_000))
+        XCTAssertTrue(CohereNanoModelStore.isKeyboardEligible(physicalMemory: 8_000_000_000))
     }
 
     // MARK: - KeyboardParakeetPlan & Language Normalization
@@ -542,8 +565,12 @@ final class DictationSSOTTests: XCTestCase {
         XCTAssertNil(unpicked(.english, english: (false, false)), "a download that failed leaves the multilingual one")
         XCTAssertNil(unpicked(.english, hex: .parakeetUltra))
 
-        let names = SpeechModelChoice.multilingualLanguages
-        XCTAssertTrue(names.contains("Dutch") && names.contains("Ukrainian") && names.contains("English"), names)
+        // Settings says "25 European languages": the multilingual model's 25, all European.
+        let european: Set<String> = [
+            "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
+            "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
+        ]
+        XCTAssertEqual(MultilingualParakeetSettings.languages, european)
     }
 
     /// Settings › Dictation's speech model line once the keyboard couldn't use the model: it used
@@ -626,6 +653,42 @@ final class DictationSSOTTests: XCTestCase {
         for reason in reasons {
             XCTAssertFalse(line(reason)?.contains("right now") ?? true)
         }
+
+        // The two memory causes say their numbers, whole megabytes rounded down, when the keyboard
+        // measured them; without them, the same words without numbers, never "0 MB".
+        let mb = KeyboardParakeetBudget.megabyte
+        XCTAssertEqual(
+            KeyboardParakeetStatus.line(
+                state: .idle, isDownloaded: true, hold: .keyboardTooSmall,
+                keyboardState: nil, keyboardLimit: 118 * mb + mb / 2, now: now
+            ),
+            "This iPhone's keyboard has 118 MB; the model needs 131 MB, so it uses Apple's speech recognition."
+        )
+        XCTAssertEqual(KeyboardParakeetStatus.tooSmallLine(keyboardLimit: 131 * mb - 1), "This iPhone's keyboard has 130 MB; the model needs 131 MB, so it uses Apple's speech recognition.")
+        for limit in [nil, 0, mb / 2, 131 * mb] {
+            XCTAssertEqual(
+                KeyboardParakeetStatus.tooSmallLine(keyboardLimit: limit),
+                "This iPhone's keyboard doesn't have the memory for it, so it uses Apple's speech recognition."
+            )
+        }
+        settings.setKeyboardState(.unavailable, reason: .shortOfMemory, free: 41 * mb + 3)
+        XCTAssertEqual(settings.shortOfMemoryFree, 41 * mb + 3)
+        XCTAssertEqual(
+            KeyboardParakeetStatus.line(
+                state: .idle, isDownloaded: true, hold: nil, keyboardState: settings.keyboardState,
+                reason: settings.unavailableReason, free: settings.shortOfMemoryFree, now: now
+            ),
+            "The keyboard had 41 MB free when it last opened; loading the model needs 58 MB, so it used Apple's speech recognition. It tries again the next time it opens."
+        )
+        for free in [nil, 0, mb / 2, 58 * mb] {
+            XCTAssertEqual(KeyboardParakeetStatus.shortOfMemoryLine(free: free), line(.shortOfMemory))
+        }
+        settings.setKeyboardState(.unavailable, reason: .shortOfMemory)
+        XCTAssertNil(settings.shortOfMemoryFree, "after a memory warning nothing was measured")
+        settings.setKeyboardState(.unavailable, reason: .loadFailed, free: 41 * mb)
+        XCTAssertNil(settings.shortOfMemoryFree, "only with short of memory")
+        settings.setKeyboardState(.ready)
+        XCTAssertNil(defaults.object(forKey: KeyboardParakeetSettings.keyboardStateFreeKey))
 
         // Try again, beside a load that failed: the keyboard drops its compiled copies and tries
         // again the next time it opens, even in the process that set it aside.

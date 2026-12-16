@@ -3,6 +3,8 @@
 
 use scrawl_capture::sketch::smooth_ink_points;
 
+pub(crate) use super::image_layer::ImageMark;
+
 /// What a drag on the shot does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Tool {
@@ -11,11 +13,19 @@ pub(crate) enum Tool {
     Arrow,
     Box,
     Text,
+    Redact,
     Crop,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Tool; 5] = [Tool::Pen, Tool::Arrow, Tool::Box, Tool::Text, Tool::Crop];
+    pub(crate) const ALL: [Tool; 6] = [
+        Tool::Pen,
+        Tool::Arrow,
+        Tool::Box,
+        Tool::Text,
+        Tool::Redact,
+        Tool::Crop,
+    ];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -23,6 +33,7 @@ impl Tool {
             Tool::Arrow => "Arrow",
             Tool::Box => "Box",
             Tool::Text => "Text",
+            Tool::Redact => "Redact",
             Tool::Crop => "Crop",
         }
     }
@@ -45,6 +56,13 @@ pub(crate) enum Mark {
         at: [f32; 2],
         text: String,
     },
+    /// A solid block hiding what the drag covers ([redaction](Mark::redaction)).
+    Redact {
+        from: [f32; 2],
+        to: [f32; 2],
+    },
+    /// A pasted or dropped image layer stacked in z-order with other marks.
+    Image(ImageMark),
 }
 
 /// Line widths and the text's size, in points: a shot's pixels per point
@@ -56,8 +74,8 @@ pub(crate) const TEXT_PT: f32 = 22.0;
 /// line widths, at most half the arrow.
 const HEAD_ANGLE: f32 = 0.5;
 const HEAD_LENGTH: f32 = 4.0;
-/// An arrow or box shorter than this, in points, was a click.
-const MIN_PT: f32 = 4.0;
+/// A drag shorter or thinner than this, in points, was a click.
+pub(super) const MIN_PT: f32 = 4.0;
 
 /// A stroke: from, to, and its width, in the shot's pixels.
 pub(crate) type Segment = ([f32; 2], [f32; 2], f32);
@@ -70,7 +88,7 @@ impl Mark {
         match &self {
             Mark::Pen(points) if points.is_empty() => None,
             Mark::Arrow { from, to } if !far(*from, *to) => None,
-            Mark::Box { from, to }
+            Mark::Box { from, to } | Mark::Redact { from, to }
                 if (from[0] - to[0]).abs() < MIN_PT * scale
                     || (from[1] - to[1]).abs() < MIN_PT * scale =>
             {
@@ -81,7 +99,24 @@ impl Mark {
         }
     }
 
-    /// Its strokes, in the shot's pixels; text has none.
+    /// The block a redaction covers, `[left, top, right, bottom]` in the
+    /// shot's pixels, for the preview and the export to paint and fill. A
+    /// drag in any direction gives left ≤ right and top ≤ bottom, and the
+    /// edges grow outward to whole pixels, so rounding never uncovers a
+    /// pixel the drag covered. `None` for every other mark.
+    pub(crate) fn redaction(&self) -> Option<[f32; 4]> {
+        match self {
+            Mark::Redact { from, to } => Some([
+                from[0].min(to[0]).floor(),
+                from[1].min(to[1]).floor(),
+                from[0].max(to[0]).ceil(),
+                from[1].max(to[1]).ceil(),
+            ]),
+            _ => None,
+        }
+    }
+
+    /// Its strokes, in the shot's pixels; text and redactions have none.
     pub(crate) fn segments(&self, scale: f32) -> Vec<Segment> {
         let line = LINE_PT * scale;
         match self {
@@ -133,7 +168,7 @@ impl Mark {
                     ([x0, y1], [x0, y0], line),
                 ]
             }
-            Mark::Text { .. } => Vec::new(),
+            Mark::Text { .. } | Mark::Redact { .. } | Mark::Image(_) => Vec::new(),
         }
     }
 }

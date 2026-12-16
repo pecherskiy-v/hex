@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use color_eyre::eyre::{Result, eyre};
 
 use crate::audio::linger::MicrophoneLinger;
+use crate::audio::silent_stream::reopen_silent_stream;
 use crate::audio::{CaptureInstant, RecoveringAudioInput, RecoveringAudioInputEvent};
 use crate::continuation::InputActivity;
 use crate::control::{CaptureAction, PrintReply, PrintedTranscript};
@@ -28,7 +29,7 @@ mod output;
 mod phase;
 mod shortcuts;
 
-use finish::submit_capture;
+use finish::{Salvaged, salvage_capture, submit_capture};
 use output::{process_dictation_job, process_paste_last};
 use phase::{CapturePhase, Finishing};
 use shortcuts::{Shortcuts, next_action};
@@ -81,6 +82,9 @@ struct Job {
     /// The window in front when the capture started, where a paste returns
     /// when the desktop or a taskbar is in front instead.
     return_to: Option<crate::windows::paste::CaptureWindow>,
+    /// The microphone stopped mid-dictation and this is the audio it heard
+    /// first: copied instead of pasted, still kept in History.
+    salvaged: bool,
 }
 
 enum OutputJob {
@@ -120,10 +124,16 @@ pub struct WindowsDictationConfig {
     pub second_dictation_hotkey: Option<WindowsHotkey>,
     /// Labs › Model switch shortcut, while the lab is on and it is bound.
     pub model_switch_hotkey: Option<WindowsHotkey>,
+    /// Labs › Meeting shortcut, while Meetings and the lab are on and bound.
+    pub meeting_hotkey: Option<WindowsHotkey>,
     /// The Annotate key, while Annotate is on.
     pub annotate_hotkey: Option<WindowsHotkey>,
-    /// Toggle mode's cancel shortcut; none in Hold mode.
+    /// The cancel shortcut; none in Hold mode without Labs › Cancel in any
+    /// mode.
     pub cancel_hotkey: Option<WindowsHotkey>,
+    /// Labs › Cancel in any mode: the cancel shortcut records in every
+    /// trigger mode, not only in Toggle.
+    pub cancel_any_mode: bool,
     pub double_tap_lock: bool,
     pub double_tap_only: bool,
     pub shortcut_mode: crate::dictation::ShortcutMode,
@@ -184,10 +194,12 @@ impl WindowsDictationConfig {
             model_switch_hotkey: settings
                 .active_model_switch_hotkey()
                 .map(WindowsHotkey::from),
+            meeting_hotkey: settings.active_meeting_hotkey().map(WindowsHotkey::from),
             annotate_hotkey: settings
                 .capture_on()
                 .then(|| WindowsHotkey::from(&settings.capture.hotkey)),
             cancel_hotkey: settings.active_cancel_hotkey().map(WindowsHotkey::from),
+            cancel_any_mode: settings.cancel_in_any_mode(),
             double_tap_lock: settings.double_tap_lock,
             double_tap_only: settings.double_tap_only,
             shortcut_mode: settings.shortcut_mode,
@@ -277,6 +289,14 @@ pub fn run(
         release_while_idle,
     )?;
     let mut events = EventLog::create(event_path)?;
+    // The local API transcribes host audio on this engine's model. It is
+    // shared before the microphone primes, which waits for a microphone that
+    // may never come, so `/streams` runs without one.
+    let mut engine = match transcriber {
+        Some(transcriber) => Arc::new(TranscriptionEngine::start(transcriber)?),
+        None => Arc::new(TranscriptionEngine::start_parked(selection.clone())?),
+    };
+    engine.share();
     // With the microphone released the real sample rate is unknown until the
     // first open; this placeholder capture is replaced on Reopened.
     let mut capture = DictationCapture::new(if input.is_open() {
@@ -308,12 +328,6 @@ pub fn run(
     let mut audio_suppressor =
         crate::windows::audio_control::AudioSuppressor::start(while_dictating);
     let mut model = crate::transcription::local_transcriber::ModelSwap::new(selection);
-    let mut engine = match transcriber {
-        Some(transcriber) => Arc::new(TranscriptionEngine::start(transcriber)?),
-        None => Arc::new(TranscriptionEngine::start_parked(selection.clone())?),
-    };
-    // The local API transcribes host audio on this engine's model.
-    engine.share();
     // The `capture` experiment: its host, the audio it copies from this
     // listener's microphone, and the capsule's commands.
     let timeline = crate::capture_host::ListenerTimeline::default();
@@ -363,6 +377,9 @@ pub fn run(
         timestamp_ms: now_ms(),
     })?;
     emit_state(&mut events, VoiceState::Listening, &device_label)?;
+    // Labs › Clean up what I say v2: warm the ONNX model as Hex starts so the
+    // first dictation finds it loaded.
+    crate::dictation::cleanup::prepare();
     println!(
         "Hex is ready on {}. Hold {} to dictate, release to paste; Ctrl-C stops.",
         device_label, hotkey_label
@@ -543,6 +560,20 @@ pub fn run(
                 stop_phrase,
                 return_to,
             )?;
+            if submitted.digital_silence
+                && reopen_silent_stream(
+                    &mut input,
+                    release_while_idle,
+                    &mut linger,
+                    crate::audio::linger::window(),
+                )
+            {
+                // Recovery blocks audio until a reopened stream arrives, so a
+                // press waits for it rather than start on the dead stream.
+                timeline.restart();
+                audio_ready = false;
+            }
+            let submitted = submitted.job;
             if submitted {
                 next_job_id += 1;
                 job_ids.push_back(next_job_id);
@@ -598,9 +629,11 @@ pub fn run(
                         Finish::Discard => service.complete(id, Err("capture-discarded".into())),
                         Finish::Transcribe(mut clip) => {
                             service.transcribing(id, clip.duration_ms());
-                            match engine
-                                .finish(clip.take_stream(), clip.into_transcription_samples())
-                            {
+                            match engine.finish(
+                                clip.take_stream(),
+                                clip.take_pause_chunks(),
+                                clip.into_transcription_samples(),
+                            ) {
                                 Ok(transcript) => {
                                     let results = service_results.clone();
                                     thread::spawn(move || {
@@ -656,14 +689,8 @@ pub fn run(
                 // dictation` neither start nor end anything.
                 HotkeyAction::Start | HotkeyAction::Finish | HotkeyAction::Cancel
                     if service.is_active() => {}
-                // Annotate records the narration itself: while it records,
-                // dictation starts nothing, unless Labs › Dictate while
-                // annotating lets it dictate as usual.
-                HotkeyAction::Start
-                    if !crate::labs::dictate_while_annotating()
-                        && capture_host
-                            .as_mut()
-                            .is_some_and(|host| host.recording_since(&timeline).is_some()) => {}
+                // An Annotate capture never takes the shortcut: it dictates
+                // as usual while the capture records.
                 // One key: a tap starts and stops; held while recording, it
                 // draws until it comes up.
                 HotkeyAction::Capture => {
@@ -685,6 +712,9 @@ pub fn run(
                     // The window in front now, where a paste returns if the
                     // desktop or a taskbar is in front when it is sent.
                     let return_to = crate::windows::paste::CaptureWindow::read();
+                    // Labs › Clean up what I say v2: load the ONNX model behind
+                    // the person talking when the lab is on.
+                    crate::dictation::cleanup::prepare();
                     if deliberate {
                         hotkey.command_capture(Some(flavour));
                     }
@@ -826,6 +856,9 @@ pub fn run(
                 // dictation keeps the model it started with.
                 HotkeyAction::ModelSwitch if phase.is_idle() && !service.is_active() => {
                     crate::transcription::other_model::request();
+                }
+                HotkeyAction::Meeting => {
+                    crate::meeting::toggle_from_shortcut();
                 }
                 HotkeyAction::PasteLast if phase.is_idle() => {
                     submit_paste_last(
@@ -1042,6 +1075,9 @@ pub fn run(
                             hotkey.finish_hands_free(phrase);
                         }
                     }
+                    if capture.take_limit_reached() {
+                        hotkey.finish_at_limit();
+                    }
                 }
             }
             RecoveringAudioInputEvent::Timeout => {}
@@ -1060,6 +1096,8 @@ pub fn run(
                 // stream's own recovery and writes no failed dictation; a
                 // capture or a press the stream took does.
                 let mut lost = false;
+                // A shortcut recording that lost everything it heard.
+                let mut recording_lost = false;
                 if service.is_active() {
                     end_service_capture(
                         &mut capture,
@@ -1081,14 +1119,51 @@ pub fn run(
                     } else {
                         audio_suppressor.restore();
                         crate::feedback::retract_start();
-                        phase.take_recording();
-                        capture.cancel();
+                        let Some(active) = phase.take_recording() else {
+                            unreachable!("checked above");
+                        };
                         hotkey.command_capture(None);
-                        events.dictation(DictationPhase::Cancelled, "")?;
-                        if let Some(indicator) = &indicator {
-                            indicator.send(crate::rune_hud::HudEvent::Cancelled);
+                        // The audio heard before the loss is kept (#3629):
+                        // transcribed, kept in History, and copied instead of
+                        // pasted. Only a capture with nothing worth keeping
+                        // fails.
+                        let reads_page = capture_modes
+                            .read()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .reads_page();
+                        match salvage_capture(
+                            &mut capture,
+                            captured_through,
+                            &engine,
+                            &jobs,
+                            &mut events,
+                            &mut pending,
+                            active.flavour,
+                            active.by_shortcut,
+                            reads_page,
+                            active.return_to,
+                        )? {
+                            Salvaged::Job => {
+                                next_job_id += 1;
+                                job_ids.push_back(next_job_id);
+                                if let Some(indicator) = &indicator {
+                                    indicator.send(crate::rune_hud::HudEvent::Submitted {
+                                        job_id: next_job_id,
+                                    });
+                                }
+                            }
+                            Salvaged::Rejected => {
+                                if let Some(indicator) = &indicator {
+                                    indicator.send(crate::rune_hud::HudEvent::Failed {
+                                        message: Some("dictation queue is full".into()),
+                                    });
+                                }
+                            }
+                            Salvaged::Nothing => {
+                                capture.cancel();
+                                recording_lost = true;
+                            }
                         }
-                        lost = true;
                     }
                 }
                 if discard_pending {
@@ -1107,11 +1182,18 @@ pub fn run(
                     // during any recovery does.
                     input.retry_now();
                 }
-                if lost {
-                    events.dictation(
-                        DictationPhase::Failed("microphone stream interrupted; reopening".into()),
-                        "",
-                    )?;
+                let error = "microphone stream interrupted; reopening";
+                if recording_lost {
+                    // A recording's loss is heard and seen, never a quiet
+                    // cancel.
+                    fail(&events, error)?;
+                    if let Some(indicator) = &indicator {
+                        indicator.send(crate::rune_hud::HudEvent::Failed {
+                            message: Some(error.into()),
+                        });
+                    }
+                } else if lost {
+                    events.dictation(DictationPhase::Failed(error.into()), "")?;
                 }
                 emit_current_state(&mut events, phase.is_dictating(), pending, &device_label)?;
             }

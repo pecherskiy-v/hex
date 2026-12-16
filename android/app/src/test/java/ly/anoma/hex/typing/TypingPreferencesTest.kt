@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import ly.anoma.hex.keyboard.ClickSet
 import ly.anoma.hex.keyboard.EmojiKeyPlace
 import ly.anoma.hex.keyboard.HexKeyPlace
+import ly.anoma.hex.keyboard.HoldSpace
 import ly.anoma.hex.keyboard.TopRowAlign
 import ly.anoma.hex.keyboard.KeyboardBackground
 import ly.anoma.hex.keyboard.KeyboardHeight
@@ -59,11 +60,67 @@ class TypingPreferencesTest {
     }
 
     @Test fun aTurnedOffSpaceHoldAndSwipeSave() {
+        // The Space hold switch is Labs › Keyboard › Hold space's choice now (upstream's three, our Dictate among them).
         val typing = preferences()
-        typing.spaceHoldDictates = false
+        typing.holdSpace = HoldSpace.Cursor
         typing.spaceSwipeLanguage = false
         assertFalse(typing.spaceHoldDictates)
+        assertEquals(HoldSpace.Cursor, typing.holdSpace)
         assertFalse(typing.spaceSwipeLanguage)
+        typing.holdSpace = HoldSpace.Dictation
+        assertTrue(typing.spaceHoldDictates)
+    }
+
+    @Test fun everyHoldSpaceChoiceSavesAndReadsBack() {
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        for (choice in HoldSpace.entries) {
+            typing.holdSpace = choice
+            assertEquals(choice, typing.holdSpace)
+            assertEquals(choice, TypingPreferences(memory).holdSpace)
+        }
+        // A saved choice always wins over the older switches.
+        memory.values[TypingPreferences.SPACE_HOLD_DICTATES] = false
+        memory.values[TypingPreferences.SPACE_HOLD_CURSOR] = true
+        typing.holdSpace = HoldSpace.Languages
+        assertEquals(HoldSpace.Languages, TypingPreferences(memory).holdSpace)
+        assertEquals(false, TypingPreferences(memory).spaceHoldDictates)
+    }
+
+    @Test fun theOlderSpaceHoldSwitchesAreReadAsTheChoice() {
+        // Our Space hold switch, off: the hold moves the cursor, as it did; a hold that did nothing is no choice of theirs.
+        val off = Memory()
+        off.values[TypingPreferences.SPACE_HOLD_DICTATES] = false
+        assertEquals(HoldSpace.Cursor, TypingPreferences(off).holdSpace)
+        assertEquals(HoldSpace.Cursor, TypingPreferences(off).holdSpace) // Read twice: nothing is written by a read.
+        assertFalse(off.values.containsKey(TypingPreferences.HOLD_SPACE))
+        // Our switch, on (or never kept, its default): the space bar dictates, as it always has here.
+        val on = Memory()
+        on.values[TypingPreferences.SPACE_HOLD_DICTATES] = true
+        assertEquals(HoldSpace.Dictation, TypingPreferences(on).holdSpace)
+        assertTrue(TypingPreferences(Memory()).spaceHoldDictates)
+        // Upstream's Hold space to move the cursor, on: the trackpad, before our switch is asked.
+        val cursor = Memory()
+        cursor.values[TypingPreferences.SPACE_HOLD_CURSOR] = true
+        assertEquals(HoldSpace.Cursor, TypingPreferences(cursor).holdSpace)
+        cursor.values[TypingPreferences.SPACE_HOLD_DICTATES] = true
+        assertEquals(HoldSpace.Cursor, TypingPreferences(cursor).holdSpace)
+        // A choice this version doesn't know is no surprise: the switches, as if nothing was kept.
+        val unknown = Memory()
+        unknown.values[TypingPreferences.HOLD_SPACE] = "shortcuts"
+        assertEquals(HoldSpace.Dictation, TypingPreferences(unknown).holdSpace)
+    }
+
+    @Test fun theKeyboardToolsRowIsOnUntilTurnedOff() {
+        // Settings › Keyboard › Top row's master switch, over both the upstream tools and our row's buttons.
+        val memory = Memory()
+        val typing = TypingPreferences(memory)
+        assertTrue(typing.keyboardTools)
+        typing.keyboardTools = false
+        assertFalse(typing.keyboardTools)
+        assertFalse(TypingPreferences(memory).keyboardTools)
+        memory.values[TypingPreferences.KEYBOARD_TOOLS] = true
+        assertTrue(TypingPreferences(memory).keyboardTools)
     }
 
     @Test fun theEmojiKeyIsWhereItAlwaysWasUntilMoved() {
@@ -241,6 +298,76 @@ class TypingPreferencesTest {
         assertEquals(40, typing.hapticLevel)
         typing.haptics = false
         assertEquals(0, typing.hapticLevel)
+    }
+
+    @Test fun theOlderSoundVolumeSliderIsCarriedIntoTheKeyClickVolumeLab() {
+        // A volume under 100: the lab on at it; the Sound switch as it was.
+        val quiet = Memory()
+        quiet.values[TypingPreferences.SOUND_VOLUME] = 70
+        val typing = TypingPreferences(quiet)
+        assertTrue(typing.keyClickVolume)
+        assertEquals(70, typing.keyClickPercent)
+        assertEquals(70, typing.soundVolume)
+        assertTrue(typing.keySound)
+        // Carried once: the lab's own keys keep it from now on, and the old slider's value no longer matters.
+        assertTrue(quiet.contains(TypingPreferences.KEY_CLICK_VOLUME))
+        assertTrue(quiet.contains(TypingPreferences.KEY_CLICK_PERCENT))
+        quiet.values[TypingPreferences.SOUND_VOLUME] = 20
+        assertEquals(70, TypingPreferences(quiet).keyClickPercent)
+        // The lab off keeps the slider's value for when it is turned on again (upstream's rule).
+        typing.keyClickVolume = false
+        assertFalse(TypingPreferences(quiet).keyClickVolume)
+        assertEquals(100, TypingPreferences(quiet).soundVolume)
+        assertEquals(70, TypingPreferences(quiet).keyClickPercent)
+        // Full volume: the lab off, the phone's own level.
+        val full = Memory()
+        full.values[TypingPreferences.SOUND_VOLUME] = 100
+        assertFalse(TypingPreferences(full).keyClickVolume)
+        assertEquals(100, TypingPreferences(full).soundVolume)
+        // No click at all was the slider's 0: the Sound switch off, not a quiet lab.
+        val mute = Memory()
+        mute.values[TypingPreferences.SOUND_VOLUME] = 0
+        val muted = TypingPreferences(mute)
+        assertFalse(muted.keyClickVolume)
+        assertFalse(muted.keySound)
+        assertEquals(100, muted.soundVolume)
+        // Nothing kept: off, the phone's own level, the switch on.
+        val fresh = preferences()
+        assertFalse(fresh.keyClickVolume)
+        assertEquals(100, fresh.soundVolume)
+        assertTrue(fresh.keySound)
+    }
+
+    @Test fun theOlderVibrationStrengthSliderIsCarriedIntoTheKeypressVibrationLab() {
+        val weak = Memory()
+        weak.values[TypingPreferences.HAPTIC_STRENGTH] = 40
+        val typing = TypingPreferences(weak)
+        assertTrue(typing.keyVibration)
+        assertEquals(40, typing.keyVibrationPercent)
+        assertEquals(40, typing.hapticStrength)
+        assertEquals(40, typing.hapticLevel)
+        assertTrue(weak.contains(TypingPreferences.KEY_VIBRATION))
+        // The lab off keeps the slider's value; the phone's own effects play again.
+        typing.keyVibration = false
+        assertFalse(TypingPreferences(weak).keyVibration)
+        assertEquals(100, TypingPreferences(weak).hapticStrength)
+        assertEquals(40, TypingPreferences(weak).keyVibrationPercent)
+        // Full strength: the lab off.
+        val full = Memory()
+        full.values[TypingPreferences.HAPTIC_STRENGTH] = 100
+        assertFalse(TypingPreferences(full).keyVibration)
+        assertEquals(100, TypingPreferences(full).hapticStrength)
+        // No vibration at all was the slider's 0: the Haptics switch off, not a weak lab.
+        val mute = Memory()
+        mute.values[TypingPreferences.HAPTIC_STRENGTH] = 0
+        val muted = TypingPreferences(mute)
+        assertFalse(muted.keyVibration)
+        assertFalse(muted.haptics)
+        assertEquals(0, muted.hapticLevel)
+        // Nothing kept: off, the phone's own effects.
+        val fresh = preferences()
+        assertFalse(fresh.keyVibration)
+        assertEquals(100, fresh.hapticStrength)
     }
 
     /** Оформление's click: the set it plays in saves, Щелчок until another is chosen; the vibrate switch

@@ -1,5 +1,7 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.typing.TypingWord
+
 /** A button the strip shows in its empty line (Labs › Keyboard › Keyboard tools), left to right.
  * [key] is its name as Settings › Keyboard › Top row keeps it. The four cursor arrows are kept as the two
  * pairs that screen shows them in — [ArrowsSide] lays ← and →, [ArrowsUpDown] ↑ and ↓ — and [Gap] is the
@@ -125,17 +127,18 @@ internal fun topRowFit(buttons: Int, free: Float, button: Float, menuWords: Floa
 /** The menu key's look and the buttons' scrolling [topRowFit] chose for a line. */
 internal class TopRowFit(internal val menuWords: Boolean, internal val scrolls: Boolean)
 
-/** Which tools the strip shows: none in a password field, while it has suggestions, Undo dictation, a
+/** Which tools the strip shows: none with Keyboard tools off ([enabled], the master switch of Settings › Keyboard ›
+ * Top row), in a password field, while it has suggestions, Undo dictation, a
  * notice, the menu or a dictation to show instead. Emoji needs the letters page, where the keys' own
  * emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
  * autocorrection still to revert. The arrows ask for nothing. The buttons come in [order], which Settings ›
  * Keyboard › Top row keeps; the field, the page, the clipboard and the editor are asked only once the
  * strip is free. */
 internal object KeyboardTools {
-    fun tools(busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
+    fun tools(enabled: Boolean, busy: Boolean, secure: () -> Boolean, emoji: () -> Boolean,
               canUndo: () -> Boolean, clipboard: () -> Boolean, history: () -> Boolean,
               order: List<StripTool> = StripTool.entries.toList()): List<StripTool> {
-        if (busy || secure()) return emptyList()
+        if (!enabled || busy || secure()) return emptyList()
         val letters = emoji()
         val clip = clipboard()
         val kept = history()
@@ -147,8 +150,14 @@ internal object KeyboardTools {
     }
 
     /** Whether an empty field's line goes to the tools instead of the sentence starters it would
-     * otherwise offer: the field has no text before the cursor or after it. The text after the
-     * cursor is read only once nothing comes before. */
+     * otherwise offer: the field has no text before the cursor or after it (Top row's buttons
+     * always show, no lab of their own). The text after the cursor is read only once nothing comes before. */
     fun showsInEmptyField(before: String, after: () -> String?): Boolean =
         before.isEmpty() && after().isNullOrEmpty()
+
+    /** Whether the line after a sentence's end (". ", "! ", "? " or a new line, quotes and brackets allowed before the
+     * space) goes to the tools instead of sentence starters (Labs › Keyboard › Keyboard tools between words, #3235).
+     * [enabled] is that lab, on; an empty field is [showsInEmptyField]'s, with no lab of its own. */
+    fun showsAfterSentence(enabled: Boolean, before: String): Boolean =
+        enabled && before.isNotEmpty() && TypingWord.startsSentence(before)
 }

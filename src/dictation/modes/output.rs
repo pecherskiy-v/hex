@@ -55,6 +55,11 @@ pub enum OutputTarget {
     Print,
     /// A printing stop of a raw dictation: the transcript as heard.
     RawPrint,
+    /// Internal Translate capture: the transcript as heard, handed to the
+    /// Translate panel. Never processed, pasted, copied, remembered for Paste
+    /// Last, clipped, or recorded in History.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Translate,
 }
 
 impl OutputTarget {
@@ -100,9 +105,9 @@ impl OutputTarget {
         matches!(self, Self::CopyOnlyPaste | Self::RawCopyOnlyPaste)
     }
 
-    /// Whether this target belongs to `hex dictation stop --print`.
+    /// Whether this target answers a printing command or the Translate panel.
     pub const fn is_print(self) -> bool {
-        matches!(self, Self::Print | Self::RawPrint)
+        matches!(self, Self::Print | Self::RawPrint | Self::Translate)
     }
 
     /// Whether this target may press Return under Labs › YOLO mode.
@@ -110,14 +115,21 @@ impl OutputTarget {
         matches!(self, Self::Paste)
     }
 
-    /// The History entry kind for this target, or `None` for API captures.
+    /// Whether a capture for this target may keep or retain its audio for
+    /// History recordings or diagnostic clips.
+    pub const fn may_retain_audio(self) -> bool {
+        !matches!(self, Self::Translate)
+    }
+
+    /// The History entry kind for this target, or `None` for API captures and
+    /// Translate.
     pub const fn history_kind(self, sent: bool) -> Option<HistoryKind> {
         match self {
             Self::Paste if sent => Some(HistoryKind::Send),
             Self::Paste | Self::CopyOnlyPaste => Some(HistoryKind::Dictation),
             Self::RawPaste | Self::RawCopyOnlyPaste => Some(HistoryKind::Raw),
             Self::Print | Self::RawPrint => Some(HistoryKind::Printed),
-            Self::Service => None,
+            Self::Service | Self::Translate => None,
         }
     }
 }
@@ -146,13 +158,20 @@ pub(crate) fn prepare_transcript(
     if matches!(target, OutputTarget::Service) {
         return PreparedTranscript::Ready(stripped);
     }
-    if stripped.trim().is_empty() {
+    let trimmed = stripped.trim();
+    if trimmed.is_empty() {
         if stop_phrase.is_some() {
             return PreparedTranscript::StopPhraseOnly;
         }
         return PreparedTranscript::Empty;
     }
-    PreparedTranscript::Ready(stripped.trim().to_string())
+    if matches!(target, OutputTarget::Paste | OutputTarget::RawPaste)
+        && crate::labs::voice_remote()
+        && crate::voice_remote::try_dispatch(trimmed)
+    {
+        return PreparedTranscript::StopPhraseOnly;
+    }
+    PreparedTranscript::Ready(trimmed.to_string())
 }
 
 /// Replaces each spoken clipboard phrase with the clipboard's text in quotes
@@ -182,12 +201,17 @@ pub(crate) fn sign_for_target(
     text: &mut String,
     signature_text: &str,
     signature_enabled: bool,
+    same_line: bool,
 ) -> bool {
     if !target.signs() {
         return false;
     }
-    let Some(signed) = crate::dictation::signature::append(text, signature_text, signature_enabled)
-    else {
+    let Some(signed) = crate::dictation::signature::append_with(
+        text,
+        signature_text,
+        signature_enabled,
+        same_line,
+    ) else {
         return false;
     };
     *text = signed;
@@ -241,8 +265,9 @@ impl InsertPlan {
 /// Outcome of one OS insertion attempt.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct InsertResult {
-    /// Whether YOLO mode actually pressed Return (false when Escape cancelled
-    /// it on macOS, or when Windows fell back to copying for the shell).
+    /// Whether YOLO mode pressed Return, or on macOS will once its Escape
+    /// window ends (false when Windows fell back to copying for the shell).
+    /// A macOS Return that never goes relabels the History entry.
     pub(crate) sent: bool,
     /// Whether the text was left on the clipboard without pasting.
     pub(crate) copied: bool,
@@ -304,6 +329,9 @@ pub(crate) enum DeliveryOutcome {
         copied: bool,
         #[allow(dead_code)]
         signed: bool,
+        /// The History entry this dictation recorded, if any.
+        #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+        recorded: Option<u64>,
     },
 }
 
@@ -325,6 +353,7 @@ pub(crate) fn deliver(
         clipboard_phrase.as_deref(),
         &crate::labs::signature_text(),
         crate::labs::signature(),
+        crate::labs::signature_same_line(),
         crate::labs::copy_only(),
         crate::dictation::yolo_mode::sends,
     )
@@ -339,6 +368,7 @@ pub(crate) fn deliver_with_flags(
     clipboard_phrase: Option<&str>,
     signature_text: &str,
     signature_enabled: bool,
+    signature_same_line: bool,
     copy_only_lab: bool,
     yolo_sends: impl FnOnce(Option<&str>, Option<&str>) -> bool,
 ) -> Result<DeliveryOutcome, String> {
@@ -357,6 +387,7 @@ pub(crate) fn deliver_with_flags(
         &mut input.text,
         signature_text,
         signature_enabled,
+        signature_same_line,
     );
 
     let sends = input.allow_yolo
@@ -395,6 +426,7 @@ pub(crate) fn deliver_with_flags(
         sent: inserted.sent,
         copied: inserted.copied,
         signed,
+        recorded,
     })
 }
 
@@ -569,6 +601,7 @@ mod tests {
             OutputTarget::RawPrint.history_kind(false),
             Some(HistoryKind::Printed)
         );
+        assert_eq!(OutputTarget::Translate.history_kind(false), None);
         assert_eq!(OutputTarget::Service.history_kind(false), None);
     }
 
@@ -650,6 +683,7 @@ mod tests {
             "Sent from Hex",
             true,
             false,
+            false,
             |_, _| true,
         )
         .unwrap();
@@ -674,6 +708,7 @@ mod tests {
             None,
             "Sent from Hex",
             true,
+            false,
             false,
             |_, _| true,
         )
@@ -715,6 +750,7 @@ mod tests {
                 }),
             ),
             (OutputTarget::Print, "ship it", false, None),
+            (OutputTarget::Translate, "ship it", false, None),
         ] {
             let mut adapter = MockAdapter::default();
             let outcome = deliver_with_flags(
@@ -724,6 +760,7 @@ mod tests {
                 None,
                 "Sent from Hex",
                 true,
+                false,
                 false,
                 |_, _| false,
             )
@@ -735,6 +772,7 @@ mod tests {
                     sent: false,
                     copied: matches!(expected_plan, Some(InsertPlan::CopyOnly)),
                     signed: expected_signed,
+                    recorded: None,
                 }
             );
             match expected_plan {
@@ -757,6 +795,44 @@ mod tests {
     }
 
     #[test]
+    fn a_same_line_signature_ends_the_pasted_message() {
+        let mut adapter = MockAdapter::default();
+        let outcome = deliver_with_flags(
+            input(OutputTarget::Paste, "see you soon"),
+            None,
+            &mut adapter,
+            None,
+            "x",
+            true,
+            true,
+            false,
+            |_, _| false,
+        )
+        .unwrap();
+
+        assert_eq!(
+            outcome,
+            DeliveryOutcome::Delivered {
+                text: "see you soon x".to_owned(),
+                sent: false,
+                copied: false,
+                signed: true,
+                recorded: None,
+            }
+        );
+        assert_eq!(
+            adapter.calls,
+            vec![(
+                "see you soon x".to_owned(),
+                InsertPlan::Paste {
+                    send: false,
+                    standalone: true,
+                }
+            )]
+        );
+    }
+
+    #[test]
     fn clipboard_phrase_quotes_the_clipboard_before_signing_and_skips_raw() {
         for (target, expected_text, reads) in [
             (
@@ -772,6 +848,7 @@ mod tests {
             (OutputTarget::Print, "fix \"panic at main.rs:4\" now", 1),
             (OutputTarget::RawPaste, "fix my clipboard now", 0),
             (OutputTarget::RawPrint, "fix my clipboard now", 0),
+            (OutputTarget::Translate, "fix my clipboard now", 0),
         ] {
             let mut adapter = MockAdapter {
                 clipboard: Some("panic at main.rs:4\n"),
@@ -784,6 +861,7 @@ mod tests {
                 Some(crate::dictation::clipboard_phrase::DEFAULT_PHRASE),
                 "Sent from Hex",
                 true,
+                false,
                 false,
                 |_, _| false,
             )
@@ -820,6 +898,7 @@ mod tests {
                 "",
                 false,
                 false,
+                false,
                 |_, _| false,
             )
             .unwrap();
@@ -840,6 +919,7 @@ mod tests {
             &mut adapter,
             Some(crate::dictation::clipboard_phrase::DEFAULT_PHRASE),
             "",
+            false,
             false,
             false,
             |_, _| false,
@@ -867,6 +947,7 @@ mod tests {
             None,
             "Sent from Hex",
             true,
+            false,
             false,
             |_, _| false,
         )
@@ -896,6 +977,7 @@ mod tests {
             None,
             "",
             false,
+            false,
             true, // CopyOnly enabled, but YOLO overrides it
             |_, _| true,
         )
@@ -918,11 +1000,32 @@ mod tests {
             "",
             false,
             false,
+            false,
             |_, _| true,
         )
         .unwrap();
         assert!(print_adapter.calls.is_empty());
         assert!(print_adapter.remembered.is_empty());
+
+        let mut translation = MockAdapter::default();
+        let outcome = deliver_with_flags(
+            input(OutputTarget::Translate, "raw"),
+            Some(&history),
+            &mut translation,
+            None,
+            "Sent from Hex",
+            true,
+            true,
+            true,
+            |_, _| true,
+        )
+        .unwrap();
+        assert!(matches!(
+            outcome,
+            DeliveryOutcome::Delivered { ref text, sent: false, copied: false, signed: false, recorded: None }
+                if text == "raw"
+        ));
+        assert!(translation.calls.is_empty() && translation.remembered.is_empty());
 
         let entries = history.search("");
         assert_eq!(entries.len(), 2);

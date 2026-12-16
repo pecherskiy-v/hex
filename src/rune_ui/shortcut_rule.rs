@@ -35,6 +35,8 @@ pub(super) fn slot_of(target: ShortcutTarget) -> HotkeySlot {
         ShortcutTarget::RawDictation => HotkeySlot::RawDictation,
         #[cfg(target_os = "linux")]
         ShortcutTarget::TypedText => HotkeySlot::TypedText,
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::Translate => HotkeySlot::Translate,
         ShortcutTarget::Cancel => HotkeySlot::Cancel,
         #[cfg(hex_capture)]
         ShortcutTarget::Capture => HotkeySlot::Capture,
@@ -42,6 +44,7 @@ pub(super) fn slot_of(target: ShortcutTarget) -> HotkeySlot {
         ShortcutTarget::CaptureReplay => HotkeySlot::CaptureReplay,
         ShortcutTarget::SecondDictation => HotkeySlot::SecondDictation,
         ShortcutTarget::ModelSwitch => HotkeySlot::ModelSwitch,
+        ShortcutTarget::Meeting => HotkeySlot::Meeting,
         #[cfg(target_os = "macos")]
         ShortcutTarget::ExtraDictation(index) => HotkeySlot::ExtraDictation(index),
         #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -52,6 +55,8 @@ pub(super) fn slot_of(target: ShortcutTarget) -> HotkeySlot {
         ShortcutTarget::ScreenshotRecord => HotkeySlot::ScreenshotRecord,
         #[cfg(target_os = "macos")]
         ShortcutTarget::LayoutSwitch => HotkeySlot::LayoutSwitch,
+        #[cfg(target_os = "macos")]
+        ShortcutTarget::ScreenshotText => HotkeySlot::ScreenshotText,
     }
 }
 
@@ -60,6 +65,12 @@ pub(crate) fn shortcut_rule(slot: HotkeySlot, binding: &HotkeyBinding) -> Result
         HotkeySlot::Dictation => ShortcutTarget::Dictation,
         HotkeySlot::PasteLast => ShortcutTarget::PasteLast,
         HotkeySlot::RawDictation => ShortcutTarget::RawDictation,
+        #[cfg(target_os = "macos")]
+        HotkeySlot::Translate => ShortcutTarget::Translate,
+        // Translate is macOS-only. A saved binding meets the dictation
+        // shortcut's rules everywhere else, including Windows and Linux.
+        #[cfg(not(target_os = "macos"))]
+        HotkeySlot::Translate => ShortcutTarget::Dictation,
         HotkeySlot::Cancel => ShortcutTarget::Cancel,
         #[cfg(hex_capture)]
         HotkeySlot::Capture => ShortcutTarget::Capture,
@@ -75,6 +86,7 @@ pub(crate) fn shortcut_rule(slot: HotkeySlot, binding: &HotkeyBinding) -> Result
         // OS. Every OS matches it as a key press, so the recorder requires a
         // key on macOS too.
         HotkeySlot::ModelSwitch => ShortcutTarget::ModelSwitch,
+        HotkeySlot::Meeting => ShortcutTarget::Meeting,
         // Labs › More dictation shortcuts (macOS): each row records under its
         // own shortcut's rules where they exist, the dictation shortcut's
         // everywhere else.
@@ -93,6 +105,8 @@ pub(crate) fn shortcut_rule(slot: HotkeySlot, binding: &HotkeyBinding) -> Result
         HotkeySlot::LayoutSwitch => ShortcutTarget::LayoutSwitch,
         #[cfg(not(target_os = "macos"))]
         HotkeySlot::LayoutSwitch => ShortcutTarget::Dictation,
+        #[cfg(target_os = "macos")]
+        HotkeySlot::ScreenshotText => ShortcutTarget::ScreenshotText,
         // Transform typed text is Linux-only. A saved binding meets the
         // dictation shortcut's rules everywhere else, including macOS, where
         // it is never registered.
@@ -100,7 +114,9 @@ pub(crate) fn shortcut_rule(slot: HotkeySlot, binding: &HotkeyBinding) -> Result
         // Screenshots are macOS-only; elsewhere a saved one meets the
         // dictation shortcut's rules.
         #[cfg(not(target_os = "macos"))]
-        HotkeySlot::Screenshot | HotkeySlot::ScreenshotRecord => ShortcutTarget::Dictation,
+        HotkeySlot::Screenshot | HotkeySlot::ScreenshotRecord | HotkeySlot::ScreenshotText => {
+            ShortcutTarget::Dictation
+        }
         // Labs › Terminal paste shortcut: its own hook rules where it exists,
         // and the dictation shortcut's everywhere else, where it never runs.
         #[cfg(target_os = "macos")]

@@ -94,6 +94,27 @@ where
     }
 }
 
+/// The saved Home Assistant settings as the running app last applied them,
+/// so a dictation's Home Assistant step never reads the file.
+static APPLIED: OnceLock<RwLock<HomeAssistantSettings>> = OnceLock::new();
+
+/// The settings the running app last applied (macOS).
+pub(crate) fn home_assistant_settings() -> HomeAssistantSettings {
+    APPLIED
+        .get_or_init(|| RwLock::new(HomeAssistantSettings::default()))
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
+}
+
+/// Stores the settings the running app just applied.
+pub(crate) fn store_home_assistant_settings(settings: &HomeAssistantSettings) {
+    *APPLIED
+        .get_or_init(|| RwLock::new(HomeAssistantSettings::default()))
+        .write()
+        .unwrap_or_else(|error| error.into_inner()) = settings.clone();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

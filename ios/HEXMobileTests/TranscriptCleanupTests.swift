@@ -483,17 +483,10 @@ final class TranscriptCleanupGuardTests: XCTestCase {
     }
 }
 
-/// Clean up what I say in English: `CleanupGuard` after the tagger keeps names, hyphenated
-/// words, numbers and content adverbs, and still lets fillers, repeats and self-corrections go.
+/// Clean up what I say in English: `CleanupTaggerSettings` and schema-3 `CleanupV3Safety`
+/// protect vocabulary, hyphenated words, digits, negations, and quotative `like` while allowing
+/// paired self-corrections and exact repeats.
 final class CleanupGuardTests: XCTestCase {
-    private func cleaned(_ text: String, _ probabilities: [Double], terms: [String] = []) -> String {
-        let words = CleanupTagger.words(in: text)
-        let deletes = CleanupGuard.deletes(
-            words, probabilities: probabilities, protectedTerms: CleanupGuard.protectedTerms(terms)
-        )
-        return CleanupReconstruction.reconstruct(words, deletes: deletes)
-    }
-
     func testUnsetSwitchIsOnAndAStoredChoiceStays() throws {
         let suite = "hex.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -505,76 +498,35 @@ final class CleanupGuardTests: XCTestCase {
         XCTAssertTrue(CleanupTaggerSettings(defaults: defaults).isEnabled)
     }
 
-    func testTheModelSeesHyphenatedWordsWhole() {
-        XCTAssertEqual(CleanupGuard.modelWord("Hye-jin"), "Hyejin")
-        XCTAssertEqual(CleanupGuard.modelWord("follow-up,"), "followup,")
-        XCTAssertEqual(CleanupGuard.modelWord("w-"), "w-", "a stutter fragment stays one")
-        XCTAssertEqual(CleanupGuard.modelWord("415-555-0198"), "415-555-0198")
-        XCTAssertEqual(CleanupGuard.modelWord("-"), "-")
-    }
+    func testProtectedWordsStayUnderUnpairedDeletionsAndYieldOnlyToRepeatsOrPairedRepairs() {
+        let terms = CleanupV3ProtectedTerms(["OpenCode", "Priya"])
 
-    /// The tagger was sure (P 0.996 to 1.0) about each of these words; none is a disfluency.
-    func testProtectedWordsStayWhenTheTaggerIsSure() {
-        XCTAssertEqual(cleaned("Tell Hye-jin I said thanks.", [0, 1, 0.999, 0.999, 0]), "Tell Hye-jin I said thanks.")
-        XCTAssertEqual(cleaned("Ask Jean-Luc and Anne-Marie.", [0, 1, 0, 1]), "Ask Jean-Luc and Anne-Marie.")
-        XCTAssertEqual(cleaned("Send the follow-up today.", [0, 0, 1, 0]), "Send the follow-up today.")
-        XCTAssertEqual(cleaned("Call me later, maybe after dinner.", [0, 0, 0, 1, 0, 0]), "Call me later, maybe after dinner.")
-        XCTAssertEqual(cleaned("It's really good.", [0, 1, 0]), "It's really good.")
-        XCTAssertEqual(cleaned("Meet at gate 12 now.", [0, 0, 0, 1, 0]), "Meet at gate 12 now.")
-        XCTAssertEqual(cleaned("I told Priya already.", [0, 0, 1, 0]), "I told Priya already.")
-        XCTAssertEqual(cleaned("Ship the opencode build.", [0, 0, 1, 0], terms: ["OpenCode"]), "Ship the opencode build.")
-        XCTAssertEqual(cleaned("It was really, really long.", [0, 0, 1, 0, 0]), "It was really, really long.")
-        XCTAssertEqual(cleaned("The cat keeps trying to scratch it.", [0, 0, 0, 0.99, 0.99, 0, 0]), "The cat keeps trying to scratch it.")
-        XCTAssertEqual(cleaned("I mean what I say.", [0, 1, 0, 0, 0]), "I mean what I say.")
-    }
-
-    func testFillersRepeatsAndSelfCorrectionsStillGo() {
-        XCTAssertEqual(cleaned("Um, tell Hye-jin I said thanks.", [1, 0, 0, 0, 0, 0]), "Tell Hye-jin I said thanks.")
-        XCTAssertEqual(cleaned("It was, like, really long.", [0, 0, 1, 0, 0]), "It was really long.")
-        XCTAssertEqual(cleaned("It's, you know, been rough.", [0, 1, 1, 0, 0]), "It's been rough.")
-        XCTAssertEqual(cleaned("I I think so.", [1, 0, 0, 0]), "I think so.")
-        XCTAssertEqual(cleaned("Ask Ji-woo Ji-woo now.", [0, 1, 0, 0]), "Ask Ji-woo now.", "a repeated name loses only its copy")
-        XCTAssertEqual(cleaned("We w- we left.", [0, 1, 0, 0]), "We we left.")
-        XCTAssertEqual(cleaned("Meet me at 5, no, at 6.", [0, 0, 1, 1, 1, 0, 0]), "Meet me at 6.")
-        XCTAssertEqual(cleaned("Send it to John, I mean Mike.", [0, 0, 0, 1, 1, 1, 0]), "Send it to Mike.")
-        XCTAssertEqual(
-            cleaned("Send it to Ji-woo, no wait, to Smith-Jones.", [0, 0, 1, 1, 1, 1, 0, 0]),
-            "Send it to Smith-Jones.", "a hyphenated name goes in a self-correction"
-        )
-        XCTAssertEqual(cleaned("It costs 15 euros, er, 50 euros.", [0, 0, 1, 1, 1, 0, 0]), "It costs 50 euros.")
-        XCTAssertEqual(cleaned("Did you, have you seen it?", [0.99, 0.99, 0, 0, 0, 0]), "Have you seen it?")
-    }
-
-    /// A self-correction or false start the tagger is unsure of stays as said.
-    func testUnsureRepairsStay() {
-        XCTAssertEqual(cleaned("Meet me at 5, no, 6.", [0, 0, 0, 0.99, 0.99, 0]), "Meet me at 5, no, 6.")
-        XCTAssertEqual(cleaned("Miss you, see you soon.", [0.99, 0.99, 0, 0, 0]), "Miss you, see you soon.")
-    }
-
-    /// The shipped model with the guard: hyphenated names it used to delete at P 0.996 to 1.0
-    /// stay, and disfluencies around them still go.
-    func testTaggerKeepsHyphenatedNamesAndStillCleans() throws {
-        let tagger = CleanupTagger()
-        for (spoken, expected) in [
-            ("Tell Hye-jin I said thanks.", "Tell Hye-jin I said thanks."),
-            ("Can you ask Jean-Luc to send the deck?", "Can you ask Jean-Luc to send the deck?"),
-            ("Anne-Marie and Ji-woo are coming on Friday.", "Anne-Marie and Ji-woo are coming on Friday."),
-            ("I met Mr. Smith-Jones and Catherine Zeta-Jones.", "I met Mr. Smith-Jones and Catherine Zeta-Jones."),
-            ("I'll ask Bo-ra about the launch.", "I'll ask Bo-ra about the launch."),
-            ("Call me later, maybe after dinner.", "Call me later, maybe after dinner."),
-            ("The cat keeps trying to scratch that chair.", "The cat keeps trying to scratch that chair."),
-            ("Um, tell Hye-jin I said thanks.", "Tell Hye-jin I said thanks."),
-            ("Send the follow-up to Ji-woo, no wait, to Smith-Jones.", "Send the follow-up to Smith-Jones."),
-            ("Let's ship it Tuesday, no wait, Thursday.", "Let's ship it Thursday."),
-            ("Can you send it to John, I mean Mike?", "Can you send it to Mike?"),
-            ("Meet me at 5, no, at 6.", "Meet me at 6."),
-            ("We need 20, sorry, 25 chairs.", "We need 25 chairs."),
-            ("I I think we're good to go.", "I think we're good to go."),
-            ("Can you, um, send me the address again?", "Can you send me the address again?"),
-            ("It was, like, really long.", "It was really long."),
+        for (words, initial, expected) in [
+            (["Tell", "Hye-jin", "thanks."], [CleanupV3Action.keep, .deleteFiller, .keep], [CleanupV3Action.keep, .keep, .keep]),
+            (["Meet", "at", "gate", "12", "now."], [.keep, .keep, .keep, .deleteRestart, .keep], [.keep, .keep, .keep, .keep, .keep]),
+            (["Ship", "the", "opencode", "build."], [.keep, .keep, .deleteFiller, .keep], [.keep, .keep, .keep, .keep]),
+            (["I", "did", "not", "go."], [.keep, .keep, .deleteFiller, .keep], [.keep, .keep, .keep, .keep]),
+            (["She", "was", "like", "wait"], [.keep, .keep, .deleteFiller, .keep], [.keep, .keep, .keep, .keep]),
+            (["Ask", "Ji-woo", "Ji-woo", "now."], [.keep, .deleteRestart, .keep, .keep], [.keep, .deleteRestart, .keep, .keep]),
+            (["No,", "no", "wait."], [.deleteRestart, .keep, .keep], [.keep, .keep, .keep]),
         ] {
-            XCTAssertEqual(try tagger.clean(spoken), expected, spoken)
+            var actions = initial
+            let paired = [Bool](repeating: false, count: words.count)
+            CleanupV3Safety.enforce(words: words, actions: &actions, paired: paired, terms: terms)
+            XCTAssertEqual(actions, expected, "\(words)")
         }
+
+        // Paired reparandum+cue states (11..14) may delete a corrected number or hyphenated name.
+        var pairedActions: [CleanupV3Action] = [.keep, .keep, .deleteCorrection, .deleteCorrection, .keep, .keep]
+        let pairedFlags = [false, false, true, true, false, false]
+        let restored = CleanupV3Safety.enforce(
+            words: ["Meet", "at", "5,", "no,", "at", "6."],
+            actions: &pairedActions,
+            paired: pairedFlags,
+            terms: terms
+        )
+        XCTAssertEqual(restored, 0)
+        XCTAssertEqual(pairedActions, [.keep, .keep, .deleteCorrection, .deleteCorrection, .keep, .keep])
     }
 }
 
@@ -755,13 +707,13 @@ final class SpokenCleanupRulesTests: XCTestCase {
     /// engines' text comes out the same. Text already in digits keeps its form ("2,400", "$4.99",
     /// "3.30"), and the kinds left for later stay in words ("twelve fifty", "three to one").
     func testSpokenNumbersReadTheSameFromEitherEngine() async throws {
-        let suite = "hex.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let cleanup = CleanupTaggerSettings(defaults: defaults)
-        cleanup.isEnabled = false
         let pipeline = DictationPipeline(
-            style: .polished, language: "en-US", formatLists: true, spokenPunctuation: true, numbersAsDigits: true
+            style: .polished,
+            language: "en-US",
+            formatLists: true,
+            spokenPunctuation: true,
+            numbersAsDigits: true,
+            cleanupTagger: false
         )
         for (heard, written) in [
             // 1, decimal: The ratio is five point five.
@@ -1011,10 +963,8 @@ final class SpokenCleanupRulesTests: XCTestCase {
             ("Can you check whether the 5.5 model is faster than the 4.5 one, and send me the numbers by 3.30?", "Can you check whether the 5.5 model is faster than the 4.5 one, and send me the numbers by 3.30?"), // Parakeet Samantha/Reed
             ("Can you check whether the 5.5 model is faster than the 4.51 and send me the numbers by 330?", "Can you check whether the 5.5 model is faster than the 4.51 and send me the numbers by 330?"), // Parakeet Ryan, Apple Samantha/Reed/Ryan
         ] {
-            let numbered = await CleanupTagger.cleanIfEnabled(
-                heard, style: .polished, language: "en-US", numbers: true, settings: cleanup
-            )
-            XCTAssertEqual(pipeline.format(numbered, language: "en-US"), written, heard)
+            let stages = await pipeline.run(heard)
+            XCTAssertEqual(stages.formatted, written, heard)
             XCTAssertEqual(Self.newNumberSplits(heard, written), [], heard)
         }
     }
@@ -1212,21 +1162,233 @@ final class SpokenCleanupRulesTests: XCTestCase {
         let suite = "hex.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let cleanup = CleanupTaggerSettings(defaults: defaults)
-        cleanup.isEnabled = false
         let heard = "The ratio is five point five."
-        let off = await CleanupTagger.cleanIfEnabled(heard, style: .polished, language: "en-US", settings: cleanup)
+        let off = await DictationPipeline(
+            style: .polished,
+            language: "en-US",
+            numbersAsDigits: false,
+            cleanupTagger: false
+        ).run(heard).tagged
         XCTAssertEqual(off, heard, "Numbers as digits off")
-        let verbatim = await CleanupTagger.cleanIfEnabled(
-            heard, style: .verbatim, language: "en-US", numbers: true, settings: cleanup
-        )
+        let verbatim = await DictationPipeline(
+            style: .verbatim,
+            language: "en-US",
+            numbersAsDigits: true,
+            cleanupTagger: false
+        ).run(heard).tagged
         XCTAssertEqual(verbatim, heard, "Verbatim keeps the model's words")
         XCTAssertTrue(DictationNumberSettings(defaults: defaults).isEnabled, "on by default")
-        let vocabulary = await CleanupTagger.cleanIfEnabled(
-            "let's get five guys and twenty bucks", style: .polished, language: "en-US",
-            protectedTerms: ["Five Guys"], numbers: true, settings: cleanup
+        let vocabulary = await DictationPipeline(
+            style: .polished,
+            language: "en-US",
+            vocabulary: ["Five Guys"],
+            numbersAsDigits: true,
+            cleanupTagger: false
+        ).run("let's get five guys and twenty bucks").spelled
+        let vocabularyTagged = SpokenNumbers.digits(
+            in: vocabulary,
+            language: "en-US",
+            protectedTerms: ["Five Guys"]
         )
-        XCTAssertEqual(vocabulary, "let's get five guys and 20 bucks", "the vocabulary's words stay, the rest goes into digits")
+        XCTAssertEqual(vocabularyTagged, "let's get Five Guys and 20 bucks", "the vocabulary's words stay, the rest goes into digits")
+    }
+
+    func testEngineWrittenPoundAmountsBecomeWordsByRegionAndWeightContext() async throws {
+        let us = Locale(identifier: "en_US")
+        let ca = Locale(identifier: "en_CA")
+        let au = Locale(identifier: "en_AU")
+        let ie = Locale(identifier: "en_IE")
+        let gb = Locale(identifier: "en_GB")
+
+        // The tester's report (Casual style): "this year I lost 30 pounds" heard as "£30".
+        let casualUS = DictationPipeline(
+            style: .casual,
+            language: "en-US",
+            numbersAsDigits: true,
+            cleanupTagger: false,
+            locale: us
+        )
+        let casualResult = await casualUS.run("This year I lost £30")
+        XCTAssertEqual(casualResult.formatted, "this year i lost 30 pounds")
+
+        let casualGB = DictationPipeline(
+            style: .casual,
+            language: "en-GB",
+            numbersAsDigits: true,
+            cleanupTagger: false,
+            locale: gb
+        )
+        let casualGBResult = await casualGB.run("This year I lost £30")
+        XCTAssertEqual(casualGBResult.formatted, "this year i lost 30 pounds")
+
+        // Non-GBP regions rewrite engine-written pound amounts in digits + words.
+        for locale in [us, ca, au, ie] {
+            for (heard, written) in [
+                ("This year I lost £30", "This year I lost 30 pounds"),
+                ("It cost £30.", "It cost 30 pounds."),
+                ("I lost £1.", "I lost 1 pound."),
+                ("It weighs £2.50.", "It weighs 2.50 pounds."),
+                ("The crate is £1,200.", "The crate is 1,200 pounds."),
+                ("It weighs £30 million.", "It weighs 30 million pounds."),
+                ("It weighs £1 million.", "It weighs 1 million pounds."),
+                ("I weigh £200.", "I weigh 200 pounds."),
+                ("I lost £30 and 5 ounces.", "I lost 30 pounds and 5 ounces."),
+                ("I lost £30 and five ounces.", "I lost 30 pounds and 5 ounces."),
+                ("Down (£30) already.", "Down (30 pounds) already."),
+                ("Change of -£30.", "Change of -30 pounds."),
+                ("I lost £30 pounds.", "I lost 30 pounds."),
+            ] {
+                XCTAssertEqual(
+                    SpokenNumbers.digits(in: heard, language: "en-US", locale: locale),
+                    written,
+                    "\(locale.identifier): \(heard)"
+                )
+            }
+        }
+
+        // GBP regions keep currency amounts as £, rewriting only after weight words.
+        for (heard, written) in [
+            ("This year I lost £30.", "This year I lost 30 pounds."),
+            ("I want to lose £10.", "I want to lose 10 pounds."),
+            ("She loses £1 a week.", "She loses 1 pound a week."),
+            ("I'm losing £2.50 a month.", "I'm losing 2.50 pounds a month."),
+            ("He gained £15.", "He gained 15 pounds."),
+            ("Try to gain £5.", "Try to gain 5 pounds."),
+            ("It gains £1,200 of ballast.", "It gains 1,200 pounds of ballast."),
+            ("Gaining £8 was tough.", "Gaining 8 pounds was tough."),
+            ("I weigh £200.", "I weigh 200 pounds."),
+            ("It weighs £30 million.", "It weighs 30 million pounds."),
+            ("The box weighed £1.", "The box weighed 1 pound."),
+            ("Weighing £180 feels great.", "Weighing 180 pounds feels great."),
+            ("I put on £10.", "I put on 10 pounds."),
+            ("He puts on £5 every winter.", "He puts on 5 pounds every winter."),
+            ("Putting on £12 helped.", "Putting on 12 pounds helped."),
+            // Case-insensitive and up to two modifiers / two-word approximators between.
+            ("Lost £30 this year.", "Lost 30 pounds this year."),
+            ("I lost about £30.", "I lost about 30 pounds."),
+            ("I lost around £30.", "I lost around 30 pounds."),
+            ("I lost over £30.", "I lost over 30 pounds."),
+            ("I lost nearly £30.", "I lost nearly 30 pounds."),
+            ("I lost almost £30.", "I lost almost 30 pounds."),
+            ("I lost just over £30.", "I lost just over 30 pounds."),
+            ("I gained back about £10.", "I gained back about 10 pounds."),
+            ("I put on more than £10.", "I put on more than 10 pounds."),
+            ("It weighs close to £200.", "It weighs close to 200 pounds."),
+            ("Weighing at least £150.", "Weighing at least 150 pounds."),
+            ("I lost £20 to £30.", "I lost 20 pounds to 30 pounds."),
+        ] {
+            XCTAssertEqual(
+                SpokenNumbers.digits(in: heard, language: "en-GB", locale: gb),
+                written,
+                "en_GB: \(heard)"
+            )
+        }
+
+        // GBP keeps non-weight currency amounts and breaks on punctuation or non-modifier words.
+        for unchanged in [
+            "It cost £30.",
+            "It cost about £30.",
+            "I paid £1,200.",
+            "£30 is a lot.",
+            "I lost my £30.",
+            "I lost the £30.",
+            "I lost. £30 was the bet.",
+            "I lost, £30 was the bet.",
+            "I lost\n£30 was the bet.",
+        ] {
+            XCTAssertEqual(
+                SpokenNumbers.digits(in: unchanged, language: "en-GB", locale: gb),
+                unchanged,
+                "en_GB unchanged: \(unchanged)"
+            )
+        }
+
+        // Text that must never change in either region.
+        for locale in [us, gb] {
+            for unchanged in [
+                "It cost $30.",
+                "It cost €30.",
+                "This year I lost 30 pounds.",
+                "Use the £ symbol.",
+                "Press £ 30.",
+                "Budget is £30k.",
+            ] {
+                XCTAssertEqual(
+                    SpokenNumbers.digits(in: unchanged, language: "en-US", locale: locale),
+                    unchanged,
+                    "\(locale.identifier) unchanged: \(unchanged)"
+                )
+            }
+        }
+
+        // Non-English stays unchanged.
+        XCTAssertEqual(
+            SpokenNumbers.digits(in: "Ça coûte £30.", language: "fr-FR", locale: us),
+            "Ça coûte £30."
+        )
+        XCTAssertEqual(
+            SpokenNumbers.digits(in: "Cuesta £30.", language: "es-ES", locale: us),
+            "Cuesta £30."
+        )
+
+        // Custom vocabulary and word replacements protect matching pound amounts.
+        XCTAssertEqual(
+            SpokenNumbers.digits(in: "This year I lost £30.", language: "en-US", protectedTerms: ["£30"], locale: us),
+            "This year I lost £30."
+        )
+        XCTAssertEqual(
+            SpokenNumbers.digits(in: "Join the £100 club and lose £20.", language: "en-US", protectedTerms: ["£100 Club"], locale: us),
+            "Join the £100 club and lose 20 pounds."
+        )
+        let vocabPipeline = await DictationPipeline(
+            style: .polished,
+            language: "en-US",
+            vocabulary: ["£5"],
+            numbersAsDigits: true,
+            cleanupTagger: false,
+            locale: us
+        ).run("It cost £5 and £30")
+        XCTAssertEqual(vocabPipeline.tagged, "It cost £5 and 30 pounds")
+
+        let replacementPipeline = await DictationPipeline(
+            style: .polished,
+            language: "en-US",
+            replacements: [DictationCorrection(heard: "thirty quid", meant: "£30")],
+            numbersAsDigits: true,
+            cleanupTagger: false,
+            locale: us
+        ).run("It cost thirty quid")
+        XCTAssertEqual(replacementPipeline.tagged, "It cost £30")
+
+        // Numbers as digits off and Verbatim both leave engine-written pound amounts alone.
+        let numbersOff = await DictationPipeline(
+            style: .casual,
+            language: "en-US",
+            numbersAsDigits: false,
+            cleanupTagger: false,
+            locale: us
+        ).run("This year I lost £30")
+        XCTAssertEqual(numbersOff.formatted, "this year i lost £30")
+
+        let verbatim = await DictationPipeline(
+            style: .verbatim,
+            language: "en-US",
+            numbersAsDigits: true,
+            cleanupTagger: false,
+            locale: us
+        ).run("This year I lost £30")
+        XCTAssertEqual(verbatim.formatted, "This year I lost £30")
+
+        // If cleanup tagging rewrites "30 pounds" into "£30" (or drops a filler before "£30"),
+        // the pipeline still writes it back as words.
+        let afterCleanup = await DictationPipeline(
+            style: .casual,
+            language: "en-US",
+            numbersAsDigits: true,
+            cleanupTagger: true,
+            locale: us
+        ).run("This year I lost 30 pounds", cleanupOverride: { _ in "This year I lost £30" })
+        XCTAssertEqual(afterCleanup.formatted, "this year i lost 30 pounds")
     }
 
     /// Every style but Verbatim keeps the address whole: no capital after its dots, none on

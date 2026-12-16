@@ -4,6 +4,8 @@
     <string name="keyboard_hint_hold">Hold Hex to talk</string>
     <string name="keyboard_hint_password">Dictation off in password fields</string>
     <string name="keyboard_hint_microphone">Allow the microphone in Hex</string>
+    <!-- Labs › Keyboard › Hardware keyboard: the strip without keys while a Bluetooth or USB keyboard is attached. -->
+    <string name="keyboard_hint_hardware">Tap Hex or press Ctrl+Space to dictate</string>
     <!-- Labs › Keyboard › Voice-only mode's bar. -->
     <string name="voice_only_hint">Say what you want to type</string>
     <string name="voice_only_listening">Listening…</string>
@@ -17,6 +19,8 @@
     <string name="keyboard_note_microphone">Microphone unavailable. Try again.</string>
     <string name="keyboard_note_transcribe">Couldn’t transcribe. Try again.</string>
     <string name="keyboard_note_no_speech">No speech heard</string>
+    <!-- The recorder gave only exact zeros (MicCapture.Silenced): a Mode or the microphone switch muted it. -->
+    <string name="keyboard_note_mic_muted">The phone muted the microphone. Check its Modes and microphone access</string>
     <string name="keyboard_note_model">Speech model unavailable</string>
     <!-- A recording reached its length limit: its text is inserted with this note. -->
     <plurals name="keyboard_note_minutes">
@@ -48,6 +52,9 @@
     <string name="keyboard_note_model_failed">The dictation model didn’t load. Try again.</string>
     <!-- A language Fluid Speech Pro doesn’t know, with no server to send it to. -->
     <string name="keyboard_note_language">This language needs the network server (Settings › Dictation).</string>
+    <!-- Labs › Keyboard › Learn new words: a spelling kept as typed joined the personal dictionary; tapping the line
+         takes it out again. %1$s is the word. -->
+    <string name="keyboard_note_learned">Added “%1$s” to your dictionary. Tap to remove</string>
     <string name="keyboard_cancel_dictation">Cancel dictation</string>
     <string name="keyboard_finish_dictation">Finish dictation</string>
     <string name="keyboard_undo_dictation">Undo dictation</string>
@@ -80,17 +87,25 @@
     <string name="keyboard_suggest">Suggest %1$s</string>
     <string name="keyboard_suggest_emoji">Suggest emoji %1$s</string>
     <string name="keyboard_menu">Hex menu</string>
-    <string name="keyboard_menu_open">"Hex menu  ›"</string>
+    <string name="keyboard_menu_open">Hex menu</string>
     <string name="keyboard_menu_done">Done</string>
     <string name="keyboard_menu_more" translatable="false">⋯</string>
     <string name="keyboard_numbers_label" translatable="false">\?123</string>
+    <!-- Labs › Keyboard › Arabic layout: Apple's Arabic keyboard's own labels for the same two pages. -->
+    <string name="keyboard_numbers_label_arabic" translatable="false">١٢٣</string>
     <string name="keyboard_numbers">Numbers and symbols</string>
     <string name="keyboard_letters_label" translatable="false">ABC</string>
+    <string name="keyboard_letters_label_arabic" translatable="false">أبج</string>
     <string name="keyboard_letters">Letters</string>
     <string name="keyboard_emoji">Emoji</string>
+    <string name="emoji_search_hint">Search emoji</string>
+    <string name="emoji_search_none">No emoji</string>
+    <string name="emoji_search_close">Close search</string>
     <string name="keyboard_tool_paste">Paste</string>
     <string name="keyboard_tool_settings">Keyboard settings</string>
     <string name="keyboard_tool_undo">Undo autocorrection</string>
+    <string name="keyboard_tools_show">Show keyboard tools</string>
+    <string name="keyboard_tools_hide">Show suggestions</string>
     <string name="keyboard_next">Next keyboard</string>
     <string name="keyboard_hex">Hex dictation</string>
     <string name="keyboard_space">Space</string>
@@ -103,6 +118,9 @@
     <string name="keyboard_page_numbers" translatable="false">123</string>
     <string name="keyboard_page_symbols" translatable="false">=\\&lt;</string>
     <string name="keyboard_more_symbols">More symbols</string>
+    <string name="keyboard_page_swiftkey_symbols" translatable="false">{&amp;=</string>
+    <string name="keyboard_tab_label" translatable="false">Tab</string>
+    <string name="keyboard_tab">Tab</string>
     <string name="keyboard_pad_symbols" translatable="false">!?#</string>
     <string name="keyboard_pad">Number pad</string>
     <string name="keyboard_pad_label" translatable="false">12\n34</string>
@@ -125,6 +143,7 @@
     <string name="keyboard_menu_feedback">Typing feedback</string>
     <string name="keyboard_menu_accents">More characters</string>
     <string name="keyboard_menu_clipboard">Clipboard</string>
+    <string name="keyboard_paste_copied">Paste “%1$s”</string>
     <string name="keyboard_menu_volume">Volume</string>
     <string name="keyboard_clipboard_empty">Text you copy shows here for an hour</string>
     <string name="keyboard_clipboard_hint">Tap to paste, hold to pin or delete</string>
@@ -140,6 +159,7 @@
     <string name="keyboard_clipboard_clear">Clear</string>
     <string name="keyboard_menu_automatic">Automatic</string>
     <string name="keyboard_menu_clean">Clean up what I say</string>
+    <string name="keyboard_menu_clean_unavailable">Not for this language</string>
     <string name="keyboard_menu_popups">Key pop-ups</string>
     <string name="keyboard_menu_haptics">Key haptics</string>
     <string name="keyboard_on">On</string>
@@ -160,4 +180,13 @@
     <string name="settings_forget_languages_confirm_title">Forget the remembered languages?</string>
     <string name="settings_forget_languages_confirm_text">The language each app was last typed in goes, and every app starts on the language the keyboard was left in; Hex learns them anew as you type.</string>
     <string name="settings_forget_languages_action">Forget</string>
+    <!-- The space bar’s long press, which follows Labs › Keyboard › Hold space; and the bar while Settings › Dictation translates. -->
+    <string name="keyboard_space_language_action">Dictation language, %1$s</string>
+    <string name="keyboard_space_dictate_action">Dictate</string>
+    <string name="keyboard_space_translate" translatable="false">%1$s → English</string>
+    <!-- Translate what I say (upstream Hex's speech menu rows): the next dictation pastes in English or as spoken. -->
+    <string name="keyboard_menu_next_dictation">Next dictation</string>
+    <string name="keyboard_paste_english">Paste in English</string>
+    <string name="keyboard_paste_spoken">Paste as spoken</string>
+    <string name="keyboard_menu_translate">Translate what I say</string>
 </resources>

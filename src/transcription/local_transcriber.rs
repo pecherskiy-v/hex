@@ -54,11 +54,33 @@ const PREWARM_SAMPLES: usize = 24_000;
 /// missed streaming deadlines ran a 35 s clip at about 0.4× real time.
 const SLOW_WARM_MS: u128 = 300;
 
+/// 8 s of silence: what Auto times the GPU and the CPU on before it picks the
+/// CPU. On a 1.5 s run a GPU's fixed cost per run can outweigh the work, so a
+/// GPU that ran real dictation 2.5× faster lost by 12 ms and was remembered as
+/// slow (#3503); a dictation-length run times the work itself.
+const COMPARE_SAMPLES: usize = 8 * 16_000;
+
 /// Settings › Speech engine (`transcription_device`), for every later load.
 static DEVICE: AtomicU8 = AtomicU8::new(0);
 
+/// Whether [`set_device`] ran in this process; a command that never loaded
+/// settings reads the saved choice instead ([`chosen_device`]).
+static DEVICE_SET: AtomicBool = AtomicBool::new(false);
+
 pub(crate) fn set_device(device: TranscriptionDevice) {
     DEVICE.store(device as u8, Ordering::Relaxed);
+    DEVICE_SET.store(true, Ordering::Relaxed);
+}
+
+/// Settings › Speech engine as this process applied it, or as saved when it
+/// never loaded settings (`hex model import`), so a gate that depends on it
+/// reads the person's choice. A test starts from Auto.
+pub(crate) fn chosen_device() -> TranscriptionDevice {
+    if DEVICE_SET.load(Ordering::Relaxed) || cfg!(test) {
+        device()
+    } else {
+        crate::app_settings::AppSettings::saved_transcription_device()
+    }
 }
 
 pub(crate) fn device() -> TranscriptionDevice {
@@ -342,20 +364,28 @@ pub fn read_wav_for_parakeet(path: &Path) -> Result<Vec<f32>> {
 fn read_wav(reader: impl std::io::Read + std::io::Seek) -> Result<Vec<f32>> {
     let mut reader = hound::WavReader::new(reader)?;
     let spec = reader.spec();
+    let channels = usize::from(spec.channels);
+    if channels == 0 {
+        return Err(eyre!("the WAV file has no channels"));
+    }
     let samples = match spec.sample_format {
         hound::SampleFormat::Float => reader
             .samples::<f32>()
             .collect::<std::result::Result<Vec<_>, _>>()?,
-        hound::SampleFormat::Int if spec.bits_per_sample <= 16 => reader
-            .samples::<i16>()
-            .map(|sample| sample.map(|sample| sample as f32 / i16::MAX as f32))
-            .collect::<std::result::Result<Vec<_>, _>>()?,
-        hound::SampleFormat::Int => reader
-            .samples::<i32>()
-            .map(|sample| sample.map(|sample| sample as f32 / i32::MAX as f32))
-            .collect::<std::result::Result<Vec<_>, _>>()?,
+        // hound yields integer PCM at its own depth (8-bit in ±128, 24-bit
+        // in ±2^23), so full scale is 2^(bits - 1), as `pieces` reads it.
+        hound::SampleFormat::Int => {
+            let bits = spec.bits_per_sample;
+            if !(1..=32).contains(&bits) {
+                return Err(eyre!("unsupported WAV bit depth: {bits}"));
+            }
+            let scale = 2_f64.powi(i32::from(bits) - 1);
+            reader
+                .samples::<i32>()
+                .map(|sample| sample.map(|sample| (f64::from(sample) / scale) as f32))
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        }
     };
-    let channels = usize::from(spec.channels);
     let mono = samples
         .chunks(channels)
         .map(|frame| frame.iter().sum::<f32>() / channels as f32)
@@ -517,7 +547,8 @@ impl GgufTranscriber {
             variant,
             "loaded local transcription model"
         );
-        let session = OfflineGgufSession::new(model)?;
+        let mut session = OfflineGgufSession::new(model)?;
+        session.limit_auto_languages(&definition, &selection.language);
         let mut transcriber = Self {
             session,
             selection: selection.clone(),
@@ -568,9 +599,14 @@ impl GgufTranscriber {
     /// that still runs to that cap ran the whole graph on the device, so
     /// that is a warm model, not a failed device.
     fn warm_on_silence(&mut self) -> Result<()> {
+        self.warm_on_silence_for(PREWARM_SAMPLES)
+    }
+
+    /// [`Self::warm_on_silence`] with `samples` of silence.
+    fn warm_on_silence_for(&mut self, samples: usize) -> Result<()> {
         let run = |this: &mut Self| {
             this.session
-                .warm(&vec![0.0; PREWARM_SAMPLES], &this.options)
+                .warm(&vec![0.0; samples], &this.options)
                 .map(drop)
                 .wrap_err("transcription failed")
         };
@@ -594,6 +630,11 @@ impl GgufTranscriber {
 
     pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
         self.session.stream_options()
+    }
+
+    /// Whether this model's family can stream on some device.
+    pub(crate) fn supports_streaming(&self) -> bool {
+        self.session.supports_streaming()
     }
 
     /// Re-probes the live stream when Labs › Faster live text or an env
@@ -653,13 +694,26 @@ impl GgufTranscriber {
     }
 
     /// Brings an idle model's weights back before audio arrives, as loading
-    /// does; a model that ran recently is already warm.
+    /// does; a model that ran recently is already warm. On a discrete GPU
+    /// "recently" is a few seconds, since the GPU itself may have suspended;
+    /// a recording re-sends its prewarm every few seconds, so a long one
+    /// keeps that GPU awake until release (#4045).
     pub(crate) fn prewarm(&mut self) -> Result<()> {
-        if self.session.ran_recently() {
+        let discrete_gpu = self
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| matches!(gpu.device_type, transcribe_cpp::DeviceType::Gpu));
+        if self.session.ran_recently(discrete_gpu) {
             return Ok(());
         }
+        let started = Instant::now();
         self.warm_on_silence()
-            .wrap_err("could not prewarm transcription model")
+            .wrap_err("could not prewarm transcription model")?;
+        tracing::info!(
+            prewarm_ms = started.elapsed().as_millis(),
+            "prewarmed idle local transcription model"
+        );
+        Ok(())
     }
 
     /// Transcribes a complete 16 kHz clip, padded as a dictation's clip is:
@@ -736,6 +790,20 @@ impl GgufTranscriber {
         self.timed(&samples)
     }
 
+    /// [`Self::transcribe_segments`] in `language` for this run only, on the
+    /// weights already loaded (Labs › Transcribe meetings again).
+    pub(crate) fn transcribe_segments_in(
+        &mut self,
+        samples: Vec<f32>,
+        language: &str,
+    ) -> Result<crate::transcription::transcript::Transcript> {
+        let hint = crate::transcription::models::language_hint(self.selection.model, language);
+        let saved = std::mem::replace(&mut self.options.language, hint);
+        let result = self.transcribe_segments(samples);
+        self.options.language = saved;
+        result
+    }
+
     /// Text, segments, and words, in chunks the model takes whole.
     fn timed(&mut self, samples: &[f32]) -> Result<crate::transcription::transcript::Transcript> {
         match self.timed_here(samples) {
@@ -761,7 +829,7 @@ impl GgufTranscriber {
     /// then the GPU is remembered as slow, so later loads go straight to the
     /// CPU (#484).
     fn or_faster_cpu(self, canceled: &AtomicBool) -> Self {
-        let cpu = match Self::load_on(
+        let mut cpu = match Self::load_on(
             &self.selection,
             Backend::Cpu,
             None,
@@ -782,19 +850,63 @@ impl GgufTranscriber {
             cpu_ms = cpu.warm_ms,
             "timed a warm 1.5 s run on the integrated GPU and the CPU"
         );
-        if cpu.warm_ms >= self.warm_ms {
-            return self;
+        let mut gpu = self;
+        if check_canceled(canceled).is_err() {
+            return gpu;
         }
-        if let Some(gpu) = &self.gpu {
+        let gpu_ms = match gpu.time_silence(COMPARE_SAMPLES) {
+            Ok(ms) => ms,
+            Err(error) => {
+                tracing::warn!(
+                    error = format!("{error:#}"),
+                    "could not time a longer run on the GPU; keeping it"
+                );
+                return gpu;
+            }
+        };
+        // The GPU failed during that run and this model reloaded on the CPU.
+        if gpu.gpu.is_none() {
+            return gpu;
+        }
+        if check_canceled(canceled).is_err() {
+            return gpu;
+        }
+        let cpu_ms = match cpu.time_silence(COMPARE_SAMPLES) {
+            Ok(ms) => ms,
+            Err(error) => {
+                tracing::warn!(
+                    error = format!("{error:#}"),
+                    "could not time a longer run on the CPU; keeping the GPU"
+                );
+                return gpu;
+            }
+        };
+        tracing::info!(
+            gpu_ms,
+            cpu_ms,
+            "timed a warm 8 s run on the integrated GPU and the CPU"
+        );
+        if cpu_ms >= gpu_ms {
+            return gpu;
+        }
+        if let Some(device) = &gpu.gpu {
             gpu_health::record_slow(
-                gpu,
-                &format!(
-                    "a warm 1.5 s run took {} ms on the GPU and {} ms on the CPU",
-                    self.warm_ms, cpu.warm_ms
-                ),
+                device,
+                &format!("a warm 8 s run took {gpu_ms} ms on the GPU and {cpu_ms} ms on the CPU"),
             );
         }
         cpu
+    }
+
+    /// Times `samples` of silence through the warm model, in milliseconds,
+    /// capped at the longest clip the model takes in one run.
+    fn time_silence(&mut self, samples: usize) -> Result<u128> {
+        let samples = self
+            .max_audio_samples
+            .map_or(samples, |max| samples.min(max));
+        let started = Instant::now();
+        self.warm_on_silence_for(samples)?;
+        Ok(started.elapsed().as_millis())
     }
 
     /// Whether `error` came from the GPU this model runs on failing.
@@ -858,9 +970,16 @@ impl GgufTranscriber {
         let mut texts = Vec::new();
         for range in chunk_ranges(samples, chunk) {
             let offset = sample_offset_ms(range.start);
+            // A silent chunk never runs: models such as Cohere invent long,
+            // repeating text for it (#3160), and digital silence is ruled out
+            // even without the speech detector.
+            let piece = &samples[range];
+            if crate::transcription::speech_detector::holds_no_speech(piece) {
+                continue;
+            }
             let transcript = self
                 .session
-                .run(&samples[range], &options)
+                .run(piece, &options)
                 .wrap_err("transcription failed")?;
             let text = transcript.text.trim();
             if !text.is_empty() {
@@ -884,6 +1003,15 @@ impl GgufTranscriber {
     }
 
     pub fn transcribe(&mut self, samples: &[f32]) -> Result<String> {
+        self.transcribe_with_language(samples)
+            .map(|heard| heard.text)
+    }
+
+    /// [`Self::transcribe`] with the language the model reported hearing.
+    pub fn transcribe_with_language(
+        &mut self,
+        samples: &[f32],
+    ) -> Result<crate::transcription::Heard> {
         let run = |this: &mut Self| {
             this.session
                 .transcribe_chunked(samples, &this.options, this.max_audio_samples)
@@ -1542,5 +1670,38 @@ mod gpu_start_tests {
             assert_eq!(read(&path), marker("2"));
         });
         assert!(!path.exists());
+    }
+}
+
+#[cfg(test)]
+mod read_wav_tests {
+    use super::read_wav;
+
+    fn wav(bits: u16, half_scale: i32) -> Vec<u8> {
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 16_000,
+            bits_per_sample: bits,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        let mut writer = hound::WavWriter::new(&mut bytes, spec).unwrap();
+        // Stereo frames whose channels average to half scale.
+        for _ in 0..16_000 {
+            writer.write_sample(half_scale + half_scale / 2).unwrap();
+            writer.write_sample(half_scale / 2).unwrap();
+        }
+        writer.finalize().unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn every_integer_depth_reads_at_its_own_full_scale() {
+        for bits in [8, 16, 24, 32] {
+            let half_scale = 1_i32 << (bits - 2);
+            let samples = read_wav(std::io::Cursor::new(wav(bits, half_scale))).unwrap();
+            let peak = samples.iter().fold(0_f32, |peak, s| peak.max(s.abs()));
+            assert!((peak - 0.5).abs() < 0.01, "{bits}-bit peak {peak}");
+        }
     }
 }

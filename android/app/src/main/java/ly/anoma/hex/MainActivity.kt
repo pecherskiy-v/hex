@@ -81,6 +81,8 @@ class MainActivity : ComponentActivity() {
         const val PAGE_HISTORY = "history"
         /** The translator's language panel opens «Условия перевода» on this page: Google's disclaimer in full. */
         const val PAGE_TRANSLATION_TERMS = "translation_terms"
+        /** Labs › Diagnostics speed test, run from the keyboard, opens this page when its line is tapped. */
+        const val PAGE_DIAGNOSTICS = "diagnostics"
     }
     private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
     private val imm by lazy { getSystemService(InputMethodManager::class.java) }
@@ -116,7 +118,7 @@ class MainActivity : ComponentActivity() {
         // The daily look for a new original Hex (Settings › Приватность): its day is kept whole whatever
         // brings the app up, so an update or a force-stop never loses it.
         if (UpstreamWatcher.enabled(this)) UpstreamWatcher.schedule(this)
-        capture = MicCapture(speechRecognizer(applicationContext), DictationPlace.Home,
+        capture = MicCapture(applicationContext, speechRecognizer(applicationContext), DictationPlace.Home,
             // Home's Dictate bar too: onStop cancels, so the screen mustn't sleep mid-dictation.
             update = { next, reason -> phase = next; notice = speechNote(reason); window.keepAwake(next) },
             meter = {}, insert = { text, _, _, _ -> transcript = text })
@@ -145,7 +147,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(page == 2) { go(1) }
                 BackHandler(page == 1 && setup.ready) { go(3) }
                 if (page == 3) HexSettings(setup, speech, typing,
-                    phase, transcript, notice, ::dictate, capture::cancel, { transcript = "" }, { go(it) },
+                    phase, transcript, notice, ::dictate, { capture.cancel(sound = true) }, { transcript = "" }, { go(it) },
                     { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
                     startPage = startPage)
                 else SetupScreen(page, setup, ::go, ::askForMic,
@@ -177,6 +179,7 @@ class MainActivity : ComponentActivity() {
         val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         metered = getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+        if (granted && prefs.getBoolean("asked", false)) prefs.edit().remove("asked").apply()
         setup = Setup(granted, id != null, id != null && id == selected,
             prefs.getBoolean("asked", false) && !granted && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO))
     }
@@ -193,6 +196,8 @@ class MainActivity : ComponentActivity() {
         // The dictation button follows its switch and its permissions, either of which may have changed in Android's
         // settings while the app was away.
         DictationBubble.sync(this)
+        // Labs › Pick the English model for this phone acts here, on a Hex screen, never from the keyboard.
+        ModelChoiceStore(this).opened()
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

@@ -39,6 +39,22 @@ internal class PersonalDictionary(private val resolver: ContentResolver) {
         false
     }
 
+    /** Labs › Keyboard › Learn new words (#3020): [word] joins the dictionary for [language]'s locale, as Android's
+     * own settings add it (the frequency above, no shortcut); false where Android refuses the write. The current input
+     * method may change the dictionary without a permission; the keyboard's content observer reads the change back.
+     * Call off the main thread. */
+    fun add(word: String, language: String): Boolean = write(null, word, null, language)
+
+    /** Labs › Keyboard › Learn new words: takes the entry [add] made for [word] in [language] out again (its line in the
+     * strip was tapped). Any failure leaves the dictionary as it was. */
+    fun remove(word: String, language: String): Boolean = try {
+        resolver.delete(UserDictionary.Words.CONTENT_URI,
+            "${UserDictionary.Words.WORD}=? AND ${UserDictionary.Words.LOCALE}=?",
+            arrayOf(word, language)) > 0
+    } catch (_: RuntimeException) {
+        false
+    }
+
     private fun write(id: Long?, word: String, shortcut: String?, locale: String?): Boolean = try {
         // The frequency Gboard writes: normal words, offered among the rest.
         val values = ContentValues(4).apply {

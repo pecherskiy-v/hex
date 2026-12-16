@@ -29,6 +29,7 @@ use crate::dictation::ShortcutMode;
 mod activity;
 mod capsule;
 mod disposition;
+mod foreground;
 mod modifier_chord;
 mod modifiers;
 mod rearm;
@@ -152,11 +153,13 @@ impl WindowsHotkey {
             .and_then(|number| number.parse::<u8>().ok())
             .is_some_and(|number| (1..=24).contains(&number));
         // Keys that type nothing may stand alone: function keys, mouse
-        // buttons, Menu, Pause, and Scroll Lock, and the navigation keys,
-        // which Settings allow alone only with Labs › Special keys alone.
+        // buttons, Menu, Pause, Scroll Lock, and Caps Lock. Navigation keys
+        // may also stand alone, but Settings gates those behind Labs ›
+        // Special keys alone.
         let types_nothing = function_key
             || HotkeyKey::mouse_number(key).is_some()
             || HotkeyKey::special_name(key)
+            || HotkeyKey::caps_lock_name(key)
             || HotkeyKey::navigation_name(key);
         if !types_nothing && modifier_count == 0 {
             return Err(eyre!(
@@ -213,6 +216,8 @@ pub enum HotkeyAction {
     /// Labs › Model switch shortcut: swap the dictation model with the saved
     /// other one. It starts no capture.
     ModelSwitch,
+    /// Labs › Meeting shortcut: start or stop recording a meeting.
+    Meeting,
     /// The Annotate key went down, and came up (`CaptureUp`).
     Capture,
     CaptureUp,
@@ -277,6 +282,10 @@ struct CallbackState {
     model_switch_vk: Option<u32>,
     /// The model switch key went down while Hex held it; its release is ours.
     model_switch_down: bool,
+    /// Labs › Meeting shortcut, while Meetings and the lab are on and bound.
+    meeting: Option<WindowsHotkey>,
+    meeting_vk: Option<u32>,
+    meeting_down: bool,
     annotate: Option<WindowsHotkey>,
     annotate_trigger_vk: Option<u32>,
     annotate_trigger_down: bool,
@@ -287,8 +296,7 @@ struct CallbackState {
     cancel_vk: Option<u32>,
     /// The cancel key went down while Hex held it; its release is ours too.
     cancel_down: bool,
-    /// Labs › Confirm long cancels: when the capture started, and a cancel
-    /// press waiting for its second.
+    /// When the capture started, and a cancel press waiting for its second.
     cancel_confirm: crate::dictation::cancel_confirm::CancelConfirm,
     modifiers: ModifierState,
     /// The same read with AltGr's synthesized Left Ctrl still counted, which
@@ -439,10 +447,31 @@ pub(crate) fn set_capture_inhibited(inhibited: bool) {
         state.raw_trigger_down = false;
         state.terminal_paste_trigger_down = false;
         state.second_trigger_down = false;
+        // The hook passes every key while inhibited, so a release during the
+        // capture never reaches these flags: left set, the next press would
+        // read as that release and be swallowed (#3253).
+        state.model_switch_down = false;
+        state.meeting_down = false;
+        state.cancel_down = false;
+        state.drawing_escape_down = false;
+        state.mask_release = false;
+        if std::mem::take(&mut state.annotate_trigger_down) {
+            send_event(state, HotkeyAction::CaptureUp, now);
+        }
         if let Some(action) = state.capture.cancel() {
             send_event(state, action, now);
         }
     }
+}
+
+/// Whether a dictation shortcut is held down now: a newer capture owns the
+/// modifiers a pending paste waits on.
+pub(crate) fn dictation_held() -> bool {
+    CALLBACK_STATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .is_some_and(|state| state.capture.is_down())
 }
 
 /// Whether this app owns the foreground window; chord capture only
@@ -484,8 +513,10 @@ impl WindowsHotkeyMonitor {
         terminal_paste: Option<WindowsHotkey>,
         second: Option<WindowsHotkey>,
         model_switch: Option<WindowsHotkey>,
+        meeting: Option<WindowsHotkey>,
         annotate: Option<WindowsHotkey>,
         cancel: Option<WindowsHotkey>,
+        cancel_any_mode: bool,
         double_tap_enabled: bool,
         double_tap_only: bool,
         shortcut_mode: ShortcutMode,
@@ -504,6 +535,7 @@ impl WindowsHotkeyMonitor {
             chord_virtual_key(terminal_paste.as_ref(), "Terminal paste shortcut")?;
         let second_trigger_vk = chord_virtual_key(second.as_ref(), "Second dictation shortcut")?;
         let model_switch_vk = chord_virtual_key(model_switch.as_ref(), "Model switch shortcut")?;
+        let meeting_vk = chord_virtual_key(meeting.as_ref(), "Meeting shortcut")?;
         let annotate_trigger_vk = chord_virtual_key(annotate.as_ref(), "Annotate")?;
         let label = binding.label();
         let (event_sender, events) = mpsc::sync_channel(EVENT_CAPACITY);
@@ -529,6 +561,9 @@ impl WindowsHotkeyMonitor {
             model_switch,
             model_switch_vk,
             model_switch_down: false,
+            meeting,
+            meeting_vk,
+            meeting_down: false,
             annotate,
             annotate_trigger_vk,
             annotate_trigger_down: false,
@@ -545,7 +580,11 @@ impl WindowsHotkeyMonitor {
             double_tap_enabled,
             double_tap_only,
             share_trigger,
-            capture: CaptureState::new(shortcut_mode == ShortcutMode::Toggle),
+            capture: {
+                let mut capture = CaptureState::new(shortcut_mode == ShortcutMode::Toggle);
+                capture.set_cancel_any_mode(cancel_any_mode);
+                capture
+            },
             dirty: false,
             mask_release: false,
         };
@@ -927,7 +966,16 @@ fn process_button(
                 state.mask_release = false;
                 return Handled::PASS;
             }
-            if !modifier_event && is_down {
+            // A click joining a held modifier-only dictation past its chord
+            // window is no chord: recording goes on, and Alt's release stays
+            // masked so it never opens the menu bar of the app in front.
+            let held_click = is_down
+                && hold_through::is_mouse_button(vk)
+                && state.trigger_vk.is_none()
+                && state.capture.is_down()
+                && state.capture.flavour().normal()
+                && state.capture.holds_past_chord_window(time);
+            if !modifier_event && is_down && !held_click {
                 state.mask_release = false;
             }
             // A dictation shortcut's modifiers are down and its key may
@@ -974,26 +1022,27 @@ fn process_button(
                 }
                 return Handled::own(Disposition::Suppress);
             }
-            // Toggle's cancel key discards the recording. Hex takes it only
-            // while a toggled capture records, and keeps its repeats and
-            // release, so the app in front never acts on it.
+            // Toggle's cancel key discards the recording, and Labs › Cancel
+            // in any mode takes it in every trigger mode. Hex takes it only
+            // while a capture records, and keeps its repeats and release, so
+            // the app in front never acts on it. A held capture matches it by
+            // its key alone, as the trigger's modifiers are still down.
             let cancel_event = state.cancel_vk == Some(vk)
                 && (state.cancel_down
                     || (is_down
                         && state.capture.wants_cancel()
-                        && state
-                            .cancel
-                            .as_ref()
-                            .is_some_and(|binding| state.holds(binding))));
+                        && (state.capture.cancel_by_key()
+                            || state
+                                .cancel
+                                .as_ref()
+                                .is_some_and(|binding| state.holds(binding)))));
             if cancel_event {
                 if is_down && !state.cancel_down {
                     state.cancel_down = true;
-                    // Labs › Confirm long cancels: a long capture's first
-                    // press asks and keeps recording.
-                    let cancels = state.cancel_confirm.press_with_notice(
-                        crate::labs::confirm_long_cancels(),
-                        std::time::Instant::now(),
-                    );
+                    // A long capture's first press asks and keeps recording.
+                    let cancels = state
+                        .cancel_confirm
+                        .press_with_notice(std::time::Instant::now());
                     if let Some(action) = cancels.then(|| state.capture.cancel()).flatten() {
                         watchdog::note_cancelled();
                         send_event(state, action, time);
@@ -1065,6 +1114,33 @@ fn process_button(
                 } else if is_up {
                     state.model_switch_down = false;
                 }
+            } else if state.meeting_vk == Some(vk)
+                && (state.meeting_down
+                    || (is_down
+                        && state
+                            .meeting
+                            .as_ref()
+                            .is_some_and(|binding| state.holds(binding))))
+            {
+                suppressed = true;
+                state.mask_release |= is_down && holds_menu(state.meeting.as_ref());
+                if is_down && !state.meeting_down {
+                    state.meeting_down = true;
+                    if !state.dirty {
+                        if state.trigger_vk.is_none()
+                            && state.capture.is_down()
+                            && state.capture.flavour().normal()
+                            && let Some(action) = state.capture.interrupt()
+                        {
+                            send_event(state, action, time);
+                        }
+                        if state.capture.is_idle() {
+                            send_event(state, HotkeyAction::Meeting, time);
+                        }
+                    }
+                } else if is_up {
+                    state.meeting_down = false;
+                }
             } else if state.trigger_vk == Some(vk) {
                 if is_down {
                     if state.trigger_down {
@@ -1112,8 +1188,10 @@ fn process_button(
                 // A key or button joining a held modifier-only shortcut makes
                 // a chord meant for another application, such as Alt+Tab,
                 // unless Labs › Hold through other keys keeps the long hold
-                // and leaves the key to the app in front.
+                // and leaves the key to the app in front. A click past the
+                // chord window always keeps it, as on macOS (#3481).
                 if is_down
+                    && !held_click
                     && state.trigger_vk.is_none()
                     && state.capture.is_down()
                     && state.capture.flavour().normal()
@@ -1131,8 +1209,11 @@ fn process_button(
                     && state.mask_release
                     && matches!(vk as u16, VK_LMENU | VK_RMENU | VK_MENU | VK_LWIN | VK_RWIN)
                 {
+                    // Only a swallowed key or a modifier-only shortcut Hex
+                    // kept arms the mask; Labs › Share shortcut leaves the
+                    // latter unarmed, so Alt alone still reaches the app.
                     state.mask_release = false;
-                    mask = !state.share_trigger;
+                    mask = true;
                 }
                 state.modifier_chord(vk, is_down, time);
             }
@@ -1159,6 +1240,7 @@ fn send_event(state: &mut CallbackState, action: HotkeyAction, timestamp_ms: u32
         HotkeyAction::Finish | HotkeyAction::Cancel => state.cancel_confirm.ended(),
         HotkeyAction::PasteLast
         | HotkeyAction::ModelSwitch
+        | HotkeyAction::Meeting
         | HotkeyAction::Capture
         | HotkeyAction::CaptureUp => {}
     }
@@ -1184,6 +1266,9 @@ pub(crate) use chord::{ChordCapture, ChordPoll, NumpadWatch};
 /// Numpad Enter's code in a binding: Enter's virtual key with the extended
 /// flag, which no virtual key of its own names.
 const NUMPAD_ENTER: u32 = 0x100 | VK_RETURN as u32;
+
+/// Caps Lock's virtual key.
+const VK_CAPITAL: u16 = 0x14;
 
 /// The numpad key a keyboard hook last saw go down and not yet up, by its
 /// `num` code, for the chord capture: polled key state can't tell Numpad 1
@@ -1246,7 +1331,7 @@ fn numpad_key(event: &KBDLLHOOKSTRUCT) -> Option<u32> {
 /// [`virtual_key`] accepts (letters, digits, function keys, and the
 /// layout's punctuation are scanned separately). Numpad keys are named
 /// `num 1`, `num *`, ...: their own keys, not the top row's.
-const CAPTURE_NAMED_KEYS: [(u16, &str); 45] = [
+const CAPTURE_NAMED_KEYS: [(u16, &str); 46] = [
     (VK_SPACE, "space"),
     (VK_RETURN, "enter"),
     (VK_TAB, "tab"),
@@ -1263,6 +1348,10 @@ const CAPTURE_NAMED_KEYS: [(u16, &str); 45] = [
     (0x28, "down"),
     (0x13, "pause"),
     (0x91, "scroll lock"),
+    // The recorder reads Caps Lock from its hook, which keeps the press
+    // (`chord::CAPS_LOCK_DOWN`); a shortcut on it keeps every press it fires
+    // on, so the lock never flips.
+    (VK_CAPITAL, "caps lock"),
     (0x5D, "menu"),
     // The punctuation keys, by their layout-independent virtual keys; the
     // keycap shows what each types on the active layout (`keycap_label`).
@@ -1358,6 +1447,7 @@ pub(crate) fn virtual_key(key: &str) -> Result<u32> {
         "return" => u32::from(VK_RETURN),
         "escape" => u32::from(VK_ESCAPE),
         "num enter" => NUMPAD_ENTER,
+        name if HotkeyKey::caps_lock_name(name) => u32::from(VK_CAPITAL),
         name if HotkeyKey::special_name(name) && name != "menu" && name != "pause" => 0x91,
         "page_up" => 0x21,
         "page_down" => 0x22,
@@ -1477,6 +1567,9 @@ mod tests {
             model_switch: None,
             model_switch_vk: None,
             model_switch_down: false,
+            meeting: None,
+            meeting_vk: None,
+            meeting_down: false,
             annotate: None,
             annotate_trigger_vk: None,
             annotate_trigger_down: false,
@@ -1555,6 +1648,11 @@ mod tests {
         assert_ne!(virtual_key("num 1").unwrap(), virtual_key("1").unwrap());
         assert_eq!(HotkeyKey::named("num *").label, "Num *");
         assert_eq!(HotkeyKey::named("scroll lock").label, "Scroll Lock");
+        // Caps Lock, however `hex settings` spells it.
+        for name in ["caps lock", "capslock", "caps_lock", "Caps Lock"] {
+            assert_eq!(virtual_key(name).unwrap(), u32::from(VK_CAPITAL), "{name}");
+            assert_eq!(HotkeyKey::named(name).label, "Caps Lock");
+        }
     }
 
     #[test]
@@ -1593,7 +1691,8 @@ mod tests {
         assert!(alone("pause").validate().is_ok());
         assert!(alone("scroll lock").validate().is_ok());
         assert!(alone("menu").validate().is_ok());
-        // Settings gate these behind Labs › Special keys alone.
+        assert!(alone("caps lock").validate().is_ok());
+        // Settings gate navigation keys behind Labs › Special keys alone.
         assert!(alone("home").validate().is_ok());
         assert!(alone("num 5").validate().is_err());
         let control = WindowsHotkey {

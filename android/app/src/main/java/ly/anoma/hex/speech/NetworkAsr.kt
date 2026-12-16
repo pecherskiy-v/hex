@@ -60,13 +60,15 @@ internal object NetworkAsr {
     /** The request body for one dictation: multipart/form-data with the audio as a WAV file, the fields the
      * OpenAI-compatible API takes (model, the language when one is chosen, the custom terms as the prompt,
      * response_format json). [language] null — Automatic — is left out, so the server listens for it itself. */
-    fun multipart(pcm: ShortArray, count: Int, language: String?, prompt: String?, boundary: String): ByteArray =
+    fun multipart(pcm: ShortArray, count: Int, language: String?, prompt: String?, boundary: String, translate: Boolean = false): ByteArray =
         ByteArrayOutputStream(64 + 2 * count).apply {
             fun field(name: String, value: String) {
                 write(("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n").toByteArray())
             }
             field("model", MODEL)
             language?.let { field("language", it) }
+            // Settings › Dictation › Translate what I say: whisper.cpp's server's flag; a server without it transcribes.
+            if (translate) field("translate", "true")
             prompt?.takeIf { it.isNotEmpty() }?.let { field("prompt", it) }
             field("response_format", "json")
             write(("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n" +

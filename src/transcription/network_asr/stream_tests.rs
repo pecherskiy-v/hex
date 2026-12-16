@@ -2,6 +2,9 @@ use super::*;
 use std::net::TcpListener;
 use std::thread::{self, JoinHandle};
 
+/// `tungstenite`'s handshake callback returns its refusal as a by-value
+/// `Response`, whose size the lint would rather see boxed.
+#[allow(clippy::result_large_err)]
 fn server(serve: impl FnOnce(WebSocket<TcpStream>) + Send + 'static) -> (Settings, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let settings = Settings {
@@ -189,7 +192,7 @@ fn network_asr_stream_pause_cap_preserves_speech_and_cuts_long_pause() {
         let pcm = until_end(&mut socket);
         assert!(pcm.len() < 2 * 16_000 * 5);
         assert!(pcm.len() >= 2 * 16_000 * 3);
-        assert!(pcm.chunks_exact(2).any(|s| s != [0, 0]));
+        assert!(pcm.as_chunks::<2>().0.iter().any(|s| *s != [0, 0]));
         socket
             .send(Message::Text(
                 r#"{"type":"final","text":"Before. After."}"#.into(),

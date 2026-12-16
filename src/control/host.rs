@@ -188,21 +188,29 @@ fn command(host: &dyn Host, command: ControlCommand) -> ControlReply {
             "`hex dictation start --print` is macOS only; `hex dictation stop --print` \
              still prints here",
         ),
+        ControlCommand::Dictation { mic: Some(_), .. } => ControlReply::error(
+            "unsupported",
+            "`hex dictation --mic` is macOS only so far; set the microphone with \
+             `hex settings set microphone <name>` instead",
+        ),
         ControlCommand::Dictation {
             action,
             print: true,
             raw,
-        } => reply(super::check_flags(action, true, raw).and_then(|action| {
-            let (print, printed) = PrintReply::channel();
-            host.dictation(action, Some(print), false)?;
-            Ok(super::await_printed(&printed, super::PRINT_WAIT))
-        })),
-        ControlCommand::Dictation { action, raw, .. } => {
-            reply(super::check_flags(action, false, raw).and_then(|action| {
+            ..
+        } => reply(
+            super::check_flags(action, true, raw, false).and_then(|action| {
+                let (print, printed) = PrintReply::channel();
+                host.dictation(action, Some(print), false)?;
+                Ok(super::await_printed(&printed, super::PRINT_WAIT))
+            }),
+        ),
+        ControlCommand::Dictation { action, raw, .. } => reply(
+            super::check_flags(action, false, raw, false).and_then(|action| {
                 host.dictation(action, None, raw)
                     .map(|()| ControlReply::done(dictation_message(action)))
-            }))
-        }
+            }),
+        ),
         ControlCommand::PasteLast => reply(
             host.paste_last()
                 .map(|()| ControlReply::done("Pasting the last dictation")),
@@ -212,13 +220,22 @@ fn command(host: &dyn Host, command: ControlCommand) -> ControlReply {
                 .map(|()| ControlReply::done("Transforming the focused text")),
         ),
         ControlCommand::ModelSwitch => reply(switch_model(host)),
-        ControlCommand::MeetingRecord { title } => meeting(false, title),
-        ControlCommand::MeetingStop => meeting(true, None),
+        ControlCommand::MeetingRecord { title } => meeting(false, title, None),
+        ControlCommand::MeetingStop { id } => meeting(true, None, id.as_deref()),
         ControlCommand::MeetingCopyLast => match crate::meeting::runtime::copy_last_transcript() {
             Ok(()) => ControlReply::done("Copied the last meeting transcript"),
             Err(error) => ControlReply::error("failed", format!("couldn't copy it: {error}")),
         },
         ControlCommand::MeetingDelete { id } => super::meeting_deleted(crate::meeting::delete(&id)),
+        ControlCommand::MeetingRetranscribe { id, language } => {
+            super::meeting_again(crate::meeting::retranscribe::Request::Start { id, language })
+        }
+        ControlCommand::MeetingRetranscribeCancel { id } => {
+            super::meeting_again(crate::meeting::retranscribe::Request::Cancel(id))
+        }
+        ControlCommand::MeetingRestoreTranscript { id } => {
+            super::meeting_again(crate::meeting::retranscribe::Request::Restore(id))
+        }
         ControlCommand::SettingsGet { key } => reply(load().and_then(|settings| {
             Ok(ControlReply::Settings {
                 settings: match key {
@@ -263,9 +280,6 @@ fn command(host: &dyn Host, command: ControlCommand) -> ControlReply {
             } else {
                 ControlReply::unchanged("The window isn't open")
             }
-        }
-        ControlCommand::WindowStory { .. } => {
-            unsupported("playground story links are macOS-only; open the playground in the window")
         }
         ControlCommand::OnboardingReset => host.onboarding_reset(),
         ControlCommand::HistoryClear => reply(clear_history(host)),
@@ -329,15 +343,16 @@ fn meeting_report() -> MeetingReport {
 
 /// `hex meetings record|stop`, as the tray's items do; waits a moment for
 /// the recorder to confirm.
-fn meeting(stop: bool, title: Option<String>) -> ControlReply {
+fn meeting(stop: bool, title: Option<String>, expected_id: Option<&str>) -> ControlReply {
     use crate::meeting::watcher::MeetingMenuState;
     if !crate::app_settings::meetings_enabled() {
         return ControlReply::error("feature-off", crate::app_settings::meetings_off_reason());
     }
-    let request = match super::meetings::plan(&crate::meeting::runtime::state(), stop, title) {
-        Ok(request) => request,
-        Err(reply) => return reply,
-    };
+    let request =
+        match super::meetings::plan(&crate::meeting::runtime::state(), stop, title, expected_id) {
+            Ok(request) => request,
+            Err(reply) => return reply,
+        };
     if let Err(error) = crate::meeting::runtime::request(request) {
         return ControlReply::error("unavailable", error);
     }
@@ -345,12 +360,12 @@ fn meeting(stop: bool, title: Option<String>) -> ControlReply {
     while started.elapsed() < CONFIRM_WAIT {
         std::thread::sleep(Duration::from_millis(100));
         match (crate::meeting::runtime::state(), stop) {
-            (MeetingMenuState::Recording { title, .. }, false) => {
-                return ControlReply::done(format!(
-                    "Recording “{title}”; `hex meetings stop` stops and transcribes it"
-                ));
+            (MeetingMenuState::Recording { id, title, .. }, false) => {
+                let message =
+                    format!("Recording “{title}”; `hex meetings stop` stops and transcribes it");
+                return ControlReply::done_with_id(message, id);
             }
-            (MeetingMenuState::Transcribing | MeetingMenuState::Idle, true) => {
+            (MeetingMenuState::Transcribing { .. } | MeetingMenuState::Idle, true) => {
                 return ControlReply::done("Stopped recording; transcribing the meeting");
             }
             _ => {}
@@ -423,26 +438,31 @@ fn use_model(
     language: Option<&str>,
     install: bool,
 ) -> Result<ControlReply, ControlError> {
-    let selection = super::model_selection(&load()?, model, language)?;
+    let settings = load()?;
+    let (selection, languages) = super::model_request(&settings, model, language)?;
     let definition = crate::transcription::models::definition(selection.model);
     let status = crate::transcription::readiness::readiness(&definition, &selection.language);
+    if !status.installed && !install {
+        return Err(not_installed(&definition, &selection));
+    }
+    // `--language en,es`: the languages Auto picks among, saved first.
+    let listed = match languages {
+        Some(list) if list != settings.labs.auto_languages => {
+            set_setting(host, "labs.auto_languages", &list.join(","))?;
+            true
+        }
+        _ => false,
+    };
     let state = host.state()?;
     if same_model(&state.settings.transcription, &selection) && status.ready {
-        return Ok(ControlReply::unchanged(format!(
+        let message = format!(
             "{} ({}) is already in use",
             definition.name, selection.language
-        )));
-    }
-    if !status.installed && !install {
-        return Err(ControlError::new(
-            "not-installed",
-            format!(
-                "{} isn't installed; `hex model install {}` downloads it ({})",
-                definition.name,
-                selection.model.as_str(),
-                definition.size_label()
-            ),
-        ));
+        );
+        return Ok(match listed {
+            true => ControlReply::done(format!("Saved your languages; {message}")),
+            false => ControlReply::unchanged(message),
+        });
     }
     host.choose_model(selection.clone())?;
     if !status.installed {
@@ -454,6 +474,21 @@ fn use_model(
         )));
     }
     wait_for_model(host, &selection)
+}
+
+fn not_installed(
+    definition: &crate::transcription::models::ModelDefinition,
+    selection: &TranscriptionSelection,
+) -> ControlError {
+    ControlError::new(
+        "not-installed",
+        format!(
+            "{} isn't installed; `hex model install {}` downloads it ({})",
+            definition.name,
+            selection.model.as_str(),
+            definition.size_label()
+        ),
+    )
 }
 
 fn same_model(current: &TranscriptionSelection, wanted: &TranscriptionSelection) -> bool {
@@ -898,6 +933,7 @@ mod tests {
             action: CaptureAction::Stop,
             print,
             raw: false,
+            mic: None,
         };
         assert_eq!(
             ask(&host, stop(true)),
@@ -910,8 +946,16 @@ mod tests {
             action: CaptureAction::Start,
             print: true,
             raw: false,
+            mic: None,
         };
         assert_eq!(code(&ask(&host, start_print)), "unsupported");
+        let start_mic = ControlCommand::Dictation {
+            action: CaptureAction::Start,
+            print: false,
+            raw: false,
+            mic: Some("Shure MV7".into()),
+        };
+        assert_eq!(code(&ask(&host, start_mic)), "unsupported");
         assert_eq!(
             *host.dictations.lock().unwrap(),
             [CaptureAction::Stop, CaptureAction::Stop]
@@ -925,11 +969,7 @@ mod tests {
             ControlCommand::LaunchAtLogin { enabled: None },
             ControlCommand::TypedText,
             ControlCommand::ScrawlCaptureUndo,
-            ControlCommand::WindowStory {
-                story: "HUD".into(),
-                variant: None,
-                play: false,
-            },
+            ControlCommand::Screenshot { pick: false },
         ] {
             assert_eq!(
                 code(&ask(&host, command.clone())),

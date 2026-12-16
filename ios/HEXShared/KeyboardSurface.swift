@@ -38,7 +38,7 @@ private struct GlobeKeyRepresentable: UIViewRepresentable {
             ? UIColor(white: 0.92, alpha: 1)
             : UIColor(red: 0x14 / 255.0, green: 0x16 / 255.0, blue: 0x1B / 255.0, alpha: 1)
         button.configuration = config
-        button.accessibilityLabel = "Next keyboard"
+        button.accessibilityLabel = String(localized: "Next keyboard")
         if controller != nil {
             button.addTarget(context.coordinator, action: #selector(Coordinator.touch(_:with:)), for: .allTouchEvents)
         }
@@ -150,11 +150,9 @@ private struct KeyboardKeyButtonStyle: ButtonStyle {
 private enum TopBarMetrics {
     static let height: CGFloat = 40
     static let hitWidth: CGFloat = 44
-    /// The surface's side inset, owned by the end controls so taps reach the edges.
+    static let hexMarkTopHitOutset: CGFloat = 4
     static let sideInset: CGFloat = 10
-    /// The Hex mark's label before its side inset.
     static let hexMarkWidth: CGFloat = 22
-    /// How far the mark's tap area reaches into the status group's slot.
     static let hexMarkOverlap = hitWidth - sideInset - hexMarkWidth
 }
 
@@ -423,7 +421,8 @@ private struct TranslationBadge: View {
 }
 
 enum KeyboardSetupCopy {
-    static let fullAccessPath = String(localized: "Allow Full Access: Settings › Apps › Hex › Keyboards")
+    /// Short enough for the bar on every iPhone; Set up Hex beside it opens the way there.
+    static let fullAccessNeeded = String(localized: "Allow Full Access to dictate")
 }
 
 /// Metal-free stand-in for the resting Dot Scope bar. Mounting it instead of
@@ -520,6 +519,7 @@ struct KeyboardSurfaceView: View {
 
     private static let wellHeight: CGFloat = 44
     private static let controlHeight: CGFloat = 34
+    private static let dictateHeight: CGFloat = 36
     private static let wellInset: CGFloat = 5
     private static let cancelWidth: CGFloat = 34
     private static let doneWidth: CGFloat = 66
@@ -606,13 +606,13 @@ struct KeyboardSurfaceView: View {
                     model.dictateWhereUnavailable()
                 }
             } label: {
-                HexMarkView(
-                    size: 16,
-                    color: isStageActive && p.isDark ? HexTheme.warmPearl : p.textBase
-                )
-                .frame(width: TopBarMetrics.hexMarkWidth, height: 26, alignment: .leading)
-                .padding(.leading, TopBarMetrics.sideInset)
-                .topBarHitTarget(alignment: .leading)
+                HexMarkView(size: 18, color: isStageActive && p.isDark ? HexTheme.warmPearl : p.textBase)
+                    .frame(width: TopBarMetrics.hexMarkWidth, height: 26, alignment: .leading)
+                    .padding(.leading, TopBarMetrics.sideInset)
+                    .frame(minWidth: TopBarMetrics.hitWidth, minHeight: TopBarMetrics.height, alignment: .leading)
+                    .padding(.top, TopBarMetrics.hexMarkTopHitOutset)
+                    .contentShape(Rectangle())
+                    .padding(.top, -TopBarMetrics.hexMarkTopHitOutset)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(hexMarkLabel)
@@ -793,14 +793,14 @@ struct KeyboardSurfaceView: View {
         return ZStack(alignment: .leading) {
             HStack(spacing: 6) {
                 HexStatusDot(color: HexTheme.warmMic, size: 6)
-                Text(KeyboardSetupCopy.fullAccessPath)
+                Text(KeyboardSetupCopy.fullAccessNeeded)
                     .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(p.textMuted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Full Access is off. \(KeyboardSetupCopy.fullAccessPath)")
+            .accessibilityLabel("Full Access is off. \(KeyboardSetupCopy.fullAccessNeeded)")
             .hexTrayReveal(slot == .noAccess, reduceMotion: reduceMotion, offsetY: 2)
 
             Text("Starting…")
@@ -1157,14 +1157,11 @@ struct KeyboardSurfaceView: View {
 
     // MARK: - Unified 44 pt Recessed Stage Well (all controls permanently mounted)
 
-    private var idleTriggerSpec: (icon: String, title: String, width: CGFloat) {
+    private var idleTriggerSpec: (icon: String, title: String, width: CGFloat, isDictate: Bool) {
         switch model.route {
-        case .setUp:
-            return ("arrow.up.forward.app.fill", String(localized: "Set up Hex"), 112)
-        case .needsModel:
-            return ("mic.fill", String(localized: "Set up"), 88)
-        case .warm, .inKeyboard, .opensHex:
-            return ("mic.fill", String(localized: "Dictate"), 94)
+        case .setUp: ("arrow.up.forward.app.fill", String(localized: "Set up Hex"), 112, false)
+        case .needsModel: ("mic.fill", String(localized: "Set up"), 88, false)
+        case .warm, .inKeyboard, .opensHex: ("mic.fill", String(localized: "Dictate"), 104, true)
         }
     }
 
@@ -1284,13 +1281,13 @@ struct KeyboardSurfaceView: View {
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
                         Image(systemName: spec.icon)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: spec.isDictate ? 15 : 13, weight: .medium))
                             .foregroundStyle(p.textMuted)
                         Text(spec.title)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: spec.isDictate ? 15.5 : 15, weight: spec.isDictate ? .semibold : .medium))
                             .foregroundStyle(p.textBase)
                     }
-                    .frame(width: spec.width, height: Self.controlHeight)
+                    .frame(width: spec.width, height: spec.isDictate ? Self.dictateHeight : Self.controlHeight)
                     .background(p.idleTriggerFill, in: Capsule())
                 }
                 .padding(.horizontal, Self.wellInset)

@@ -10,6 +10,7 @@ import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.label
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.SpokenCleanup
 import ly.anoma.hex.speech.Style
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
@@ -21,6 +22,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         Feedback(R.string.keyboard_menu_feedback), Accents(R.string.keyboard_menu_accents),
         Clipboard(R.string.keyboard_menu_clipboard), More(R.string.keyboard_menu_extras),
+        NextDictation(R.string.keyboard_menu_next_dictation),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
@@ -69,7 +71,21 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
                 row(s(R.string.keyboard_menu_feedback), s(R.string.keyboard_menu_arrow)) { show(Page.Feedback) }
-                row(s(R.string.keyboard_menu_clean), onOff(prefs.clean)) { prefs.clean = !prefs.clean; home() }
+                // Cleanup repairs English, Spanish, German and Norwegian: another language says so rather
+                // than an On that would never run (SpokenCleanup.supports).
+                if (SpokenCleanup.supports(prefs.spoken.code))
+                    row(s(R.string.keyboard_menu_clean), onOff(prefs.clean)) { prefs.clean = !prefs.clean; home() }
+                else row(s(R.string.keyboard_menu_clean), s(R.string.keyboard_menu_clean_unavailable)) {}
+                // Settings › Dictation › Translate what I say (upstream Hex's row): the next dictation pastes in English or
+                // as spoken, for the one dictation only.
+                if (prefs.translation && prefs.translatable)
+                    row(s(R.string.keyboard_menu_next_dictation),
+                        more(s(if (ime.nextEnglish != false) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken))) {
+                        show(Page.NextDictation)
+                    }
+                row(s(R.string.keyboard_menu_translate), onOff(prefs.translation)) {
+                    prefs.translation = !prefs.translation; ime.nextEnglish = null; home()
+                }
                 // Labs › Keyboard › Volume in the Hex menu: Android's own volume panel, as a volume key shows it. The
                 // volume stays as it is until the person moves a slider; the keyboard and its field stay open.
                 if (ime.feedback.volumeInMenu) row(s(R.string.keyboard_menu_volume), "") { close(); showVolumePanel() }
@@ -87,9 +103,23 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
             Page.Style -> Style.entries.forEach { value -> row(s(value.label), if (prefs.style == value) chosen else "") {
                 prefs.style = value; home()
             } }
-            Page.Language -> (listOf(null) + DictationLanguage.entries).forEach { value ->
-                row(value?.label ?: automatic(), if (prefs.language == value) chosen else "") {
-                    prefs.language = value; close()
+            // Labs › Keyboard › Recent languages first: the last languages picked here lead, after Automatic. Off, the
+            // order is fixed and nothing is recorded.
+            Page.Language -> {
+                val recent = ime.feedback.recentLanguagesFirst
+                val languages = if (recent) DictationLanguage.recentFirst(prefs.recentLanguages) else DictationLanguage.entries
+                (listOf(null) + languages).forEach { value ->
+                    row(value?.label ?: automatic(), if (prefs.language == value) chosen else "") {
+                        prefs.language = value; ime.nextEnglish = null
+                        if (recent && value != null) prefs.recentLanguages = DictationLanguage.recorded(prefs.recentLanguages, value)
+                        close()
+                    }
+                }
+            }
+            Page.NextDictation -> listOf(true, false).forEach { english ->
+                row(s(if (english) R.string.keyboard_paste_english else R.string.keyboard_paste_spoken),
+                    if ((ime.nextEnglish ?: true) == english) chosen else "") {
+                    ime.nextEnglish = english; close()
                 }
             }
             Page.Accents -> Unit

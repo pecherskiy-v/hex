@@ -36,19 +36,54 @@ const DIGITS: usize = 16;
 const MAX_NAME_CHARS: usize = 64;
 
 /// The model families Hex's runtime handles, with the names people know.
-const ARCHITECTURES: [(&str, &str); 6] = [
+const ARCHITECTURES: [(&str, &str); 8] = [
     ("parakeet", "Parakeet"),
     ("whisper", "Whisper"),
     ("qwen3_asr", "Qwen3-ASR"),
     ("cohere_asr", "Cohere Transcribe"),
+    ("cohere_v2", "Cohere Transcribe 2"),
     ("sensevoice", "SenseVoice"),
     ("gigaam", "GigaAM"),
+    ("granite_speech5_ctc", "Granite Speech"),
 ];
 
-/// Whether a family takes a language prompt: Parakeet and GigaAM heads
-/// don't (their catalog entries are the same); the other families do.
-fn takes_language_hint(architecture: &str) -> bool {
-    !matches!(architecture, "parakeet" | "gigaam")
+/// The header key a Parakeet with a language prompt (`target_lang`) carries:
+/// the locales its prompt dictionary resolves.
+const PROMPT_LOCALES: &str = "stt.parakeet.prompt.dictionary.locales";
+
+/// The header key a GigaAM conditioned on a language embedding (GigaAM
+/// Multilingual) carries: the codes of its table's rows after `auto`. The
+/// runtime looks up the selected language's row, so the hint must reach it.
+const GIGAAM_LANGUAGE_CODES: &str = "stt.gigaam.language.codes";
+
+/// Whether the header declares a language prompt the runtime reads: a
+/// Parakeet's prompt dictionary or a GigaAM's language table.
+fn declares_language_prompt(architecture: &str, header: &GgufHeader) -> bool {
+    let key = match architecture {
+        "parakeet" => PROMPT_LOCALES,
+        "gigaam" => GIGAAM_LANGUAGE_CODES,
+        _ => return false,
+    };
+    header
+        .string_arrays
+        .get(key)
+        .is_some_and(|codes| !codes.is_empty())
+}
+
+/// Whether a family takes a language prompt: Parakeet, GigaAM, and Granite
+/// Speech's CTC heads don't (their catalog entries are the same) unless the
+/// file declares a language prompt ([`declares_language_prompt`]); the other
+/// families do.
+fn takes_language_hint(architecture: &str, language_prompt: bool) -> bool {
+    language_prompt || !matches!(architecture, "parakeet" | "gigaam" | "granite_speech5_ctc")
+}
+
+/// Whether an import offers Auto: the header's lang_detect decides, except
+/// that Granite Speech's CTC head transcribes whichever of its languages it
+/// hears, so it offers Auto as its catalog entry does even though the pinned
+/// file leaves lang_detect off.
+fn detects_language(architecture: &str, declared: bool) -> bool {
+    declared || architecture == "granite_speech5_ctc"
 }
 
 /// An imported model's stable ID: `custom-` and the first 16 hex digits of
@@ -120,6 +155,12 @@ struct Manifest {
     /// could run, so they read as false.
     #[serde(default)]
     k_quants: bool,
+    /// Its header declares a language prompt (a Parakeet with
+    /// `target_lang`, or a GigaAM with a language table), so the selected
+    /// language reaches the model. Older manifests read as false until the
+    /// file is imported again.
+    #[serde(default)]
+    language_prompt: bool,
 }
 
 /// The receipt every model file has: the size and digest Hex checked, and
@@ -355,11 +396,11 @@ fn build(id: CustomModelId, manifest: &Manifest) -> ModelDefinition {
         streams: false,
         runtime: ModelRuntime::Gguf(Cow::Owned(artifact)),
         languages,
-        accepts_language_hint: takes_language_hint(architecture),
-        // The header's lang_detect decides Auto. A no-hint family (Parakeet,
-        // GigaAM) hears the language itself without a hint, the way the
-        // catalog's v3-type entries do.
-        supports_language_detection: manifest.detects_language,
+        accepts_language_hint: takes_language_hint(architecture, manifest.language_prompt),
+        // The header's lang_detect decides Auto (Granite always offers it). A
+        // no-hint family (Parakeet, GigaAM) hears the language itself without
+        // a hint, the way the catalog's v3-type entries do.
+        supports_language_detection: detects_language(architecture, manifest.detects_language),
     }
 }
 
@@ -398,6 +439,7 @@ fn placeholder_manifest() -> Manifest {
         path: None,
         origin: None,
         k_quants: false,
+        language_prompt: false,
     }
 }
 
@@ -564,15 +606,33 @@ pub(crate) struct Profile {
     /// Its weights include K-quant tensors, so it runs only while Labs ›
     /// Smaller model files is on.
     pub(crate) k_quants: bool,
+    /// A Parakeet or GigaAM whose header declares a language prompt.
+    pub(crate) language_prompt: bool,
 }
 
 /// The tensor types this process can run: Labs › Smaller model files adds
-/// the K quants on macOS, where Metal's kernels cover them.
+/// the K quants on macOS, where Metal's kernels cover them, and on Linux and
+/// Windows while Speech engine is CPU.
 pub(crate) fn tensor_types() -> TensorTypes {
     if crate::labs::k_quant_models() {
         TensorTypes::WITH_K_QUANTS
     } else {
         TensorTypes::STANDARD
+    }
+}
+
+/// What else makes a refused K-quant import run: its lab, and on Linux and
+/// Windows the speech engine on the CPU (only that, once the lab is on).
+/// Nothing when the refusal isn't about K quants (`not_k_quants`).
+fn k_quant_hint(not_k_quants: bool, macos: bool, needs_cpu: bool) -> &'static str {
+    if not_k_quants {
+        ""
+    } else if macos {
+        ", or turn on Labs › Smaller model files"
+    } else if needs_cpu {
+        ", or set the speech engine to CPU: hex settings set transcription_device cpu"
+    } else {
+        ", or turn on Labs › Smaller model files and set the speech engine to CPU"
     }
 }
 
@@ -594,8 +654,8 @@ fn profile(header: &GgufHeader, file_name: &str, types: TensorTypes) -> Result<P
         bail!(
             "its architecture is {architecture}, so it was made for another program. Hex runs \
              only GGUF files converted with transcribe.cpp (Parakeet, Whisper, Qwen3-ASR, \
-             Cohere Transcribe, SenseVoice, or GigaAM); for a model in Hex's list, download \
-             it from the list instead"
+             Cohere Transcribe, SenseVoice, GigaAM, or Granite Speech); for a model in \
+             Hex's list, download it from the list instead"
         );
     }
     let Some(variant) = header.string("stt.variant") else {
@@ -609,9 +669,14 @@ fn profile(header: &GgufHeader, file_name: &str, types: TensorTypes) -> Result<P
     }
     let unsupported = header.unsupported_tensor_types(types);
     if !unsupported.is_empty() {
+        let k_quant_lab = k_quant_hint(
+            types.k_quants || !header.uses_k_quants(),
+            cfg!(target_os = "macos"),
+            crate::labs::k_quants_need_cpu(),
+        );
         bail!(
             "it has {} tensors; Hex runs only {} weights {}. \
-             Quantize it to Q8_0 with transcribe-quantize",
+             Quantize it to Q8_0 with transcribe-quantize{k_quant_lab}",
             unsupported.join(", "),
             types.names(),
             types.platform()
@@ -643,6 +708,7 @@ fn profile(header: &GgufHeader, file_name: &str, types: TensorTypes) -> Result<P
         license: header.string("general.license").map(str::to_owned),
         repository: header.string("general.repo_url").map(str::to_owned),
         k_quants: header.uses_k_quants(),
+        language_prompt: declares_language_prompt(architecture, header),
     })
 }
 
@@ -742,19 +808,26 @@ fn copy_and_record(
         .and_then(|data| serde_json::from_slice::<Manifest>(&data).ok())
         .filter(|manifest| manifest.sha256 == sha256);
     // The same file again: an intact copy stays; a missing or changed one is
-    // replaced by this copy, keeping the import's name.
+    // replaced by this copy, keeping the import's name. Either way what the
+    // header declares is read again, so an import recorded by an older Hex
+    // picks up languages and prompts it now understands.
     if let Some(existing) = existing.clone().filter(|_| intact(&file, &sha256)) {
         fs::remove_file(partial)?;
-        if let Some(name) = name {
-            write_manifest(
-                directory,
-                id,
-                &Manifest {
-                    name: valid_name(name)?,
-                    ..existing
+        write_manifest(
+            directory,
+            id,
+            &Manifest {
+                name: match name {
+                    Some(name) => valid_name(name)?,
+                    None => existing.name.clone(),
                 },
-            )?;
-        }
+                languages: profile.languages,
+                detects_language: profile.detects_language,
+                k_quants: profile.k_quants,
+                language_prompt: profile.language_prompt,
+                ..existing
+            },
+        )?;
         return Ok(id);
     }
     crate::durable::sync_file(partial)?;
@@ -789,6 +862,7 @@ fn copy_and_record(
             path: None,
             origin: None,
             k_quants: profile.k_quants,
+            language_prompt: profile.language_prompt,
         },
     )?;
     tracing::info!(id = id.as_str(), bytes, "imported a speech model");
@@ -980,6 +1054,7 @@ fn record_in_place(
             path: Some(path.to_path_buf()),
             origin: origin.map(str::to_owned),
             k_quants: profile.k_quants,
+            language_prompt: profile.language_prompt,
         },
     )?;
     // The same file imported by copy before: the file in place replaces
@@ -1549,6 +1624,21 @@ mod tests {
         let profile = profile(&header, "file", TensorTypes::STANDARD).unwrap();
         assert_eq!(profile.architecture, "gigaam");
         assert_eq!(family(&profile.architecture), "GigaAM");
+        let cohere2_header = gguf_header::tests::read_header(gguf(
+            &[
+                ("general.architecture", "cohere_v2"),
+                ("general.name", "Cohere Transcribe 2.0"),
+                ("stt.variant", "cohere-transcribe-2.0"),
+            ],
+            &[("general.languages", &["en", "fr"])],
+            &[("stt.capability.lang_detect", true)],
+            &[("a", 0, 8), ("b", 8, 64)],
+        ));
+        let cohere2 = super::profile(&cohere2_header, "file", TensorTypes::STANDARD).unwrap();
+        assert_eq!(cohere2.architecture, "cohere_v2");
+        assert_eq!(family(&cohere2.architecture), "Cohere Transcribe 2");
+        assert!(cohere2.detects_language);
+        assert!(takes_language_hint(&cohere2.architecture, false));
         let manifest = Manifest {
             name: profile.name.clone(),
             metadata_name: profile.name,
@@ -1565,6 +1655,7 @@ mod tests {
             path: None,
             origin: None,
             k_quants: false,
+            language_prompt: false,
         };
         let definition = build(CustomModelId::from_sha256(&manifest.sha256), &manifest);
         assert!(!definition.accepts_language_hint);
@@ -1572,8 +1663,9 @@ mod tests {
             definition.supports_language_detection,
             "a no-hint import whose header detects the language offers Auto"
         );
-        assert!(takes_language_hint("whisper"));
-        assert!(!takes_language_hint("parakeet"));
+        assert!(takes_language_hint("whisper", false));
+        assert!(!takes_language_hint("parakeet", false));
+        assert!(takes_language_hint("parakeet", true));
         // A hint-taking family still needs the header's detection.
         let whisper = build(
             CustomModelId::from_sha256(&manifest.sha256),
@@ -1587,6 +1679,171 @@ mod tests {
         );
         assert!(whisper.accepts_language_hint);
         assert!(!whisper.supports_language_detection);
+    }
+
+    #[test]
+    fn every_catalog_family_can_be_imported_from_its_file() {
+        // Someone whose in-app download fails can add the catalog's own file
+        // instead (#3859), so no catalog family is refused as foreign.
+        for model in super::super::models::MODELS {
+            if let ModelRuntime::Gguf(artifact) = &model.runtime {
+                let known = ARCHITECTURES
+                    .iter()
+                    .any(|(name, _)| *name == artifact.architecture);
+                assert!(known, "{} can't be imported", artifact.architecture);
+                // A Parakeet takes one only when its header declares a prompt.
+                if artifact.architecture != "parakeet" {
+                    assert_eq!(
+                        takes_language_hint(artifact.architecture, false),
+                        model.accepts_language_hint,
+                        "{}: an import takes a hint as its catalog entry does",
+                        model.name
+                    );
+                }
+            }
+        }
+        let header = gguf_header::tests::read_header(gguf(
+            &[
+                ("general.architecture", "granite_speech5_ctc"),
+                ("general.name", "Granite Speech 5.0"),
+                ("stt.variant", "granite-speech-5.0-470m-turboctc"),
+            ],
+            &[("general.languages", &["en", "fr", "ja"])],
+            &[],
+            &[("a", 8, 64)],
+        ));
+        let granite = profile(&header, "file", TensorTypes::STANDARD).unwrap();
+        assert_eq!(family(&granite.architecture), "Granite Speech");
+        assert!(
+            !granite.detects_language,
+            "the pinned file leaves lang_detect off"
+        );
+        let manifest = Manifest {
+            name: granite.name.clone(),
+            metadata_name: granite.name,
+            architecture: granite.architecture,
+            variant: granite.variant,
+            languages: granite.languages,
+            detects_language: granite.detects_language,
+            bytes: 1,
+            sha256: "3c".repeat(32),
+            source: "file".into(),
+            license: None,
+            repository: None,
+            imported_at: 0,
+            path: None,
+            origin: None,
+            k_quants: false,
+            language_prompt: false,
+        };
+        let definition = build(CustomModelId::from_sha256(&manifest.sha256), &manifest);
+        assert!(!definition.accepts_language_hint);
+        assert!(
+            definition.supports_language(super::super::models::AUTO_LANGUAGE),
+            "an imported Granite offers Auto as its catalog entry does"
+        );
+    }
+
+    #[test]
+    fn a_parakeet_with_a_language_prompt_lists_bokmal_and_takes_the_selected_language() {
+        let header = gguf_header::tests::read_header(gguf(
+            &[
+                ("general.architecture", "parakeet"),
+                ("general.name", "Norwegian Parakeet"),
+                ("stt.variant", "parakeet-tdt-0.6b-v3"),
+                ("stt.parakeet.prompt.field", "target_lang"),
+            ],
+            &[
+                ("general.languages", &["nb", "nn"]),
+                (PROMPT_LOCALES, &["nb", "nn"]),
+            ],
+            &[],
+            &[("a", 8, 64)],
+        ));
+        let profile = profile(&header, "file", TensorTypes::STANDARD).unwrap();
+        assert_eq!(profile.languages, ["nb", "nn"]);
+        assert!(profile.language_prompt);
+        let manifest = Manifest {
+            name: profile.name.clone(),
+            metadata_name: profile.name,
+            architecture: profile.architecture,
+            variant: profile.variant,
+            languages: profile.languages,
+            detects_language: profile.detects_language,
+            bytes: 1,
+            sha256: "2b".repeat(32),
+            source: "file".into(),
+            license: None,
+            repository: None,
+            imported_at: 0,
+            path: None,
+            origin: None,
+            k_quants: false,
+            language_prompt: profile.language_prompt,
+        };
+        let definition = build(CustomModelId::from_sha256(&manifest.sha256), &manifest);
+        assert_eq!(definition.language_choices(), ["nb", "nn"]);
+        assert_eq!(
+            super::super::models::language_name("nb"),
+            "Norwegian Bokmål"
+        );
+        assert_eq!(definition.runtime_language_hint("nn"), Some("nn"));
+        assert_eq!(definition.runtime_language_hint("nb"), Some("nb"));
+        // A plain Parakeet still hears the language itself.
+        let plain = build(
+            CustomModelId::from_sha256(&manifest.sha256),
+            &Manifest {
+                language_prompt: false,
+                ..manifest
+            },
+        );
+        assert_eq!(plain.runtime_language_hint("nn"), None);
+    }
+
+    #[test]
+    fn a_gigaam_with_a_language_table_takes_the_selected_language() {
+        let gigaam = |arrays: &[(&str, &[&str])]| {
+            let header = gguf_header::tests::read_header(gguf(
+                &[
+                    ("general.architecture", "gigaam"),
+                    ("general.name", "GigaAM"),
+                    ("stt.variant", "gigaam-multilingual-v2-e2e-rnnt"),
+                ],
+                arrays,
+                &[],
+                &[("a", 8, 64)],
+            ));
+            let profile = profile(&header, "file", TensorTypes::STANDARD).unwrap();
+            let manifest = Manifest {
+                name: profile.name.clone(),
+                metadata_name: profile.name,
+                architecture: profile.architecture,
+                variant: profile.variant,
+                languages: profile.languages,
+                detects_language: profile.detects_language,
+                bytes: 1,
+                sha256: "4d".repeat(32),
+                source: "file".into(),
+                license: None,
+                repository: None,
+                imported_at: 0,
+                path: None,
+                origin: None,
+                k_quants: false,
+                language_prompt: profile.language_prompt,
+            };
+            build(CustomModelId::from_sha256(&manifest.sha256), &manifest)
+        };
+        let multilingual = gigaam(&[
+            ("general.languages", &["ru", "en"]),
+            (GIGAAM_LANGUAGE_CODES, &["ru", "en"]),
+        ]);
+        assert!(multilingual.accepts_language_hint);
+        assert_eq!(multilingual.runtime_language_hint("ru"), Some("ru"));
+        // A GigaAM without a language table (v3) still hears Russian itself.
+        let russian_only = gigaam(&[("general.languages", &["ru"])]);
+        assert!(!russian_only.accepts_language_hint);
+        assert_eq!(russian_only.runtime_language_hint("ru"), None);
     }
 
     #[test]
@@ -1649,7 +1906,10 @@ mod tests {
         let refused = reason(quantized.clone(), TensorTypes::STANDARD);
         assert!(refused.contains("Q4_K (1) tensors"), "{refused}");
         assert!(
-            refused.contains("Hex runs only F32, F16, and Q8_0 weights on Metal and Vulkan"),
+            refused.contains(&format!(
+                "Hex runs only F32, F16, and Q8_0 weights {}",
+                TensorTypes::STANDARD.platform()
+            )),
             "{refused}"
         );
         // Labs › Smaller model files runs the K quants, so the same header
@@ -1726,8 +1986,8 @@ mod tests {
         // selection gate names LabsOff, as for Parakeet Ultra: the saved
         // choice stays saved and the listener runs the fallback.
         let model = definition(id);
-        assert!(!model.available_where(false));
-        assert!(model.available_where(true));
+        assert!(!model.available_where(false, false));
+        assert!(model.available_where(true, false));
         let saved = TranscriptionSelection {
             model: TranscriptionModelId::Custom(id),
             language: "en".into(),
@@ -1754,12 +2014,32 @@ mod tests {
             import_with_types(&plain, None, &AtomicBool::new(false), TensorTypes::STANDARD)
                 .unwrap();
         assert!(!uses_k_quants(plain_id));
-        assert!(definition(plain_id).available_where(false));
-        assert!(definition(plain_id).available_where(true));
+        assert!(definition(plain_id).available_where(false, false));
+        assert!(definition(plain_id).available_where(true, false));
         remove(plain_id).unwrap();
         remove(id).unwrap();
         assert!(!is_registered(id));
         super::super::models::set_test_models_dir(None);
         fs::remove_dir_all(models).unwrap();
+    }
+
+    /// On Linux and Windows a refused K-quant import names only what is
+    /// still missing: the lab and the CPU engine, or just the engine once
+    /// the lab is on (#3590).
+    #[test]
+    fn a_k_quant_refusal_names_only_what_is_missing() {
+        assert_eq!(k_quant_hint(true, false, true), "");
+        assert_eq!(
+            k_quant_hint(false, true, false),
+            ", or turn on Labs › Smaller model files"
+        );
+        let both = k_quant_hint(false, false, false);
+        assert!(
+            both.contains("Labs › Smaller model files") && both.contains("CPU"),
+            "{both}"
+        );
+        let engine = k_quant_hint(false, false, true);
+        assert!(!engine.contains("Labs"), "{engine}");
+        assert!(engine.contains("set the speech engine to CPU"), "{engine}");
     }
 }

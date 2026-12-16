@@ -87,6 +87,11 @@ struct DictationSettingsPage: View {
         return CustomVocabularySettings().isEnabled
     }
 
+    private var cleanupOn: Bool {
+        _ = revision
+        return CleanupTaggerSettings().isEnabled
+    }
+
     var body: some View {
         SettingsPageScaffold(title: "Dictation", startsAt: opensAtSpeechModel ? Self.speechModelRow : nil) {
             SettingsCard {
@@ -192,12 +197,10 @@ struct DictationSettingsPage: View {
             // words instead of two interacting switches.
             if #available(iOS 26.0, *) {
                 SettingsCard {
-                    HStack(spacing: 12) {
-                        SettingsRowLabel(
-                            title: String(localized: "Live words"),
-                            detail: liveMode.detail
-                        )
-                        Spacer(minLength: 8)
+                    SettingsAdaptiveRow(
+                        title: String(localized: "Live words"),
+                        detail: liveMode.detail
+                    ) {
                         SettingsSegments(
                             items: LiveDictationMode.allCases,
                             selected: liveMode,
@@ -220,9 +223,30 @@ struct DictationSettingsPage: View {
                     detail: String(localized: "Drops ums, repeats and corrected words"),
                     isOn: toggleBinding(
                         { CleanupTaggerSettings().isEnabled },
-                        { CleanupTaggerSettings().isEnabled = $0 }
+                        { enabled in
+                            CleanupTaggerSettings().isEnabled = enabled
+                            if enabled {
+                                CleanupV3Engine.shared.prepare()
+                            } else {
+                                CleanupV3Engine.shared.unload()
+                            }
+                        }
                     )
                 )
+
+                if cleanupOn {
+                    // The model is 30 MB, so it says where its download stands and lets a
+                    // cellular-only iPhone get it; English cleanup itself runs in the app.
+                    CleanupV3ModelStatus(download: CleanupV3Download.shared)
+
+                    Text("English cleanup runs in the Hex app; in the keyboard, the smaller rules run.")
+                        .font(.footnote)
+                        .foregroundStyle(HexTheme.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                        .accessibilityIdentifier("cleanup-tagger-detail")
+                }
 
                 SettingsDivider()
 
@@ -249,7 +273,7 @@ struct DictationSettingsPage: View {
                 SettingsToggleRow(
                     title: String(localized: "Speech model in keyboard"),
                     detail: keyboardParakeetFits
-                        ? String(localized: "The keyboard dictates with the model below. Until it's ready, it uses Apple's speech recognition.")
+                        ? String(localized: "Until it's ready, the keyboard uses Apple's speech recognition")
                         : String(localized: "Needs an iPhone with 6 GB of memory or more"),
                     isOn: $keyboardParakeet
                 )
@@ -287,31 +311,43 @@ struct DictationSettingsPage: View {
                         .padding(.horizontal, 12)
                         .padding(.bottom, 12)
                 }
+            }
+            .id(Self.speechModelRow)
 
-                // Hidden where the keyboard dictates by itself and it would say Off.
+            // Keep mic warm and the microphone itself, apart from the speech model.
+            SettingsSectionHeader(title: "Microphone")
+
+            SettingsCard {
+                // Available on every iOS version; Off remains the iOS 26+ default.
                 if keepsWarmRow || dictation.showsKeepMicWarm {
-                    SettingsDivider()
-
-                    HStack(spacing: 12) {
-                        SettingsRowLabel(title: String(localized: "Keep mic warm"))
-                        Spacer(minLength: 8)
-                        SettingsSegments(
-                            items: WarmSessionDuration.allCases,
-                            selected: dictation.warmDuration,
-                            label: \.shortLabel,
-                            onSelect: { duration in
-                                keepsWarmRow = true
-                                withAnimation(HexMotion.settleAnimation(reduceMotion: reduceMotion)) {
-                                    dictation.selectWarmDuration(duration)
+                    VStack(alignment: .leading, spacing: 4) {
+                        SettingsAdaptiveRow(title: String(localized: "Keep mic warm")) {
+                            SettingsSegments(
+                                items: WarmSessionDuration.allCases,
+                                selected: dictation.warmDuration,
+                                label: \.shortLabel,
+                                onSelect: { duration in
+                                    keepsWarmRow = true
+                                    withAnimation(HexMotion.settleAnimation(reduceMotion: reduceMotion)) {
+                                        dictation.selectWarmDuration(duration)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
+                        // A privacy point too: the microphone stays open for the time picked.
+                        // Under the row, full width: beside the four segments it wrapped to three
+                        // lines.
+                        Text("A duration warms the mic when you open Hex, so keyboard dictation starts at once and your music keeps playing. Shows iOS’s orange mic indicator while active.")
+                            .font(.footnote)
+                            .foregroundStyle(HexTheme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                     .frame(minHeight: 50)
-                }
 
-                SettingsDivider()
+                    SettingsDivider()
+                }
 
                 // With a car, headset or headphones connected (`MicrophoneRoute`).
                 HStack(spacing: 12) {
@@ -340,7 +376,6 @@ struct DictationSettingsPage: View {
                 .padding(.vertical, 10)
                 .frame(minHeight: 50)
             }
-            .id(Self.speechModelRow)
         }
         .animation(HexMotion.settleAnimation(reduceMotion: reduceMotion), value: customVocabularyOn)
         .animation(HexMotion.settleAnimation(reduceMotion: reduceMotion), value: showsStyleFormatting)

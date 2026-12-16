@@ -20,10 +20,9 @@ use crate::desktop::host::{DesktopAction, DesktopUpdateStatus};
 use crate::desktop::onboarding::PermissionState;
 use crate::meeting::watcher::{ControllerEvent, MeetingMenuState};
 use crate::recognition::RecognitionControl;
-use crate::rune_ui::story_link::{self, StoryLink};
 use crate::rune_ui::{Destination, Ui};
 
-use super::{Pump, Request, RuntimeHandle, bring_window_forward, show, window_visible};
+use super::{Pump, Request, RuntimeHandle, show, window_visible};
 
 /// How long a command waits for the listener's answer.
 const LISTENER_TIMEOUT: Duration = Duration::from_secs(3);
@@ -173,11 +172,20 @@ impl Pump {
                 "Transform typed text is Linux only",
             )),
             ControlCommand::Screenshot { pick } => screenshot(pick, reply),
-            ControlCommand::MeetingRecord { title } => self.meeting(false, title, reply),
-            ControlCommand::MeetingStop => self.meeting(true, None, reply),
+            ControlCommand::MeetingRecord { title } => self.meeting(false, title, None, reply),
+            ControlCommand::MeetingStop { id } => self.meeting(true, None, id.as_deref(), reply),
             ControlCommand::MeetingDelete { id } => {
                 Some(control::meeting_deleted(crate::meeting::delete(&id)))
             }
+            ControlCommand::MeetingRetranscribe { id, language } => Some(control::meeting_again(
+                crate::meeting::retranscribe::Request::Start { id, language },
+            )),
+            ControlCommand::MeetingRetranscribeCancel { id } => Some(control::meeting_again(
+                crate::meeting::retranscribe::Request::Cancel(id),
+            )),
+            ControlCommand::MeetingRestoreTranscript { id } => Some(control::meeting_again(
+                crate::meeting::retranscribe::Request::Restore(id),
+            )),
             ControlCommand::MeetingCopyLast => Some(
                 crate::meeting::latest_transcript_markdown()
                     .and_then(|markdown| {
@@ -209,10 +217,10 @@ impl Pump {
                 })))
             }
             ControlCommand::ModelUse { model, language } => {
-                let selection = match load().and_then(|settings| {
-                    control::model_selection(&settings, &model, language.as_deref())
+                let (selection, languages) = match load().and_then(|settings| {
+                    control::model_request(&settings, &model, language.as_deref())
                 }) {
-                    Ok(selection) => selection,
+                    Ok(request) => request,
                     Err(error) => return Some(error.into()),
                 };
                 let definition = crate::transcription::models::definition(selection.model);
@@ -229,15 +237,26 @@ impl Pump {
                         ),
                     ));
                 }
+                // `--language en,es`: the languages Auto picks among.
+                if let Some(list) = languages
+                    && let Err(error) = self.set_setting("labs.auto_languages", &list.join(","))
+                {
+                    return Some(error.into());
+                }
                 start_model_use(runtime, selection, reply)
             }
             ControlCommand::ModelInstall { model, language } => {
-                let selection = match load().and_then(|settings| {
-                    control::model_selection(&settings, &model, language.as_deref())
+                let (selection, languages) = match load().and_then(|settings| {
+                    control::model_request(&settings, &model, language.as_deref())
                 }) {
-                    Ok(selection) => selection,
+                    Ok(request) => request,
                     Err(error) => return Some(error.into()),
                 };
+                if let Some(list) = languages
+                    && let Err(error) = self.set_setting("labs.auto_languages", &list.join(","))
+                {
+                    return Some(error.into());
+                }
                 let definition = crate::transcription::models::definition(selection.model);
                 if crate::transcription::readiness::readiness(&definition, &selection.language)
                     .installed
@@ -325,11 +344,6 @@ impl Pump {
             } else {
                 ControlReply::unchanged("The window isn't open")
             }),
-            ControlCommand::WindowStory {
-                story,
-                variant,
-                play,
-            } => Some(self.show_story(StoryLink::new(&story, variant, play))),
             ControlCommand::OnboardingReset => {
                 show(&self.window, Destination::Settings);
                 let window = self.window.clone();
@@ -383,6 +397,7 @@ impl Pump {
         &mut self,
         stop: bool,
         title: Option<String>,
+        expected_id: Option<&str>,
         reply: &SyncSender<ControlResponse>,
     ) -> Option<ControlReply> {
         if !crate::app_settings::meetings_enabled() {
@@ -391,7 +406,7 @@ impl Pump {
                 crate::app_settings::meetings_off_reason(),
             ));
         }
-        let request = match control::meetings::plan(&self.meeting_state, stop, title) {
+        let request = match control::meetings::plan(&self.meeting_state, stop, title, expected_id) {
             Ok(request) => request,
             Err(reply) => return Some(reply),
         };
@@ -412,10 +427,11 @@ impl Pump {
         let now = Instant::now();
         self.meeting_waiters.retain(|waiter| {
             let answer = match (event, waiter.stop) {
-                (Some(ControllerEvent::RecordingStarted { title, .. }), false) => {
-                    ControlReply::done(format!(
+                (Some(ControllerEvent::RecordingStarted { id, title, .. }), false) => {
+                    let message = format!(
                         "Recording “{title}”; `hex meetings stop` stops and transcribes it"
-                    ))
+                    );
+                    ControlReply::done_with_id(message, id.clone())
                 }
                 // A stop replies once the recorder has begun transcribing,
                 // as `hex meetings stop` documents, or once it discarded a
@@ -510,32 +526,6 @@ impl Pump {
         show(&self.window, destination);
         Ok(ControlReply::done("Opened the window"))
     }
-
-    /// `hex window story`: what a `hex://story/…` link does.
-    fn show_story(&mut self, link: StoryLink) -> ControlReply {
-        let enabled = crate::rune_ui::playground::enabled();
-        let mut message = format!("Opened the playground at {}", link.story);
-        if let Some(variant) = &link.variant {
-            message.push_str(&format!(", variant {variant}"));
-        }
-        if link.play {
-            message.push_str(", and played it");
-        }
-        self.window.update(move |_, tx| {
-            if let Err(why) = story_link::open(&link, tx) {
-                tracing::warn!(story = %link.story, %why, "hex window story opened only the window");
-            }
-        });
-        bring_window_forward();
-        if enabled {
-            ControlReply::done(message)
-        } else {
-            ControlReply::error(
-                "feature-off",
-                format!("{}; opened the window", story_link::PLAYGROUND_OFF),
-            )
-        }
-    }
 }
 
 fn reply_with(result: Result<ControlReply, ControlError>) -> ControlReply {
@@ -581,10 +571,12 @@ fn listener_command(
             action,
             print: true,
             raw,
+            mic,
         } => background(reply, move || {
-            let action = control::check_flags(action, true, raw)?;
+            let action = control::check_flags(action, true, raw, mic.is_some())?;
             let printing_start = action == control::CaptureAction::Start;
             listener_ready(&runtime)?;
+            let microphone = connected_microphone(mic.as_deref())?;
             let (print, printed) = control::PrintReply::channel();
             // A printing start answers only when its dictation ends; a
             // printing stop answers once the recording stopped.
@@ -597,19 +589,24 @@ fn listener_command(
                 action,
                 print: Some(print),
                 raw: printing_start && raw,
+                microphone,
                 reply,
             })? {
                 ControlReply::Done { .. } => Ok(control::await_printed(&printed, wait)),
                 refused => Ok(refused),
             }
         }),
-        ControlCommand::Dictation { action, raw, .. } => background(reply, move || {
-            let action = control::check_flags(action, false, raw)?;
+        ControlCommand::Dictation {
+            action, raw, mic, ..
+        } => background(reply, move || {
+            let action = control::check_flags(action, false, raw, mic.is_some())?;
             listener_ready(&runtime)?;
+            let microphone = connected_microphone(mic.as_deref())?;
             ask(&runtime, |reply| RecognitionControl::Capture {
                 action,
                 print: None,
                 raw,
+                microphone,
                 reply,
             })
         }),
@@ -645,7 +642,10 @@ fn screenshot(pick: bool, reply: &SyncSender<ControlResponse>) -> Option<Control
         }
         background(reply, || {
             crate::screenshots::shoot_display()
-                .map(|path| ControlReply::done(path.display().to_string()))
+                .map(|path| match path {
+                    Some(path) => ControlReply::done(path.display().to_string()),
+                    None => ControlReply::done("Copied screenshot to clipboard"),
+                })
                 .map_err(|error| ControlError::new("failed", format!("{error:#}")))
         });
         None
@@ -687,6 +687,25 @@ fn load() -> Result<AppSettings, ControlError> {
     AppSettings::load().map_err(|error| {
         ControlError::new("internal", format!("couldn't read settings: {error:#}"))
     })
+}
+
+/// `hex dictation --mic`: the connected input the name picks, as Settings
+/// lists inputs.
+fn connected_microphone(requested: Option<&str>) -> Result<Option<String>, ControlError> {
+    let Some(requested) = requested else {
+        return Ok(None);
+    };
+    if !crate::labs::dictation_mic() {
+        return Err(ControlError::new(
+            "disabled",
+            "Labs › Pick the microphone from the CLI is off; turn it on with \
+             `hex labs on dictation-mic`",
+        ));
+    }
+    let devices = crate::audio::input_devices().map_err(|error| {
+        ControlError::new("failed", format!("couldn't list microphones: {error:#}"))
+    })?;
+    control::resolve_microphone(requested, &devices.names).map(Some)
 }
 
 fn listener_ready(runtime: &RuntimeHandle) -> Result<(), ControlError> {
@@ -1035,6 +1054,7 @@ mod tests {
             activity: Default::default(),
             last_completed_at: None,
             started_at: 0,
+            model_menu_cache: Default::default(),
         };
         let selection = TranscriptionSelection {
             model: TranscriptionModelId::WhisperLargeV3Turbo,
