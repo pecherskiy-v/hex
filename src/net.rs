@@ -19,9 +19,13 @@ mod proxy;
 #[cfg(target_os = "windows")]
 mod tls12;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use ureq::unversioned::resolver::DefaultResolver;
+use ureq::unversioned::transport::{
+    ConnectionDetails, Connector, DefaultConnector, NextTimeout, Transport,
+};
 
 pub use download::{Download, download};
 pub use proxy::proxy_for;
@@ -46,6 +50,62 @@ fn with_tls(config: ureq::config::Config) -> ureq::Agent {
         ureq::unversioned::transport::DefaultConnector::new(),
         families::Interleaved,
     )
+}
+
+/// One direct request to a configured endpoint, with platform TLS.
+pub fn direct_agent(
+    connect_timeout: Duration,
+    configure: impl FnOnce(Config) -> Config,
+) -> ureq::Agent {
+    let config = configure(
+        base()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_resolve(Some(connect_timeout))
+            .timeout_connect(Some(connect_timeout)),
+    );
+    ureq::Agent::with_parts(
+        config.build(),
+        DirectConnector {
+            started: Instant::now(),
+            connect_timeout,
+        },
+        DefaultResolver::default(),
+    )
+}
+
+#[derive(Debug)]
+struct DirectConnector {
+    started: Instant,
+    connect_timeout: Duration,
+}
+
+impl Connector for DirectConnector {
+    type Out = Box<dyn Transport>;
+
+    fn connect(
+        &self,
+        details: &ConnectionDetails<'_>,
+        _: Option<()>,
+    ) -> Result<Option<Self::Out>, ureq::Error> {
+        // DNS and socket setup spend the same budget.
+        let remaining = self.connect_timeout.saturating_sub(self.started.elapsed());
+        let after = details.timeout.after.min(remaining.into());
+        if after.is_zero() {
+            return Err(ureq::Error::Timeout(details.timeout.reason));
+        }
+        let details = ConnectionDetails {
+            addrs: details.addrs.clone(),
+            timeout: NextTimeout {
+                after,
+                ..details.timeout
+            },
+            current_time: details.current_time.clone(),
+            run_connector: details.run_connector.clone(),
+            ..*details
+        };
+        DefaultConnector::new().connect(&details, None)
+    }
 }
 
 /// An agent that only connects to this computer: no proxy, and every name,

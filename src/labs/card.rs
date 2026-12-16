@@ -77,6 +77,7 @@ impl Feature {
             Self::CalendarMenu => "Upcoming meetings in menu bar",
             Self::HideUnansweredInvites => "Hide unanswered invitations",
             Self::VoicePrompt => "Rewrite by voice",
+            Self::LocalRewrite => "Local rewrite",
             Self::CursorContext => "Rewrite reads nearby text",
             Self::CopyCaptureZip => "Copy a capture as one file",
             Self::YoloMode => "YOLO mode",
@@ -342,6 +343,7 @@ impl Feature {
             Self::VoicePrompt => {
                 "Say \"rewrite this\" and then what you want. Hex redoes the text with the mode's AI model."
             }
+            Self::LocalRewrite => "Allow dictation rewrites through a configured Ollama server",
             Self::CursorContext => {
                 "Rewrite uses the text around the cursor to spell names and terms right and fit where it pastes."
             }

@@ -319,6 +319,11 @@ pub fn skip_short_rewrites() -> bool {
     feature_on(Feature::SkipShortRewrites)
 }
 
+pub fn local_rewrite() -> bool {
+    feature_on(Feature::LocalRewrite)
+        && !crate::policy::Policy::current().locks(crate::policy::Lock::OpenCodeProcessing)
+}
+
 /// A pasted dictation gets one leading space when the character before the
 /// cursor asks for one (macOS; read as each paste commits).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

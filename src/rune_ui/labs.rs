@@ -955,6 +955,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
     rows.push(row(Feature::ModesEditor, Some(Pane::Modes.icon())));
     rows.push(row(Feature::SkipShortRewrites, Some(&TIMER)));
     rows.push(row(Feature::VoicePrompt, None));
+    rows.push(row(Feature::LocalRewrite, None));
     // macOS's Accessibility reads the text element's caret and nearby text.
     if caps.os == super::platform::Os::Macos {
         rows.push(Row {

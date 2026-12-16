@@ -111,7 +111,7 @@ shows as transcribing.
 does, so a following `start` isn't blocked; only this command then waits, up
 to 60 s, for the transcript and writes it to stdout instead of pasting it. The
 text gets the same processing as a paste (global replacements, the mode's
-corrections, OpenCode rewriting, and transformations). History keeps it as
+corrections, rewriting, and transformations). History keeps it as
 `printed`, and Paste Last skips it. No speech (nothing recorded yet, a silent
 clip, or an empty transcript) exits 4 with code `no-speech` and prints
 nothing; with nothing recording it refuses with `not-recording`. A failure,
@@ -979,6 +979,25 @@ one. The list of apps and websites Hex has seen a call in
 
 A test (`control::settings::tests::every_persisted_setting_has_a_cli_key`)
 fails when a new persisted setting has no key here.
+
+### Local rewrite
+
+OpenCode is the default rewrite provider. Run `hex labs on local-rewrite` and
+`hex settings set dictation_processing.rewrite.provider local` to use Ollama
+for mode rewrites and spoken rewrite instructions. Set the server and model
+defaults through `hex settings`:
+
+| Key | Default |
+|---|---|
+| `dictation_processing.rewrite.local_base_url` | `http://127.0.0.1:11434` |
+| `dictation_processing.rewrite.local_default_model` | `ministral-3:3b` |
+| `dictation_processing.rewrite.local_connect_timeout_ms` | `300` |
+| `dictation_processing.rewrite.local_keep_alive` | `30m` |
+
+A mode's `post_processing.model` takes precedence over the default. Hex
+sends one request to the configured endpoint per rewrite. The rewrite stage
+keeps its input if the lab is off, the request fails or is cancelled, the
+deadline expires, or Ollama returns an unusable reply.
 
 ## Compatibility
 

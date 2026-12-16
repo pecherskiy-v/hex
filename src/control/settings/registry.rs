@@ -5,6 +5,7 @@ use crate::app_settings::{HotkeySlot, ScreenshotFormat};
 
 mod capture;
 mod compat;
+mod local_rewrite;
 
 pub(super) use capture::CAPTURE_KEYS;
 #[cfg(test)]
@@ -489,6 +490,12 @@ pub(super) const KEYS: &[Key] = &[
         Kind::Json,
         "Modes for specific apps and websites, as a JSON array",
     ),
+    local_rewrite::PROVIDER,
+    local_rewrite::BASE_URL,
+    local_rewrite::DEFAULT_MODEL,
+    local_rewrite::CONNECT_TIMEOUT,
+    local_rewrite::KEEP_ALIVE,
+    local_rewrite::LAB,
     key(
         "history_retention",
         Kind::Choice(&["off", "day", "week", "month", "forever"]),
