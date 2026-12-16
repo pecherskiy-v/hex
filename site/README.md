@@ -125,7 +125,7 @@ is its structured copy word for word.
 `/hex/mcp` (`src/mcp.ts`, `scripts/mcp.ts`) is the MCP page: where `hex` is on
 macOS, Windows, and Linux, one tab per client (OpenCode, Claude Code, Claude
 Desktop, Cursor; radio buttons and CSS, with every card in one grid cell so a
-tab never moves the page), and the five tools `src/meeting/mcp.rs` serves. Its
+tab never moves the page), and the meeting and rewrite tools `src/meeting/mcp.rs` serves. Its
 one script only reveals the copy buttons and makes them work.
 `/hex/vs-wispr-flow`, `/hex/vs-superwhisper`, and `/hex/vs-granola`
 (`src/compare.ts`) compare Hex with each app's own public pages, sourced and

@@ -211,6 +211,19 @@ impl Pump {
             ControlCommand::SettingsApply { values } => {
                 Some(reply_with(self.apply_settings(&values)))
             }
+            ControlCommand::RewriteSetModeModel { mode, model } => {
+                Some(reply_with(load().and_then(|before| {
+                    let change = settings::set_rewrite_mode_model(
+                        &before,
+                        &mode,
+                        &model,
+                        &crate::rune_ui::shortcut_rules(),
+                    )?;
+                    self.commit(&before, change, || {
+                        format!("The rewrite model is already {model}")
+                    })
+                })))
+            }
             ControlCommand::ModelList => {
                 Some(reply_with(load().map(|settings| ControlReply::Models {
                     models: control::model_infos(&settings.transcription),

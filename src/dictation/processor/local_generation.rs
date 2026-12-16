@@ -145,6 +145,10 @@ fn api_url(base: &str, endpoint: &str) -> Result<url::Url> {
 
 pub(super) const MODEL_LIST_TIMEOUT: Duration = Duration::from_millis(1500);
 
+pub(crate) fn validate_ollama_base_url(base: &str) -> Result<()> {
+    api_url(base, "tags").map(drop)
+}
+
 /// Lists installed models on the configured Ollama server. Call off the UI thread.
 pub(crate) fn load_ollama_models(base: &str) -> Result<Vec<String>> {
     let url = api_url(base, "tags")?;

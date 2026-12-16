@@ -110,8 +110,8 @@ hex vocabulary remove OpenCode
 ## MCP for apps without a shell
 
 An agent with a shell should run `hex`: it does everything on this page. For a
-client without one (Claude Desktop, Cursor), the MCP server reads meetings
-through typed tools and never starts Hex.
+client without one (Claude Desktop, Cursor), the MCP server provides tools
+for meetings and dictation rewrite settings. It never starts Hex.
 
 OpenCode, `opencode.json`:
 
@@ -131,11 +131,12 @@ Claude Desktop and Cursor:
 { "mcpServers": { "hex": { "command": "hex", "args": ["mcp"] } } }
 ```
 
-Tools: `list_meetings`, `search_transcripts`, `get_transcript`,
-`get_meeting_notes`, `get_chapters`. Resource:
-`hex-meeting://<meeting_id>`. The server is read-only: it cannot record, edit,
-delete, or generate anything. Setup for each client:
-https://anoma.ly/hex/mcp.
+The read-only meeting tools are `list_meetings`, `search_transcripts`,
+`get_transcript`, `get_meeting_notes`, and `get_chapters`. The meeting resource
+is `hex-meeting://<meeting_id>`. Use `rewrite_status` or `list_rewrite_models`
+to check Ollama. Use `set_rewrite_provider` or `set_rewrite_model` to change
+settings in the running Hex. Setup for each
+client is at https://anoma.ly/hex/mcp.
 
 ## Read a screen capture
 

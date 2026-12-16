@@ -20,7 +20,7 @@ mod short_rewrite;
 mod voice_prompt;
 
 use self::local_generation::generate_observed;
-pub(crate) use self::local_generation::load_ollama_models;
+pub(crate) use self::local_generation::{load_ollama_models, validate_ollama_base_url};
 pub use self::processed::{Processed, ProcessingObservation};
 use self::voice_prompt::voice_prompt_processed;
 #[cfg(test)]

@@ -246,6 +246,17 @@ fn command(host: &dyn Host, command: ControlCommand) -> ControlReply {
         })),
         ControlCommand::SettingsSet { key, value } => reply(set_setting(host, &key, &value)),
         ControlCommand::SettingsApply { values } => reply(apply_settings(host, &values)),
+        ControlCommand::RewriteSetModeModel { mode, model } => reply((|| {
+            // Mode lists are persisted as a unit. Serialize edits from this command.
+            static EDIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _edit = EDIT.lock().unwrap_or_else(|error| error.into_inner());
+            let before = load()?;
+            let change =
+                settings::set_rewrite_mode_model(&before, &mode, &model, &host.shortcut_rules())?;
+            commit(host, &before, change, || {
+                format!("The rewrite model is already {model}")
+            })
+        })()),
         ControlCommand::ModelList => reply(load().map(|settings| ControlReply::Models {
             models: super::model_infos(&settings.transcription),
         })),

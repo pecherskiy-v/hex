@@ -188,12 +188,19 @@ pub enum ControlCli {
         #[command(subcommand)]
         command: crate::control::transcript_cli::MeetingsCommand,
     },
-    /// Serve recorded meetings to agents over MCP (stdio). Read-only.
+    /// Inspect and configure dictation rewrites.
+    Rewrite {
+        #[command(subcommand)]
+        command: super::rewrite::Command,
+    },
+    /// Serve recorded meetings and rewrite tools to agents over MCP (stdio).
     Mcp {
         /// Read meetings from this folder instead of Application Support, such
         /// as a mirrored copy on another computer.
         #[arg(long)]
         meetings_dir: Option<std::path::PathBuf>,
+        #[arg(long, hide = true)]
+        meetings_only: bool,
     },
     /// Manage the ~/.config/hex personal transformations workspace.
     Commands {
@@ -599,7 +606,11 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
         }) => clear_history(yes, output),
         ControlCli::History(args) => report(crate::control::transcript_cli::history(&args)),
         ControlCli::Meetings { command } => meetings(command),
-        ControlCli::Mcp { meetings_dir } => report(mcp(meetings_dir)),
+        ControlCli::Rewrite { command } => super::rewrite::run(command),
+        ControlCli::Mcp {
+            meetings_dir,
+            meetings_only,
+        } => report(mcp(meetings_dir, meetings_only)),
         ControlCli::Commands { command } => report(match command {
             CommandsCommand::Init => crate::personal_commands::initialize_workspace()
                 .map(|workspace| println!("{}", workspace.display())),
@@ -817,7 +828,7 @@ fn offline_model(_: ModelCommand) -> u8 {
 }
 
 /// The exit code of a command that runs here rather than in Hex.
-fn report(result: color_eyre::Result<()>) -> u8 {
+pub(super) fn report(result: color_eyre::Result<()>) -> u8 {
     match result {
         Ok(()) => 0,
         Err(error) => fail(&format!("{error:#}")),
@@ -856,9 +867,8 @@ fn meetings(command: crate::control::transcript_cli::MeetingsCommand) -> u8 {
     }
 }
 
-/// `hex mcp`: logs to stderr only (stdout carries MCP messages) and touches
-/// no app state.
-fn mcp(meetings_dir: Option<std::path::PathBuf>) -> color_eyre::Result<()> {
+/// Logs to stderr only; stdout carries MCP messages.
+fn mcp(meetings_dir: Option<std::path::PathBuf>, meetings_only: bool) -> color_eyre::Result<()> {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(false)
@@ -871,7 +881,7 @@ fn mcp(meetings_dir: Option<std::path::PathBuf>) -> color_eyre::Result<()> {
         Some(directory) => directory,
         None => crate::meeting::root()?,
     };
-    crate::meeting::mcp::run(root)
+    crate::meeting::mcp::run(root, meetings_only)
 }
 
 /// `hex annotate` (alias `hex capture`).
@@ -1253,10 +1263,11 @@ pub fn clear_history(confirm: bool, output: Output) -> u8 {
 }
 
 pub fn send(command: ControlCommand, output: Output) -> u8 {
-    match call(ControlRequest::new(command)) {
-        Ok(response) => print(response.reply, output),
-        Err(reply) => print(reply, output),
-    }
+    print(request(command), output)
+}
+
+pub(super) fn request(command: ControlCommand) -> ControlReply {
+    call(ControlRequest::new(command)).map_or_else(|reply| reply, |response| response.reply)
 }
 
 /// Every OS reaches the running Hex through its local API's owner-only
@@ -1269,11 +1280,10 @@ fn running() -> bool {
 /// it; `None` when no Hex runs.
 pub(crate) fn set_in_running_hex(key: &str, value: &str) -> Option<ControlReply> {
     running().then(|| {
-        call(ControlRequest::new(ControlCommand::SettingsSet {
+        request(ControlCommand::SettingsSet {
             key: key.into(),
             value: value.into(),
-        }))
-        .map_or_else(|reply| reply, |response| response.reply)
+        })
     })
 }
 

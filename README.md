@@ -141,9 +141,8 @@ Linux and Windows installs put `hex` on your `PATH`.
 ## MCP server
 
 Hex includes a built-in local Model Context Protocol (MCP) server. `hex mcp`
-speaks MCP over stdio and serves the meetings Hex recorded on this machine,
-read-only. It runs against Hex's local data without launching the app, needs no
-API key, and sends no audio or text anywhere. Its tools are:
+speaks MCP over stdio without launching the app. It serves read-only access
+to the meetings Hex recorded on this machine. The meeting tools are:
 
 - `list_meetings`: recorded meetings, newest first
 - `search_transcripts`: stemmed, fuzzy, BM25-ranked search over transcripts and notes
@@ -162,9 +161,10 @@ metadata, notes, and transcript as Markdown. Point an MCP client at it:
 }
 ```
 
-The tools share their queries with `hex meetings`; see
-[`docs/transcript-cli.md`](docs/transcript-cli.md) and
-[anoma.ly/hex/mcp](https://anoma.ly/hex/mcp).
+The meeting tools share their queries with `hex meetings`. Rewrite tools
+inspect the Ollama catalog and can change rewrite settings through a running
+Hex. See [the MCP tool list](docs/transcript-cli.md#mcp-server) and
+[client setup](https://anoma.ly/hex/mcp).
 
 More docs are in [`docs/`](docs/README.md).
 

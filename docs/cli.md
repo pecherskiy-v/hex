@@ -22,8 +22,9 @@ On Windows a terminal runs `hex` as `hex.com`, a console program that runs
 the app's `hex.exe` and waits for it, so commands print, return their exit
 code, and can be captured like any other (`docs/windows.md`).
 
-The read-only `hex history` and `hex meetings list|show|chapters|search` commands, and
-`hex mcp`, read files rather than the running Hex; see `docs/transcript-cli.md`.
+The read-only `hex history` and `hex meetings list|show|chapters|search` commands
+and MCP meeting tools read files directly. The MCP rewrite setters need the
+running Hex. See [the MCP tool list](transcript-cli.md#mcp-server).
 `hex meetings tags add|remove` (Labs › Meeting tags) also work on the files
 directly, without the running Hex.
 
@@ -56,6 +57,11 @@ hex
 │   ├── get <key|prefix>           one setting, or every key under a prefix (`meetings`)
 │   ├── set <key> <value>
 │   └── apply <file|->              a JSON object of key: value, all or none
+├── rewrite
+│   ├── status [--json]            saved rewrite settings and Ollama availability
+│   ├── models [--url URL] [--json]  installed models on the Ollama server
+│   ├── use <opencode|local> [--url URL]  save the provider and optionally the Ollama URL
+│   └── model <name> [--mode NAME]  save the default Ollama model or a mode's rewrite model
 ├── model
 │   ├── list                       every model, its languages and size, installed or not
 │   ├── use <id> [--language L]    installed models only; never downloads or repairs (L may be en,es: Auto among those, Labs)
@@ -629,6 +635,7 @@ typed-text
 meeting-record {title?} | meeting-stop {id?} | meeting-copy-last | meeting-delete {id}
 meeting-retranscribe {id, language?} | meeting-retranscribe-cancel {id} | meeting-restore-transcript {id}
 settings-get {key?} | settings-set {key, value} | settings-apply {values}
+rewrite-set-mode-model {mode, model}
 model-list | model-use {model, language?} | model-switch {model, language?} | model-install {model, language?} | model-cancel
 window-show {pane?} | window-hide | screenshot {action?}
 onboarding-reset
@@ -748,6 +755,7 @@ outdated               Linux: an older Hex an update left running; run `hex rest
 transport              the request couldn't reach Hex or its reply was unreadable (CLI only)
 version-mismatch       this hex speaks another control version; use the running app's hex
 unknown-setting        no such key (the message suggests a near match)
+unknown-mode           no rewrite mode with that name
 read-only              the key can't be set here (the message says where)
 invalid-value          the value doesn't parse or is out of range
 confirmation-required  clears history; pass --yes
@@ -984,8 +992,32 @@ fails when a new persisted setting has no key here.
 
 OpenCode is the default rewrite provider. Run `hex labs on local-rewrite` and
 `hex settings set dictation_processing.rewrite.provider local` to use Ollama
-for mode rewrites and spoken rewrite instructions. Set the server and model
-defaults through `hex settings`:
+for mode rewrites and spoken rewrite instructions.
+
+```sh
+hex rewrite status --json
+hex rewrite models
+hex rewrite models --url http://127.0.0.1:11434 --json
+hex rewrite use local --url http://127.0.0.1:11434
+hex rewrite model qwen3:4b
+hex rewrite model ministral-3:3b --mode 'Work Notes'
+```
+
+`status` reports the saved provider, URL, default model, effective lab state,
+and whether Ollama returned a valid catalog. An unavailable server appears as
+`ollama_available: false` with an `ollama_error` in JSON. `models` prints one
+installed model name per line, or a JSON object with `base_url` and `models`.
+A failed catalog request exits 1. Both commands query `GET /api/tags` and
+work with Hex stopped or the lab off. The URL passed to `models` applies
+only to that query.
+
+The `use` and `model` commands send validated settings changes to the running
+Hex, like `hex settings set`. `use --url` saves the provider and URL together.
+Mode names are case-insensitive. Pass `--mode Global` for the Global mode's own
+model. Omitting `--mode` sets the Ollama fallback for modes without their own
+model.
+
+The server and model defaults are also available through `hex settings`.
 
 | Key | Default |
 |---|---|

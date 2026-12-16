@@ -77,6 +77,33 @@ narrow it with the same time syntax; the retention window always applies. It
 counts only what History still holds: nothing is kept after retention removes
 an entry, and which replacements fired is not tracked.
 
+## MCP server
+
+Configure an MCP client to run `hex mcp` over stdio. The meeting tools
+`list_meetings`, `search_transcripts`, `get_transcript`, `get_meeting_notes`,
+and `get_chapters` read saved recordings. Each meeting is also a Markdown
+resource at `hex-meeting://<meeting_id>`. Pass `--meetings-dir` to read
+meetings from a mirrored directory.
+
+The server also provides these rewrite tools.
+
+| Tool | Example arguments |
+|---|---|
+| `rewrite_status` | `{}` |
+| `list_rewrite_models` | `{"base_url":"http://127.0.0.1:11434"}` |
+| `set_rewrite_provider` | `{"provider":"local","base_url":"http://127.0.0.1:11434"}` |
+| `set_rewrite_model` | `{"model":"qwen3:4b","mode":"Work Notes"}` |
+
+Omit `base_url` to use the saved URL, and omit `mode` to set the default
+Ollama model. Read tools query Ollama and return JSON text with the same
+fields as `hex rewrite ... --json`. Setters use the running Hex's settings
+control and return a tool error if Hex is stopped. Start Hex with `hex start`
+before calling a setter. To use Ollama for rewrites, also enable
+`hex labs on local-rewrite`. See [Local rewrite](cli.md#local-rewrite).
+
+On macOS, the `hex-meetings-mcp` executable alias exposes only the meeting
+tools and resources. Existing clients using the alias retain read-only access.
+
 ## Meetings use the same queries as MCP
 
 `meetings list` defaults to 20 entries (maximum 200). It accepts `--since` and

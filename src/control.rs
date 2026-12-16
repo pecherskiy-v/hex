@@ -15,6 +15,7 @@ pub(crate) mod host;
 /// `hex meetings record|stop` and `hex status`'s meeting state, as the
 /// state the app mirrors answers them.
 pub(crate) mod meetings;
+pub(crate) mod rewrite;
 pub mod settings;
 pub(crate) mod transcript_cli;
 
@@ -163,6 +164,11 @@ pub enum ControlCommand {
     /// Several settings at once, all or none (`hex settings apply`).
     SettingsApply {
         values: serde_json::Map<String, serde_json::Value>,
+    },
+    /// Edit a mode within the running Hex's current settings.
+    RewriteSetModeModel {
+        mode: String,
+        model: String,
     },
     ModelList,
     ModelUse {
