@@ -41,6 +41,7 @@ mod hungarian;
 mod labs;
 mod last_session;
 mod layout_switch;
+mod local_rewrite;
 mod meet_app;
 mod meeting_audio_source;
 mod meeting_events;
@@ -420,6 +421,7 @@ fn fork_translations() -> impl Iterator<Item = &'static (&'static str, [&'static
         .iter()
         .chain(home_commands::TRANSLATIONS)
         .chain(network_asr::TRANSLATIONS)
+        .chain(local_rewrite::TRANSLATIONS)
         .chain(speech_models::TRANSLATIONS)
 }
 
@@ -767,11 +769,13 @@ mod tests {
         include_str!("../rune_ui/meetings/setup.rs"),
         include_str!("../rune_ui/meetings/tags.rs"),
         include_str!("../rune_ui/models.rs"),
+        include_str!("../rune_ui/local_rewrite.rs"),
         include_str!("../rune_ui/found.rs"),
         include_str!("../rune_ui/found_choice.rs"),
         include_str!("../rune_ui/model_details.rs"),
         include_str!("../rune_ui/model_import.rs"),
         include_str!("../rune_ui/modes.rs"),
+        include_str!("../rune_ui/modes/processing.rs"),
         include_str!("../rune_ui/modes/neutral_voice.rs"),
         include_str!("../rune_ui/modes/prompt_rewrite.rs"),
         include_str!("../rune_ui/modes/short_rewrite.rs"),

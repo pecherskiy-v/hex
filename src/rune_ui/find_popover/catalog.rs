@@ -3,7 +3,7 @@
 //! `scripts/check find_popover` fails when a settings row the window draws
 //! has no entry here, or when its entry's title or section drifts.
 use super::*;
-use crate::app_settings::{MeetingSummaries, RecordingAudioBehavior};
+use crate::app_settings::{MeetingSummaries, RecordingAudioBehavior, RewriteProvider};
 use crate::calendar::CalendarAccess;
 use crate::labs::Feature;
 
@@ -462,14 +462,63 @@ fn modes(ui: &Ui, c: &mut Catalog) {
     c.add(m, "global", None, tr_both("Global"))
         .about(tr("Used unless a more specific mode matches."))
         .keywords("modes global default fallback app application");
-    c.add(
-        m,
-        "processing-enabled",
-        Some(tr("Processing")),
-        tr_both("Rewrite with OpenCode"),
-    )
-    .about(tr("Sends the transcript to your OpenCode model"))
-    .keywords("modes processing rewrite opencode post processing");
+    if matches!(
+        ui.modes.selected,
+        crate::rune_ui::modes::Selection::Custom(_)
+    ) {
+        c.add(m, "name", None, tr_both("Name"))
+            .keywords("mode name");
+        c.add(m, "applications-row", None, tr_both("Applications"))
+            .keywords("mode applications activation");
+    }
+    let managed = platform_settings::opencode_managed();
+    let ollama =
+        !managed && ui.settings.dictation_processing.rewrite.provider == RewriteProvider::Local;
+    let local_settings = !managed && local_rewrite::lab_enabled(&ui.settings);
+    let section = Some(tr("Processing"));
+    let rewrite = c
+        .add(
+            m,
+            "processing-enabled",
+            section,
+            tr_both(if ollama {
+                "Rewrite with Ollama"
+            } else {
+                "Rewrite with OpenCode"
+            }),
+        )
+        .keywords("modes processing rewrite opencode ollama post processing");
+    if !ollama {
+        rewrite.about(tr("Sends the transcript to your OpenCode model"));
+    }
+    if local_settings || ollama {
+        c.add(
+            m,
+            "rewrite-provider-row",
+            section,
+            tr_both("Rewrite provider"),
+        )
+        .keywords("opencode ollama rewrite");
+    }
+    if local_settings && ollama {
+        c.add(m, "ollama-address", section, tr_both("Server address"))
+            .keywords("ollama url endpoint");
+        c.add(
+            m,
+            "ollama-default-model-row",
+            section,
+            tr_both("Default model"),
+        )
+        .keywords("ollama local model");
+        if crate::rune_ui::modes::mode(&ui.settings, ui.modes.selected)
+            .is_some_and(|mode| mode.post_processing.enabled)
+        {
+            c.add(m, "ollama-mode-model-row", section, tr_both("Model"))
+                .keywords("ollama mode override");
+            c.add(m, "deadline", section, tr_both("Deadline"))
+                .keywords("ollama rewrite timeout");
+        }
+    }
 }
 
 /// Meetings › Settings, or the setup screen's rows while Meetings is off.

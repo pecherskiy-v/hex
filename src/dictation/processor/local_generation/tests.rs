@@ -22,6 +22,68 @@ fn stub(status: u16, body: &str) -> (RewriteSettings, Received) {
     (settings(url), server)
 }
 
+#[test]
+fn ollama_tags_lists_installed_models() {
+    let response = r#"{"models":[
+        {"name":"qwen3:4b","model":"qwen3:4b","size":1000},
+        {"name":"ministral-3:3b","details":{"family":"ministral"}},
+        {"name":"qwen3:4b"}
+    ]}"#;
+    let (base, server) = serve(vec![("GET /ollama/api/tags".into(), 200, response.into())]);
+    let base = format!("{base}ollama/");
+    assert_eq!(
+        load_ollama_models(&base).unwrap(),
+        ["ministral-3:3b", "qwen3:4b"]
+    );
+    let requests = server.join().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].1.is_empty());
+}
+
+#[test]
+fn ollama_tags_distinguishes_empty_catalog_from_errors() {
+    for (status, body, expected) in [
+        (200, r#"{"models":[]}"#, None),
+        (200, r#"{"models":null}"#, Some("invalid model list")),
+        (503, r#"{"models":[]}"#, Some("HTTP 503")),
+    ] {
+        let (base, server) = serve(vec![("GET /api/tags".into(), status, body.into())]);
+        let result = load_ollama_models(&base);
+        server.join().unwrap();
+        if let Some(expected) = expected {
+            let error = result.unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+        } else {
+            assert!(result.unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn ollama_tags_refused_connection_fails_quickly() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let started = Instant::now();
+    assert!(load_ollama_models(&base).is_err());
+    assert!(started.elapsed() < MODEL_LIST_TIMEOUT);
+}
+
+#[test]
+fn ollama_tags_times_out_when_the_server_does_not_reply() {
+    let (settings, server, release) = stalled_server("GET /api/tags ", || {});
+    let started = Instant::now();
+    let result = load_ollama_models(&settings.local_base_url);
+    let elapsed = started.elapsed();
+    drop(release);
+    server.join().unwrap();
+    assert!(result.is_err());
+    assert!(
+        elapsed < MODEL_LIST_TIMEOUT + Duration::from_secs(1),
+        "{elapsed:?}"
+    );
+}
+
 fn profiles(rewrite: RewriteSettings, model: Option<&str>) -> Profiles {
     let mut settings = DictationProcessingSettings {
         rewrite,
@@ -284,6 +346,7 @@ fn redirect_does_not_send_the_prompt_to_another_endpoint() {
 }
 
 fn stalled_server(
+    request: &'static str,
     on_request: impl FnOnce() + Send + 'static,
 ) -> (RewriteSettings, thread::JoinHandle<()>, mpsc::Sender<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -293,7 +356,7 @@ fn stalled_server(
         let (stream, _) = listener.accept().unwrap();
         let mut start = String::new();
         BufReader::new(&stream).read_line(&mut start).unwrap();
-        assert!(start.starts_with("POST /api/chat "));
+        assert!(start.starts_with(request));
         on_request();
         let _ = wait.recv_timeout(DEADLINE);
     });
@@ -302,7 +365,7 @@ fn stalled_server(
 
 #[test]
 fn stalled_reply_obeys_the_rewrite_deadline() {
-    let (settings, server, release) = stalled_server(|| {});
+    let (settings, server, release) = stalled_server("POST /api/chat ", || {});
     let started = Instant::now();
     let error = generate(
         "test",
@@ -325,7 +388,9 @@ fn stalled_reply_obeys_the_rewrite_deadline() {
 fn cancellation_releases_a_stalled_rewrite() {
     let cancelled = std::sync::Arc::new(AtomicBool::new(false));
     let flag = cancelled.clone();
-    let (settings, server, release) = stalled_server(move || flag.store(true, Ordering::Release));
+    let (settings, server, release) = stalled_server("POST /api/chat ", move || {
+        flag.store(true, Ordering::Release)
+    });
     let started = Instant::now();
     let error = generate("test", "model", &settings, DEADLINE, &cancelled).unwrap_err();
     assert!(error.to_string().contains("cancelled"), "{error}");

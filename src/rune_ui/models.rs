@@ -15,8 +15,8 @@ use rune_kit::{
 
 use super::controls::{ButtonKind, Paint, button, setting_row};
 use super::modes::Selection;
-use super::{Menu, Ui};
-use crate::app_settings::AppSettings;
+use super::{Menu, Pane, Ui, local_rewrite, platform_settings};
+use crate::app_settings::{AppSettings, RewriteProvider};
 use crate::desktop::i18n::tr;
 use crate::desktop::opencode_catalog::{
     ModelCatalogState, ModelDefault, OPENCODE_RETRY_INTERVAL, OpenCodeFeature, model_presentation,
@@ -214,7 +214,7 @@ impl Models {
     }
 }
 
-fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
+pub(super) fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&str>) {
     match target {
         Target::Mode(selection) => {
             let Some(mode) = super::modes::mode(settings, selection) else {
@@ -234,7 +234,7 @@ fn selected(settings: &AppSettings, target: Target) -> (Option<&str>, Option<&st
     }
 }
 
-fn set_model(
+pub(super) fn set_model(
     settings: &mut AppSettings,
     target: Target,
     model: Option<String>,
@@ -293,6 +293,12 @@ fn close_menu(ui: &mut Ui) {
 
 /// The model row (and the thinking row when the model has variants).
 pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Vec<El> {
+    if catalog_provider(&ui.settings, target) == RewriteProvider::Local {
+        return super::local_rewrite::lab_enabled(&ui.settings)
+            .then(|| super::local_rewrite::model_row(ui, p, Some(target), layer))
+            .into_iter()
+            .collect();
+    }
     let (model, variant) = selected(&ui.settings, target);
     let meeting = target == Target::MeetingSummary;
     // An unset meeting summary uses OpenCode's own default model, so the field
@@ -436,6 +442,32 @@ pub(super) fn rows(ui: &Ui, p: Paint, target: Target, layer: &mut Vec<El>) -> Ve
         rows.push(setting_row(p, "thinking", tr("Thinking"), None, select));
     }
     rows
+}
+
+pub(super) fn catalog_provider(settings: &AppSettings, target: Target) -> RewriteProvider {
+    match target {
+        Target::Mode(_) => settings.dictation_processing.rewrite.provider,
+        Target::MeetingSummary => RewriteProvider::OpenCode,
+    }
+}
+
+/// Load the provider used by the visible pane. Meeting summaries keep OpenCode.
+pub(super) fn poll(ui: &mut Ui, on_screen: bool) -> bool {
+    let visible = ui.live() && on_screen;
+    let modes = visible && ui.pane == Pane::Modes && !platform_settings::opencode_managed();
+    let provider = catalog_provider(&ui.settings, Target::Mode(ui.modes.selected));
+    let open_code = (modes && provider == RewriteProvider::OpenCode)
+        || (visible && platform_settings::summary_model_shown(ui));
+    let ollama =
+        (modes && provider == RewriteProvider::Local && local_rewrite::lab_enabled(&ui.settings))
+            .then_some(
+                ui.settings
+                    .dictation_processing
+                    .rewrite
+                    .local_base_url
+                    .as_str(),
+            );
+    ui.models.poll(open_code) | ui.local_rewrite.poll(ollama)
 }
 
 /// The popover's unset entry: Hex's automatic ranked pick while the catalog

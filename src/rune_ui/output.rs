@@ -94,7 +94,7 @@ pub(super) fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
 }
 
 /// What runs a step: Hex itself, a script from the person's config, or
-/// OpenCode rewriting.
+/// rewriting by a model.
 #[derive(Clone, Copy, PartialEq)]
 enum Runner {
     BuiltIn,
@@ -109,7 +109,7 @@ struct Step {
 }
 
 /// A mode's steps in the order they run: the names it hears, its
-/// corrections, OpenCode rewriting when it is on, then its transformations.
+/// corrections, rewriting when it is on, then its transformations.
 fn steps(ui: &Ui, mode: &DictationMode) -> Vec<Step> {
     let mut steps = Vec::new();
     if !mode.vocabulary.is_empty() {
@@ -147,9 +147,25 @@ fn steps(ui: &Ui, mode: &DictationMode) -> Vec<Step> {
         });
     }
     if mode.post_processing.enabled {
+        let rewrite = &ui.settings.dictation_processing.rewrite;
+        let ollama = rewrite.provider == crate::app_settings::RewriteProvider::Local;
         steps.push(Step {
-            title: tr("Rewrite with OpenCode").into(),
-            detail: mode.post_processing.model.clone(),
+            title: if ollama {
+                tr("Rewrite with Ollama")
+            } else {
+                tr("Rewrite with OpenCode")
+            }
+            .into(),
+            detail: if ollama {
+                mode.post_processing
+                    .model
+                    .as_ref()
+                    .filter(|model| !model.trim().is_empty())
+                    .or(Some(&rewrite.local_default_model))
+                    .cloned()
+            } else {
+                mode.post_processing.model.clone()
+            },
             runner: Runner::Rewrite,
         });
     }

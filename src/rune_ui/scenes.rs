@@ -336,6 +336,20 @@ pub(super) const SCENES: &[Scene] = &[
             .enabled = false;
         ui.pane = Pane::Modes;
     }),
+    ("modes-ollama", |ui| {
+        *ui = portal_fixture();
+        modes::fixture(ui);
+        ui.settings.labs.local_rewrite = true;
+        ui.settings.labs.modes_editor = true;
+        let processing = &mut ui.settings.dictation_processing;
+        processing.rewrite.provider = crate::app_settings::RewriteProvider::Local;
+        processing.modes[0].post_processing.model = None;
+        ui.local_rewrite = super::local_rewrite::LocalRewrite::fixture(
+            &processing.rewrite.local_base_url,
+            &["ministral-3:3b", "qwen3:4b"],
+        );
+        ui.pane = Pane::Modes;
+    }),
     ("modes-global", |ui| {
         *ui = portal_fixture();
         modes::fixture(ui);

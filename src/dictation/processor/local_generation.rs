@@ -69,7 +69,7 @@ pub(super) fn generate(
     let started = Instant::now();
     check_remaining(started, deadline, cancelled)?;
     ensure!(!model.is_empty(), "Local rewrite needs an Ollama model");
-    let url = chat_url(&settings.local_base_url)?;
+    let url = api_url(&settings.local_base_url, "chat")?;
     // Ollama's native chat route honors keep_alive. The OpenAI-compatible
     // route does not expose it.
     let body = serde_json::json!({
@@ -125,7 +125,7 @@ fn check_remaining(
     Ok(remaining)
 }
 
-fn chat_url(base: &str) -> Result<url::Url> {
+fn api_url(base: &str, endpoint: &str) -> Result<url::Url> {
     let mut url = url::Url::parse(base.trim()).wrap_err("Invalid local rewrite base URL")?;
     ensure!(
         matches!(url.scheme(), "http" | "https")
@@ -139,8 +139,49 @@ fn chat_url(base: &str) -> Result<url::Url> {
     url.path_segments_mut()
         .map_err(|()| eyre!("Invalid local rewrite base URL"))?
         .pop_if_empty()
-        .extend(["api", "chat"]);
+        .extend(["api", endpoint]);
     Ok(url)
+}
+
+pub(super) const MODEL_LIST_TIMEOUT: Duration = Duration::from_millis(1500);
+
+/// Lists installed models on the configured Ollama server. Call off the UI thread.
+pub(crate) fn load_ollama_models(base: &str) -> Result<Vec<String>> {
+    let url = api_url(base, "tags")?;
+    let agent = crate::net::direct_agent(MODEL_LIST_TIMEOUT, |config| {
+        config
+            .timeout_global(Some(MODEL_LIST_TIMEOUT))
+            .http_status_as_error(false)
+    });
+    let mut response = agent.get(url.as_str()).call().map_err(|error| {
+        eyre!(
+            "Ollama model list request failed: {}",
+            crate::net::reason(&error)
+        )
+    })?;
+    let status = response.status();
+    ensure!(
+        status.is_success(),
+        "Ollama model list returned HTTP {status}"
+    );
+    let body = response.body_mut().read_to_vec()?;
+    let reply: TagsResponse =
+        serde_json::from_slice(&body).wrap_err("Ollama returned an invalid model list")?;
+    let mut models: Vec<_> = reply.models.into_iter().map(|tag| tag.name).collect();
+    models.retain(|name| !name.trim().is_empty());
+    models.sort_unstable();
+    models.dedup();
+    Ok(models)
+}
+
+#[derive(Deserialize)]
+struct TagsResponse {
+    models: Vec<ModelTag>,
+}
+
+#[derive(Deserialize)]
+struct ModelTag {
+    name: String,
 }
 
 #[derive(Deserialize)]
