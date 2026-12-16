@@ -422,7 +422,7 @@ pub fn apply(
             }
         }
         super::rewrite::BASE_URL => {
-            crate::dictation::processor::validate_ollama_base_url(
+            crate::app_settings::RewriteSettings::validate_base_url(
                 &candidate.dictation_processing.rewrite.local_base_url,
             )
             .map_err(|error| invalid(name, &error.to_string()))?;

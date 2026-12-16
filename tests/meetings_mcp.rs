@@ -94,6 +94,16 @@ fn mcp_server_initializes_lists_tools_and_answers_calls_over_stdio() {
         let writes = tool["name"].as_str().unwrap().starts_with("set_rewrite_");
         assert_eq!(tool["annotations"]["readOnlyHint"], !writes, "{tool}");
         assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+        if writes {
+            assert_eq!(tool["annotations"]["destructiveHint"], false, "{tool}");
+            assert_eq!(tool["annotations"]["openWorldHint"], false, "{tool}");
+        }
+        if tool["name"] == "list_rewrite_models" {
+            assert!(
+                tool["inputSchema"]["properties"].get("base_url").is_none(),
+                "{tool}"
+            );
+        }
     }
     let search = tools
         .iter()
@@ -250,14 +260,19 @@ fn mcp_server_initializes_lists_tools_and_answers_calls_over_stdio() {
     let file = support.join("settings.json");
     std::fs::write(&file, saved.to_string()).unwrap();
     let ollama = std::thread::spawn(move || {
-        for _ in 0..2 {
+        for catalog in [
+            json!({"models": [{"name": "qwen3:4b"}]}),
+            json!({"models": [{"name": "qwen3:4b"}]}),
+            json!({"models": "server-controlled failure details"}),
+            json!({"models": "server-controlled failure details"}),
+        ] {
             let (mut stream, _) = ollama.accept().unwrap();
             let (headers, _) = read_request(&mut stream);
             assert!(
                 headers.starts_with("GET /api/tags HTTP/1.1\r\n"),
                 "{headers}"
             );
-            respond(&mut stream, json!({"models": [{"name": "qwen3:4b"}]}));
+            respond(&mut stream, catalog);
         }
     });
     let result_json = |reply: Value| -> Value {
@@ -270,6 +285,12 @@ fn mcp_server_initializes_lists_tools_and_answers_calls_over_stdio() {
     assert_eq!(reply["ollama_available"], true);
     let reply = result_json(call_tool(63, "list_rewrite_models", json!({})));
     assert_eq!(reply, json!({"base_url": base_url, "models": ["qwen3:4b"]}));
+    let status = result_json(call_tool(70, "rewrite_status", json!({})));
+    assert_eq!(status["ollama_available"], false);
+    assert_eq!(status["ollama_error"], "Ollama is unavailable");
+    let reply = call_tool(71, "list_rewrite_models", json!({}));
+    assert_eq!(reply["isError"], true, "{reply}");
+    assert_eq!(reply["content"][0]["text"], "Ollama is unavailable");
     ollama.join().unwrap();
 
     let control = TcpListener::bind("127.0.0.1:0").unwrap();

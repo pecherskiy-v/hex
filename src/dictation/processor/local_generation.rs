@@ -126,16 +126,7 @@ fn check_remaining(
 }
 
 fn api_url(base: &str, endpoint: &str) -> Result<url::Url> {
-    let mut url = url::Url::parse(base.trim()).wrap_err("Invalid local rewrite base URL")?;
-    ensure!(
-        matches!(url.scheme(), "http" | "https")
-            && url.has_host()
-            && url.username().is_empty()
-            && url.password().is_none()
-            && url.query().is_none()
-            && url.fragment().is_none(),
-        "Local rewrite needs an HTTP or HTTPS base URL without credentials, query, or fragment"
-    );
+    let mut url = RewriteSettings::validate_base_url(base)?;
     url.path_segments_mut()
         .map_err(|()| eyre!("Invalid local rewrite base URL"))?
         .pop_if_empty()
@@ -145,14 +136,10 @@ fn api_url(base: &str, endpoint: &str) -> Result<url::Url> {
 
 pub(super) const MODEL_LIST_TIMEOUT: Duration = Duration::from_millis(1500);
 
-pub(crate) fn validate_ollama_base_url(base: &str) -> Result<()> {
-    api_url(base, "tags").map(drop)
-}
-
 /// Lists installed models on the configured Ollama server. Call off the UI thread.
 pub(crate) fn load_ollama_models(base: &str) -> Result<Vec<String>> {
     let url = api_url(base, "tags")?;
-    let agent = crate::net::direct_agent(MODEL_LIST_TIMEOUT, |config| {
+    let agent = crate::net::local_network_agent(MODEL_LIST_TIMEOUT, |config| {
         config
             .timeout_global(Some(MODEL_LIST_TIMEOUT))
             .http_status_as_error(false)
@@ -204,7 +191,7 @@ fn post(
     connect_timeout: Duration,
     deadline: Duration,
 ) -> Result<String> {
-    let agent = crate::net::direct_agent(connect_timeout, |config| {
+    let agent = crate::net::local_network_agent(connect_timeout, |config| {
         config
             .timeout_global(Some(deadline))
             .http_status_as_error(false)

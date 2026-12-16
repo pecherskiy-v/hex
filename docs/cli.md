@@ -1017,6 +1017,14 @@ Mode names are case-insensitive. Pass `--mode Global` for the Global mode's own
 model. Omitting `--mode` sets the Ollama fallback for modes without their own
 model.
 
+Ollama URLs must use HTTP or HTTPS and point to a local network address.
+Hex accepts loopback addresses (`127.0.0.0/8`, `::1`), private IPv4 addresses
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), IPv4 and IPv6 link-local
+addresses, IPv6 unique local addresses (`fc00::/7`), `localhost`, and
+`*.local` names. Hex checks that allowed names resolve to local addresses
+before connecting. The same restriction applies to catalog queries,
+including `models --url`, and to rewrite requests.
+
 The server and model defaults are also available through `hex settings`.
 
 | Key | Default |
@@ -1030,6 +1038,11 @@ A mode's `post_processing.model` takes precedence over the default. Hex
 sends one request to the configured endpoint per rewrite. The rewrite stage
 keeps its input if the lab is off, the request fails or is cancelled, the
 deadline expires, or Ollama returns an unusable reply.
+
+The MCP tools `rewrite_status` and `list_rewrite_models` query the saved
+Ollama address and take no arguments. They report unavailable Ollama servers
+with a generic message. `set_rewrite_provider` accepts an optional `base_url`
+subject to the same local network restriction.
 
 ## Compatibility
 

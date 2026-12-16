@@ -90,13 +90,14 @@ The server also provides these rewrite tools.
 | Tool | Example arguments |
 |---|---|
 | `rewrite_status` | `{}` |
-| `list_rewrite_models` | `{"base_url":"http://127.0.0.1:11434"}` |
+| `list_rewrite_models` | `{}` |
 | `set_rewrite_provider` | `{"provider":"local","base_url":"http://127.0.0.1:11434"}` |
 | `set_rewrite_model` | `{"model":"qwen3:4b","mode":"Work Notes"}` |
 
-Omit `base_url` to use the saved URL, and omit `mode` to set the default
-Ollama model. Read tools query Ollama and return JSON text with the same
-fields as `hex rewrite ... --json`. Setters use the running Hex's settings
+The read tools query the saved Ollama URL and return JSON text on success.
+`set_rewrite_provider` keeps the saved URL when `base_url` is omitted, and
+`set_rewrite_model` sets the default Ollama model when `mode` is omitted.
+Setters use the running Hex's settings
 control and return a tool error if Hex is stopped. Start Hex with `hex start`
 before calling a setter. To use Ollama for rewrites, also enable
 `hex labs on local-rewrite`. See [Local rewrite](cli.md#local-rewrite).

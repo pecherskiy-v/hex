@@ -9,13 +9,14 @@ use super::controls::{ButtonKind, Choice, Paint, note, select, setting_row};
 use super::lists::row_button;
 use super::models::{self, Target};
 use super::{Menu, Ui, settings::toggle_menu};
-use crate::app_settings::{AppSettings, RewriteProvider};
+use crate::app_settings::{AppSettings, RewriteProvider, RewriteSettings};
 use crate::desktop::i18n::tr;
 use crate::dictation::processor::load_ollama_models;
 
 #[derive(Default)]
 pub(super) struct LocalRewrite {
     address: Option<(String, TextEdit)>,
+    address_error: Option<String>,
     requested: Option<String>,
     pending: Option<Receiver<Option<Vec<String>>>>,
     catalog: Catalog,
@@ -148,6 +149,7 @@ pub(super) fn settings_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<El> {
         .label(label)
         .width(Some(160.0))
         .on_edit(|ui: &mut Ui| {
+            ui.local_rewrite.address_error = None;
             let base = &ui.settings.dictation_processing.rewrite.local_base_url;
             let draft = &mut ui.local_rewrite.address;
             if draft.as_ref().is_none_or(|(saved, _)| saved != base) {
@@ -174,6 +176,9 @@ pub(super) fn settings_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<El> {
     );
     let address = row().gap(8.0).center_y().child(input).child(refresh);
     rows.push(setting_row(p, "ollama-address", label, None, address));
+    if let Some(error) = &ui.local_rewrite.address_error {
+        rows.push(note("ollama-address-error", error, p.danger()));
+    }
     rows.push(model_row(ui, p, None, layer));
     let status = match ui.local_rewrite.catalog_at(base) {
         Catalog::Loading => Some((tr("Loading Ollama models…"), p.muted())),
@@ -194,17 +199,25 @@ pub(super) fn settings_rows(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<El> {
 
 fn refresh(ui: &mut Ui) {
     let base = &ui.settings.dictation_processing.rewrite.local_base_url;
-    if let Some((saved, draft)) = &ui.local_rewrite.address
-        && saved == base
-    {
-        let address = draft.text.trim().to_owned();
-        if address != *base
-            && !ui.update(|settings| settings.dictation_processing.rewrite.local_base_url = address)
-        {
-            return;
-        }
-        ui.local_rewrite.address = None;
+    let address = ui
+        .local_rewrite
+        .address
+        .as_ref()
+        .filter(|(saved, _)| saved == base)
+        .map_or(base.as_str(), |(_, draft)| draft.text.trim());
+    if let Err(error) = RewriteSettings::validate_base_url(address) {
+        ui.local_rewrite.address_error = Some(error.to_string());
+        return;
     }
+    let address = address.to_owned();
+    if address != *base
+        && !ui.update(|settings| settings.dictation_processing.rewrite.local_base_url = address)
+    {
+        ui.local_rewrite.address_error = ui.error.clone();
+        return;
+    }
+    ui.local_rewrite.address = None;
+    ui.local_rewrite.address_error = None;
     let base = &ui.settings.dictation_processing.rewrite.local_base_url;
     if ui.local_rewrite.pending.is_none() {
         ui.local_rewrite.requested = None;
@@ -212,6 +225,38 @@ fn refresh(ui: &mut Ui) {
     if ui.live() {
         ui.local_rewrite.poll(Some(base));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn local_rewrite_address_editor_reports_invalid_urls() {
+    let mut ui = super::portal_fixture();
+    let saved = ui
+        .settings
+        .dictation_processing
+        .rewrite
+        .local_base_url
+        .clone();
+    ui.local_rewrite.address = Some((saved.clone(), TextEdit::new("https://example.com")));
+    refresh(&mut ui);
+    assert_eq!(
+        ui.settings.dictation_processing.rewrite.local_base_url,
+        saved
+    );
+    assert!(
+        ui.local_rewrite
+            .address_error
+            .as_deref()
+            .is_some_and(|error| error.contains("local network address"))
+    );
+
+    ui.local_rewrite.address = Some((saved, TextEdit::new("http://ollama.local")));
+    refresh(&mut ui);
+    assert_eq!(
+        ui.settings.dictation_processing.rewrite.local_base_url,
+        "http://ollama.local"
+    );
+    assert!(ui.local_rewrite.address_error.is_none());
 }
 
 pub(super) fn model_row(ui: &Ui, p: Paint, mode: Option<Target>, layer: &mut Vec<El>) -> El {

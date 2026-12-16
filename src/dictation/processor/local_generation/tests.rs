@@ -23,6 +23,83 @@ fn stub(status: u16, body: &str) -> (RewriteSettings, Received) {
 }
 
 #[test]
+fn ollama_base_url_accepts_local_addresses_and_names() {
+    for base in [
+        "http://127.255.0.1:11434",
+        "http://[::1]",
+        "http://localhost",
+        "https://Ollama.LOCAL.:11434/ollama",
+        "http://10.0.0.1",
+        "http://172.16.0.1",
+        "http://172.31.255.254",
+        "http://192.168.0.1",
+        "http://169.254.1.1",
+        "http://[fe80::1]",
+        "http://[febf::1]",
+        "http://[fc00::1]",
+        "http://[fdff::1]",
+        "http://[::ffff:192.168.1.2]",
+    ] {
+        assert!(RewriteSettings::validate_base_url(base).is_ok(), "{base}");
+    }
+}
+
+#[test]
+fn ollama_base_url_rejects_public_addresses_and_other_names() {
+    for base in [
+        "http://8.8.8.8",
+        "http://0.0.0.0",
+        "http://100.64.0.1",
+        "http://172.15.255.254",
+        "http://172.32.0.1",
+        "http://[::]",
+        "http://[2001:4860::1]",
+        "http://[fec0::1]",
+        "http://[::ffff:8.8.8.8]",
+        "https://example.com",
+        "http://ollama",
+        "http://ollama.lan",
+        "http://ollama.local.example.com",
+        "http://local",
+        "http://.local",
+    ] {
+        let error = RewriteSettings::validate_base_url(base).unwrap_err();
+        assert!(
+            error.to_string().contains("local network address"),
+            "{base}"
+        );
+    }
+    for base in [
+        "ftp://localhost",
+        "http://user:pass@localhost",
+        "http://localhost?query=value",
+        "http://localhost/#fragment",
+    ] {
+        assert!(RewriteSettings::validate_base_url(base).is_err(), "{base}");
+    }
+}
+
+#[test]
+fn ollama_requests_recheck_unvalidated_settings() {
+    let settings = settings("http://example.com".into());
+    let catalog_error = load_ollama_models(&settings.local_base_url).unwrap_err();
+    let rewrite_error = generate(
+        "dictation",
+        "model",
+        &settings,
+        DEADLINE,
+        &AtomicBool::new(false),
+    )
+    .unwrap_err();
+    for error in [catalog_error, rewrite_error] {
+        assert!(
+            error.to_string().contains("local network address"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn ollama_tags_lists_installed_models() {
     let response = r#"{"models":[
         {"name":"qwen3:4b","model":"qwen3:4b","size":1000},

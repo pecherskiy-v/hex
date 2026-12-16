@@ -8,12 +8,6 @@ use super::{MeetingServer, reply};
 use crate::control::rewrite;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
-struct ListRewriteModelsArgs {
-    /// Ollama base URL for this call. Defaults to the saved Ollama URL.
-    base_url: Option<String>,
-}
-
-#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SetRewriteProviderArgs {
     /// Saved rewrite provider: opencode or local (Ollama).
     provider: String,
@@ -36,18 +30,15 @@ impl MeetingServer {
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn rewrite_status(&self) -> Result<CallToolResult, ErrorData> {
-        run(rewrite::status).await
+        run(rewrite::mcp_status).await
     }
 
     #[tool(
-        description = "List installed models from the configured Ollama server or a supplied base URL.",
+        description = "List installed models from the saved Ollama server.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
-    async fn list_rewrite_models(
-        &self,
-        Parameters(args): Parameters<ListRewriteModelsArgs>,
-    ) -> Result<CallToolResult, ErrorData> {
-        run(move || rewrite::models(args.base_url)).await
+    async fn list_rewrite_models(&self) -> Result<CallToolResult, ErrorData> {
+        run(rewrite::mcp_models).await
     }
 
     #[tool(

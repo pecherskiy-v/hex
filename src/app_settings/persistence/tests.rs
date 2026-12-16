@@ -91,6 +91,32 @@ fn base_aware_updates_keep_other_writers_and_nested_unknown_fields() {
     assert_eq!(saved["meetings"]["future"]["mode"], "keep");
 }
 
+#[test]
+fn settings_updates_refuse_to_save_a_public_ollama_url() {
+    let file = SettingsFile::new(b"{}");
+    let base = AppSettings::load_from(&file.path).unwrap();
+    let before = fs::read(&file.path).unwrap();
+    let mut candidate = base.clone();
+    candidate.dictation_processing.rewrite.local_base_url = "https://example.com".into();
+    let error = base
+        .update_at(&candidate, &file.path, Policy::default())
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("local network address"),
+        "{error}"
+    );
+    assert_eq!(fs::read(&file.path).unwrap(), before);
+
+    candidate.dictation_processing.rewrite.local_base_url = "http://ollama.local".into();
+    let saved = base
+        .update_at(&candidate, &file.path, Policy::default())
+        .unwrap();
+    assert_eq!(
+        saved.dictation_processing.rewrite.local_base_url,
+        "http://ollama.local"
+    );
+}
+
 /// The retired Yearly stats switch is an understood migration input, not an
 /// unknown setting: a load never copies it back into the file, and its choice
 /// lands on Dictation stats.

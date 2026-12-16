@@ -1,6 +1,7 @@
 //! What happens to a dictation's text before it pastes: Global's steps and
 //! the modes chosen by application or website.
 
+use color_eyre::eyre::{Result, WrapErr, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::{KeyboardModelChoice, TextReplacement};
@@ -43,6 +44,39 @@ pub struct RewriteSettings {
     pub local_default_model: String,
     pub local_connect_timeout_ms: u64,
     pub local_keep_alive: String,
+}
+
+impl RewriteSettings {
+    /// Validate the configured Ollama URL without performing DNS lookups.
+    pub(crate) fn validate_base_url(base: &str) -> Result<url::Url> {
+        let url = url::Url::parse(base.trim()).wrap_err("Invalid local rewrite base URL")?;
+        ensure!(
+            matches!(url.scheme(), "http" | "https")
+                && url.has_host()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none(),
+            "Local rewrite needs an HTTP or HTTPS base URL without credentials, query, or fragment"
+        );
+        let local = match url.host() {
+            Some(url::Host::Ipv4(ip)) => crate::net::is_local_ip(ip.into()),
+            Some(url::Host::Ipv6(ip)) => crate::net::is_local_ip(ip.into()),
+            Some(url::Host::Domain(host)) => {
+                let host = host.strip_suffix('.').unwrap_or(host);
+                host == "localhost"
+                    || host
+                        .strip_suffix(".local")
+                        .is_some_and(|name| !name.is_empty())
+            }
+            None => false,
+        };
+        ensure!(
+            local,
+            "Ollama must use a local network address (loopback, private IPv4, link-local, IPv6 ULA, localhost, or a .local hostname)"
+        );
+        Ok(url)
+    }
 }
 
 impl Default for RewriteSettings {

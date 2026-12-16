@@ -120,6 +120,18 @@ pub(crate) fn status() -> Result<Status> {
     Ok(status_for(read_settings()?))
 }
 
+const OLLAMA_UNAVAILABLE: &str = "Ollama is unavailable";
+
+pub(crate) fn mcp_status() -> Result<Status> {
+    let mut status = status()?;
+    status.ollama_error = status.ollama_error.map(|_| OLLAMA_UNAVAILABLE.into());
+    Ok(status)
+}
+
+pub(crate) fn mcp_models() -> Result<Models> {
+    models(None).map_err(|_| eyre!(OLLAMA_UNAVAILABLE))
+}
+
 fn status_for(settings: AppSettings) -> Status {
     let lab_enabled = crate::labs::Feature::LocalRewrite.on(&settings);
     let rewrite = settings.dictation_processing.rewrite;
@@ -294,13 +306,19 @@ mod tests {
         else {
             panic!("provider and URL must be applied together");
         };
+        for url in ["file:///tmp/ollama", "http://example.com"] {
+            assert_eq!(
+                apply(&before, BASE_URL, url, &rules).unwrap_err().code,
+                "invalid-value"
+            );
+            let mut invalid = values.clone();
+            invalid.insert(BASE_URL.into(), json!(url));
+            assert_eq!(
+                apply_all(&before, &invalid, &rules).unwrap_err().code,
+                "invalid-value"
+            );
+        }
         let mut invalid = values.clone();
-        invalid.insert(BASE_URL.into(), json!("file:///tmp/ollama"));
-        assert_eq!(
-            apply_all(&before, &invalid, &rules).unwrap_err().code,
-            "invalid-value"
-        );
-        invalid = values.clone();
         invalid.insert(PROVIDER.into(), json!("unknown"));
         assert_eq!(
             apply_all(&before, &invalid, &rules).unwrap_err().code,

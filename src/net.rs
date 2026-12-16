@@ -19,10 +19,11 @@ mod proxy;
 #[cfg(target_os = "windows")]
 mod tls12;
 
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-use ureq::unversioned::resolver::DefaultResolver;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{
     ConnectionDetails, Connector, DefaultConnector, NextTimeout, Transport,
 };
@@ -52,8 +53,8 @@ fn with_tls(config: ureq::config::Config) -> ureq::Agent {
     )
 }
 
-/// One direct request to a configured endpoint, with platform TLS.
-pub fn direct_agent(
+/// A request to the local network with platform TLS, no proxy, and no redirects.
+pub fn local_network_agent(
     connect_timeout: Duration,
     configure: impl FnOnce(Config) -> Config,
 ) -> ureq::Agent {
@@ -70,8 +71,38 @@ pub fn direct_agent(
             started: Instant::now(),
             connect_timeout,
         },
-        DefaultResolver::default(),
+        LocalNetworkResolver,
     )
+}
+
+pub(crate) fn is_local_ip(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
+#[derive(Debug)]
+struct LocalNetworkResolver;
+
+impl Resolver for LocalNetworkResolver {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let resolved = DefaultResolver::default().resolve(uri, config, timeout)?;
+        // Check the addresses that the connector will actually use.
+        if resolved.iter().all(|address| is_local_ip(address.ip())) {
+            Ok(resolved)
+        } else {
+            Err(ureq::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "Ollama hostname resolves outside the local network",
+            )))
+        }
+    }
 }
 
 #[derive(Debug)]
