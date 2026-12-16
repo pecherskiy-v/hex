@@ -40,6 +40,13 @@ const MAX_IN_FLIGHT_CHUNKS: usize = 2;
 const CHUNK_LEAD_IN_SAMPLES: usize = 1_600;
 /// Maximum quiet tail sent to the decoder (80 ms at 16 kHz).
 const CHUNK_TAIL_SAMPLES: usize = 1_280;
+/// Speech-level frames, within [`WORD_WINDOW_FRAMES`], that make a piece the
+/// speech detector heard nothing in speech by level anyway: 160 ms, the
+/// detector's own shortest speech, with the window leaving room for a
+/// syllable gap.
+const WORD_FRAMES: u32 = 8;
+const WORD_WINDOW_FRAMES: u32 = 16;
+const WORD_WINDOW_MASK: u32 = (1 << WORD_WINDOW_FRAMES) - 1;
 
 /// One capture's background pause-chunk pre-encoder.
 ///
@@ -389,9 +396,11 @@ pub(super) fn take_usable(
 /// Whether a pause chunk or the tail after the last one goes to the decoder.
 /// The speech detector alone misses short, soft last words ("they can't
 /// be", "way too token heavy") on a few hundred milliseconds of audio, and a
-/// skipped tail drops them from the dictation. Audio with any frame at
-/// speech level is decoded; only a piece that is quiet by both measures is
-/// skipped. `unheard` is [`detector_heard_nothing`] for the same samples.
+/// skipped tail drops them from the dictation. So a piece the detector heard
+/// nothing in still goes to the decoder when a word's worth of its frames sit
+/// at speech level ([`speech_level`]); only a piece that is quiet by both
+/// measures is skipped. `unheard` is [`detector_heard_nothing`] for the same
+/// samples.
 fn worth_decoding(unheard: bool, samples: &[f32]) -> bool {
     !unheard || speech_level(samples)
 }
@@ -413,14 +422,20 @@ pub(super) fn drop_silence_phrase(unheard: bool, text: String) -> String {
     }
 }
 
-/// Whether any frame rises to speech over the piece's own noise floor.
+/// Whether a word's worth of frames rises to speech over the piece's own
+/// noise floor: [`WORD_FRAMES`] of them within any [`WORD_WINDOW_FRAMES`]
+/// consecutive frames. A release tail is room noise and the stop key springing
+/// back; the click lifts one to a few frames to speech level, and a decoder
+/// asked about it answers the silence around it (GigaAM-Dev: "Да."). A soft
+/// word the detector missed lasts longer than that, syllable gaps included.
 fn speech_level(samples: &[f32]) -> bool {
     let mut frames = SpeechFrames::default();
-    samples
-        .as_chunks::<FRAME_SAMPLES>()
-        .0
-        .iter()
-        .any(|frame| frames.classify(frame).speech)
+    // The last WORD_WINDOW_FRAMES frames, oldest first, one bit each.
+    let mut window = 0u32;
+    samples.as_chunks::<FRAME_SAMPLES>().0.iter().any(|frame| {
+        window = ((window << 1) | u32::from(frames.classify(frame).speech)) & WORD_WINDOW_MASK;
+        window.count_ones() >= WORD_FRAMES
+    })
 }
 
 /// Trims excess leading silence before the first non-quiet frame down to
@@ -1385,6 +1400,151 @@ mod tests {
         assert!(!worth_decoding_alone(&noise(800, -60.0, &mut seed)));
         let _detector = crate::transcription::speech_detector::override_for_test(Some(true));
         assert!(worth_decoding_alone(&noise(800, -60.0, &mut seed)));
+    }
+
+    /// Regression: the tail after the stop click is half a second of room and
+    /// the key springing back. The detector hears nothing in it, but the click
+    /// lifts a few frames to speech level, so the level alone sent the tail to
+    /// the decoder and GigaAM answered the silence around it with "Да.". A
+    /// click is shorter than a word, whatever its level.
+    #[test]
+    fn a_release_click_in_silence_is_not_decoded() {
+        use crate::transcription::pause_segmenter::tests::noise;
+        let detector = crate::transcription::speech_detector::override_for_test(Some(false));
+        let mut seed = 5;
+        // Room, the click, the release tail.
+        let mut tail = noise(500, -60.0, &mut seed);
+        tail.extend(noise(40, -30.0, &mut seed));
+        tail.extend(noise(250, -60.0, &mut seed));
+        assert!(!worth_decoding_alone(&tail));
+        // A key that rings for a while, and a click that bounces twice.
+        let mut ringing = noise(300, -60.0, &mut seed);
+        ringing.extend(noise(100, -20.0, &mut seed));
+        ringing.extend(noise(300, -60.0, &mut seed));
+        assert!(!worth_decoding_alone(&ringing));
+        let mut twice = noise(300, -60.0, &mut seed);
+        twice.extend(noise(40, -30.0, &mut seed));
+        twice.extend(noise(160, -60.0, &mut seed));
+        twice.extend(noise(60, -30.0, &mut seed));
+        twice.extend(noise(300, -60.0, &mut seed));
+        assert!(!worth_decoding_alone(&twice));
+        // The shortest word by level is WORD_FRAMES: one frame less is a click.
+        let mut short = noise(300, -60.0, &mut seed);
+        short.extend(noise((WORD_FRAMES - 1) as usize * 20, -30.0, &mut seed));
+        short.extend(noise(300, -60.0, &mut seed));
+        assert!(!worth_decoding_alone(&short));
+        let mut word = noise(300, -60.0, &mut seed);
+        word.extend(noise(WORD_FRAMES as usize * 20, -30.0, &mut seed));
+        word.extend(noise(300, -60.0, &mut seed));
+        assert!(worth_decoding_alone(&word));
+        // The detector's own verdict stands on both sides.
+        drop(detector);
+        let _heard = crate::transcription::speech_detector::override_for_test(Some(true));
+        assert!(worth_decoding_alone(&tail));
+    }
+
+    /// A soft last word the detector misses is syllables with gaps between
+    /// them, none of them a word's worth by itself; together they are.
+    #[test]
+    fn a_soft_word_in_syllables_is_still_decoded() {
+        use crate::transcription::pause_segmenter::tests::noise;
+        let _detector = crate::transcription::speech_detector::override_for_test(Some(false));
+        let mut seed = 11;
+        let mut tail = noise(400, -60.0, &mut seed);
+        for _ in 0..3 {
+            tail.extend(noise(100, -40.0, &mut seed));
+            tail.extend(noise(60, -60.0, &mut seed));
+        }
+        tail.extend(noise(200, -60.0, &mut seed));
+        assert!(detector_heard_nothing(&tail));
+        assert!(worth_decoding_alone(&tail), "100 ms syllables, 60 ms gaps");
+        // Syllables too far apart for one window are not one word.
+        let mut sparse = noise(400, -60.0, &mut seed);
+        for _ in 0..3 {
+            sparse.extend(noise(100, -40.0, &mut seed));
+            sparse.extend(noise(300, -60.0, &mut seed));
+        }
+        assert!(!worth_decoding_alone(&sparse));
+    }
+
+    /// A sealed pause chunk is silence and a click: it is covered without a
+    /// decode, as the detector's silence is.
+    #[test]
+    fn a_click_in_a_silent_chunk_is_covered_without_decoding() {
+        use crate::transcription::pause_segmenter::tests::noise;
+        let _silent = crate::transcription::speech_detector::override_for_test(Some(false));
+        let mut seed = 13;
+        let mut audio = noise(500, -60.0, &mut seed);
+        audio.extend(noise(40, -30.0, &mut seed));
+        audio.extend(noise(250, -60.0, &mut seed));
+        let len = audio.len();
+        let mut cache = None;
+        handle_chunk(&mut cache, speech_chunk(35, audio), |_, _, _| {
+            panic!("a click the detector heard nothing around must not decode")
+        });
+        let entry = cache.as_ref().expect("cache entry");
+        assert!(!entry.failed);
+        assert!(entry.texts.is_empty());
+        assert_eq!(entry.covered_samples, len);
+        assert!(take_usable(&mut cache, &finish_for(35, len), len).is_ok());
+    }
+
+    /// An engine worker as `TranscriptionEngine::start_parked` builds it,
+    /// with no model until a command needs one.
+    fn parked_worker() -> Worker {
+        Worker {
+            slot: super::super::slot::ModelSlot::parked(selection()),
+            idle_since: Instant::now(),
+            running: super::super::Running::default(),
+            stalled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            requests: Arc::new(AtomicU64::new(0)),
+            held: super::super::Held::new(std::sync::Mutex::new(
+                super::super::slot::ModelSlot::parked(selection()).snapshot(),
+            )),
+            dictating: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            chunk_cache: None,
+        }
+    }
+
+    /// A long dictation: a chunk sealed at a pause and decoded in the
+    /// background, then release over silence and the stop click. The finished
+    /// transcript is the chunks' text; the model is never asked about the tail.
+    #[test]
+    fn release_keeps_the_chunks_and_decodes_no_silent_click_tail() {
+        use crate::transcription::pause_segmenter::tests::noise;
+        let _silent = crate::transcription::speech_detector::override_for_test(Some(false));
+        let (tx, rx) = mpsc::channel();
+        let mut chunks = PauseChunks::new(42, selection(), Arc::new(AtomicU64::new(0)), tx);
+        let mut audio = utterance(&[(6_000, 700)], -70.0);
+        let mut seed = 3;
+        // The rest of the pause, room, the stop key's click, the release tail.
+        audio.extend(noise(500, -60.0, &mut seed));
+        audio.extend(noise(40, -30.0, &mut seed));
+        audio.extend(noise(250, -60.0, &mut seed));
+        let mut worker = parked_worker();
+        let mut cache = None;
+        record(&mut chunks, &rx, &audio, &mut cache);
+        worker.chunk_cache = cache;
+        let finish = chunks.into_finish().expect("a sealed chunk");
+        let tail = &audio[finish.sealed_end..];
+        assert!(!tail.is_empty());
+        assert!(detector_heard_nothing(tail));
+        let (reply, done) = mpsc::channel();
+        worker.run_chunked_finish(
+            finish,
+            audio,
+            Box::new(|_, _| panic!("a release tail without speech must not decode")),
+            Job {
+                cancel: CancelToken::new(),
+                reply,
+            },
+        );
+        assert!(matches!(done.recv(), Ok(super::super::Reply::Started)));
+        let Ok(super::super::Reply::Done(Ok(transcribed))) = done.recv() else {
+            panic!("the chunked dictation finishes without the model");
+        };
+        assert_eq!(transcribed.text, "Chunk.");
+        assert_eq!(transcribed.source, Source::Chunked);
     }
 
     #[test]
