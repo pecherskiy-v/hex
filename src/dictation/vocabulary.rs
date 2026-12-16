@@ -11,7 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::io::Read as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -384,17 +384,51 @@ fn bias_for_with_screen(
     ))
 }
 
-/// The whole-word, case-insensitive "sounds like" corrections a prompt-based
-/// transcript needs, while the boost is not Off: each listed spelling
+/// The whole-word, case-insensitive "sounds like" corrections for a
+/// whole-clip transcript while the boost is not Off: each listed spelling
 /// replaced by its term. `None` when the boost is off or the list holds no
 /// usable spelling.
-pub(crate) fn sounds_like_corrections() -> Option<SoundsLikeCorrections> {
+fn sounds_like_corrections() -> Option<Arc<SoundsLikeCorrections>> {
+    static CACHE: OnceLock<Mutex<SoundsLikeCache>> = OnceLock::new();
+
     let boost = VocabularyBoost::from_index(BOOST.load(Ordering::Relaxed));
-    corrections_for_boost(boost, &transcription_entries())
+    let entries = if boost == VocabularyBoost::Off {
+        Vec::new()
+    } else {
+        // Mode and screen terms can also change the protected spellings.
+        transcription_entries()
+    };
+    CACHE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(boost, entries)
+}
+
+#[derive(Default)]
+struct SoundsLikeCache {
+    boost: VocabularyBoost,
+    entries: Vec<VocabularyEntry>,
+    corrections: Option<Arc<SoundsLikeCorrections>>,
+}
+
+impl SoundsLikeCache {
+    fn get(
+        &mut self,
+        boost: VocabularyBoost,
+        entries: Vec<VocabularyEntry>,
+    ) -> Option<Arc<SoundsLikeCorrections>> {
+        if self.boost != boost || self.entries != entries {
+            self.corrections = corrections_for_boost(boost, &entries).map(Arc::new);
+            self.boost = boost;
+            self.entries = entries;
+        }
+        self.corrections.clone()
+    }
 }
 
 /// `sounds_like_corrections` without the globals, with the boost check.
-fn corrections_for_boost(
+pub(crate) fn corrections_for_boost(
     boost: VocabularyBoost,
     entries: &[VocabularyEntry],
 ) -> Option<SoundsLikeCorrections> {
@@ -483,12 +517,12 @@ pub(crate) fn corrects_spellings_only() -> bool {
 }
 
 /// Replaces each listed "sounds like" spelling in `transcript` with its term.
-/// Called after a whole-clip run whose model read the vocabulary as a prompt
-/// (Whisper, Qwen3-ASR), or of a model that takes none with its Labs toggle
-/// on ([`corrects_spellings_only`]). Parakeet's engine already swaps the
-/// exact spelling, so it is not corrected here. The text and its segments get
-/// every spelling; the timed words get only single-word spellings and keep
-/// their times.
+/// Called after a whole-clip run with a vocabulary prompt (Whisper, Qwen3-ASR),
+/// a whole-clip answer from Network server, or a run of a model that takes no
+/// vocabulary with its Labs toggle on ([`corrects_spellings_only`]). Parakeet
+/// already swaps the exact spelling in its engine. The text and its segments
+/// get every spelling; the timed words get only single-word spellings and
+/// keep their times.
 pub(crate) fn correct_sounds_like(transcript: &mut transcribe_cpp::Transcript) {
     let Some(corrections) = sounds_like_corrections() else {
         return;
@@ -604,7 +638,10 @@ fn correct_hex(
     );
 }
 
-fn correct(transcript: &mut transcribe_cpp::Transcript, corrections: &SoundsLikeCorrections) {
+pub(crate) fn correct(
+    transcript: &mut transcribe_cpp::Transcript,
+    corrections: &SoundsLikeCorrections,
+) {
     correct_texts(
         &mut transcript.text,
         transcript
@@ -1297,6 +1334,28 @@ mod tests {
         // An entry whose only spelling restates its term adds nothing, so no
         // identity rule survives on its own.
         assert!(corrections_for(&[entry("Next.js", &["next.js"])]).is_none());
+    }
+
+    #[test]
+    fn sounds_like_cache_reuses_corrections_until_entries_or_boost_change() {
+        let mut cache = SoundsLikeCache::default();
+        let entries = vec![entry("GitHub", &["jethub"])];
+        let first = cache.get(VocabularyBoost::Normal, entries.clone()).unwrap();
+        let repeated = cache.get(VocabularyBoost::Normal, entries.clone()).unwrap();
+        assert!(Arc::ptr_eq(&first, &repeated));
+
+        let stronger = cache.get(VocabularyBoost::Strong, entries).unwrap();
+        assert!(!Arc::ptr_eq(&first, &stronger));
+
+        let edited = vec![entry("GitHub", &["jet hub"])];
+        let updated = cache.get(VocabularyBoost::Strong, edited.clone()).unwrap();
+        assert!(!Arc::ptr_eq(&stronger, &updated));
+        assert_eq!(
+            updated.phrases.replace("jethub and jet hub"),
+            "jethub and GitHub"
+        );
+        assert!(cache.get(VocabularyBoost::Off, Vec::new()).is_none());
+        assert!(cache.get(VocabularyBoost::Strong, edited).is_some());
     }
 
     fn timed_transcript(text: &str, words: &[&str]) -> transcribe_cpp::Transcript {

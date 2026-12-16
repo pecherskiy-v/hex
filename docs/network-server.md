@@ -23,7 +23,8 @@ Start dictation                               // dictate.network-server
     ├── file=audio.wav, model (empty means whisper-1), response_format=json
     ├── language omitted for Auto; prompt = vocabulary terms, at most 800 characters
     ├── Optional Authorization: Bearer; redirects disabled
-    ├── Nonempty JSON {text: ...} or text/plain -> normal processing and paste
+    ├── Nonempty JSON {text: ...} or text/plain -> Vocabulary "Misheard as"
+    │   corrections (unless boost is Off) -> normal processing and paste
     └── Connection/timeout/HTTP/nonempty-text validation failure -> warn with reason
         ├── Selected installed local GGUF -> same clip, normal local transcription
         └── Missing/unavailable fallback, or its inference fails -> normal Hex error path
@@ -35,6 +36,9 @@ receive those. The optional key is saved with runtime settings in Application
 Support; `hex settings get/list` and Debug output mask it, and the UI uses a
 password field. Keys, server response bodies and full URLs are never included
 in the engine's failure logs. A base URL cannot contain credentials or a query.
+
+WebSocket responses go directly to normal streaming processing. A local
+fallback uses the selected model's vocabulary rules.
 
 CLI keys (all persisted under `network_asr`):
 
