@@ -1,6 +1,7 @@
 //! Ollama settings and the per-window catalog shared by all dictation modes.
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 use rune::{El, TextEdit, row, text};
 use rune_kit::TextInput;
@@ -13,6 +14,10 @@ use crate::app_settings::{AppSettings, RewriteProvider, RewriteSettings};
 use crate::desktop::i18n::tr;
 use crate::dictation::processor::load_ollama_models;
 
+/// How soon a failed catalog is asked for again while the pane shows it, so
+/// a server that starts later appears without a refresh.
+const RETRY_AFTER: Duration = Duration::from_secs(3);
+
 #[derive(Default)]
 pub(super) struct LocalRewrite {
     address: Option<(String, TextEdit)>,
@@ -20,6 +25,8 @@ pub(super) struct LocalRewrite {
     requested: Option<String>,
     pending: Option<Receiver<Option<Vec<String>>>>,
     catalog: Catalog,
+    /// When the last request failed, to ask again; None until one does.
+    failed_at: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -41,10 +48,16 @@ impl LocalRewrite {
             };
             self.pending = None;
             self.catalog = result.map_or(Catalog::Failed, Catalog::Ready);
+            self.failed_at = matches!(self.catalog, Catalog::Failed).then(Instant::now);
             changed = true;
         }
+        // A new address loads, shown as loading. A failed catalog is asked
+        // for again every few seconds while a pane shows it; the failure
+        // stays on screen until a list arrives.
+        let retry =
+            self.pending.is_none() && self.failed_at.is_some_and(|at| at.elapsed() >= RETRY_AFTER);
         if let Some(base) = base
-            && self.requested.as_deref() != Some(base)
+            && (self.requested.as_deref() != Some(base) || retry)
         {
             let address = base.to_owned();
             let (send, receive) = mpsc::channel();
@@ -55,8 +68,11 @@ impl LocalRewrite {
                 });
             self.requested = Some(base.to_owned());
             self.pending = Some(receive);
-            self.catalog = Catalog::Loading;
-            changed = true;
+            self.failed_at = None;
+            if !retry {
+                self.catalog = Catalog::Loading;
+                changed = true;
+            }
         }
         changed
     }
@@ -257,6 +273,70 @@ fn local_rewrite_address_editor_reports_invalid_urls() {
         "http://ollama.local"
     );
     assert!(ui.local_rewrite.address_error.is_none());
+}
+
+/// Waits for the catalog request in flight to answer.
+#[cfg(test)]
+fn settle_catalog(local: &mut LocalRewrite, base: &str) {
+    let started = Instant::now();
+    while local.pending.is_some() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "no catalog reply"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+        local.poll(Some(base));
+    }
+}
+
+/// A failed catalog is asked for again a few seconds later while a pane shows
+/// it; the failure stays on screen until a list arrives, and a list that
+/// arrived is left alone.
+#[test]
+fn a_failed_ollama_catalog_is_asked_for_again() {
+    let (url, server) = crate::desktop::opencode_service::tests::serve(vec![
+        ("GET /api/tags".into(), 503, r#"{"models":[]}"#.into()),
+        (
+            "GET /api/tags".into(),
+            200,
+            r#"{"models":[{"name":"qwen3:4b"}]}"#.into(),
+        ),
+    ]);
+    let mut local = LocalRewrite::default();
+    assert!(local.poll(Some(&url)));
+    assert!(matches!(local.catalog_at(&url), Catalog::Loading));
+    settle_catalog(&mut local, &url);
+    assert!(matches!(local.catalog_at(&url), Catalog::Failed));
+    assert!(local.failed_at.is_some());
+
+    // Not before the interval has passed.
+    assert!(!local.poll(Some(&url)));
+    assert!(local.pending.is_none());
+    assert!(matches!(local.catalog_at(&url), Catalog::Failed));
+
+    // Once it has, the failure stays on screen while Ollama is asked again.
+    local.failed_at = Some(Instant::now() - RETRY_AFTER);
+    assert!(!local.poll(Some(&url)));
+    assert!(local.pending.is_some());
+    assert!(local.failed_at.is_none());
+    assert!(matches!(local.catalog_at(&url), Catalog::Failed));
+    settle_catalog(&mut local, &url);
+    assert!(matches!(
+        local.catalog_at(&url),
+        Catalog::Ready(models) if models.as_slice() == ["qwen3:4b"]
+    ));
+    assert_eq!(server.join().unwrap().len(), 2);
+
+    // A catalog that arrived is not asked for again.
+    assert!(!local.poll(Some(&url)));
+    assert!(local.pending.is_none());
+    assert!(matches!(local.catalog_at(&url), Catalog::Ready(_)));
+
+    // Away from the pane, nothing is asked.
+    local.catalog = Catalog::Failed;
+    local.failed_at = Some(Instant::now() - RETRY_AFTER);
+    assert!(!local.poll(None));
+    assert!(local.pending.is_none());
 }
 
 pub(super) fn model_row(ui: &Ui, p: Paint, mode: Option<Target>, layer: &mut Vec<El>) -> El {
