@@ -344,6 +344,64 @@ class LiveTypingTest {
         assertEquals("Hello words.", h.field())
     }
 
+    @Test fun anEditorNamingNoComposingRegionDoesNotEndTheLiveTextWithItsEchoes() {
+        // An editor that composes without reporting a region (candidates -1, -1): each echo, the cursor at our text's end,
+        // is ours by where it is, and the words stay and grow.
+        val h = Harness("Hello ")
+        assertTrue(h.engine.showLiveDictation(1, "word", "en"))
+        h.engine.updateSelection(6, 6, 10, 10, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("word", h.editor.composing())
+        assertEquals("Hello word", h.field())
+        assertTrue(h.engine.showLiveDictation(1, "words", "en"))
+        // The first echo again, late, after the text grew: a length we set, from where we set it.
+        h.engine.updateSelection(6, 6, 10, 10, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("words", h.editor.composing())
+        h.engine.updateSelection(10, 10, 11, 11, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("words", h.editor.composing())
+        assertEquals("Hello words", h.field())
+        // The final replaces them in one commit, as with a region.
+        h.engine.insertDictation("words.", "en", liveJob = 1)
+        assertEquals("Hello words.", h.field())
+        assertEquals(1, h.editor.batches)
+        assertEquals(listOf("words."), h.editor.committed)
+    }
+
+    @Test fun aRealMoveWithoutARegionStillEndsTheLiveText() {
+        val h = Harness("Hello  there", cursor = 6)
+        h.engine.showLiveDictation(1, "world", "en")
+        assertEquals("Hello world there", h.field())
+        // The person taps at the start of "there": not where our cursor is or was, region or no region.
+        h.engine.updateSelection(11, 11, 2, 2, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("Hello  there", h.field())
+        assertNull(h.editor.composing())
+        assertEquals(2 to 2, h.engine.selectionStart to h.engine.selectionEnd)
+        // A tap past the end our text has had ends it as well; the cursor lands where that is without the text.
+        val again = Harness("Hello  there", cursor = 6)
+        again.engine.showLiveDictation(1, "words", "en")
+        again.engine.updateSelection(11, 11, 12, 12, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("Hello  there", again.field())
+        assertNull(again.editor.composing())
+        assertEquals(7 to 7, again.engine.selectionStart to again.engine.selectionEnd)
+        // And a tap inside our words: at their start once they are gone.
+        val inside = Harness("Hello  there", cursor = 6)
+        inside.engine.showLiveDictation(1, "words", "en")
+        inside.engine.updateSelection(11, 11, 8, 8, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("Hello  there", inside.field())
+        assertNull(inside.editor.composing())
+        assertEquals(6 to 6, inside.engine.selectionStart to inside.engine.selectionEnd)
+    }
+
+    @Test fun withoutAKnownCursorARegionlessEchoCannotBeToldAndEndsTheText() {
+        // The editor never said where its cursor was: nothing places our text, so a regionless update can't be read as ours.
+        val h = Harness("Hello ")
+        h.engine.startInput(EditorInfo().apply { inputType = TEXT; initialSelStart = -1; initialSelEnd = -1 })
+        assertTrue(h.engine.showLiveDictation(1, "word", "en"))
+        assertEquals("Hello word", h.field())
+        h.engine.updateSelection(6, 6, 10, 10, candidatesStart = -1, candidatesEnd = -1)
+        assertEquals("Hello ", h.field())
+        assertNull(h.editor.composing())
+    }
+
     @Test fun cancelRemovesTheComposingTextAndOnlyItsOwnDictations() {
         val h = Harness("Hello ")
         h.engine.showLiveDictation(7, "world", "en")

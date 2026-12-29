@@ -38,37 +38,62 @@ val prepareTinyAsrVad by tasks.registering(Sync::class) {
 // cargo is the stable toolchain rustup keeps for this Mac (HEX_CARGO names another), and the aarch64-linux-android target
 // must be installed in it beforehand (`rustup target add aarch64-linux-android`): nothing here downloads or installs
 // anything, and the native build stops with a sentence saying what is missing. Only the native build needs any of it —
-// the Kotlin, the resources and the unit tests (`:app:testDebugUnitTest`) run without this task — and the Rust panic
+// the Kotlin, the resources and the unit tests (`:app:testDebugUnitTest`) run without these tasks — and the Rust panic
 // strategy is abort for it, as a static library linked into a C++ process takes no unwinding.
+// The crate is built from a copy under build/tinyasr-src, as a package of its own. In the repository itself it cannot be
+// built where it lies: it is in the workspace's exclude list, so cargo from the root refuses it (`cargo rustc -p tinyasr`:
+// "cannot specify features for packages outside of workspace"), and cargo run in its folder walks up to the repository's
+// root manifest, which excludes it, and stops ("current package believes it's in a workspace when it's not"). The copy's
+// Cargo.toml gets an empty [workspace] table appended, which makes it a root, and cargo builds it by --manifest-path,
+// offline: the crate has no dependencies, so nothing is fetched.
 val cargo = providers.environmentVariable("HEX_CARGO").orNull?.takeIf { it.isNotBlank() }?.let(::file)
     ?: File(System.getProperty("user.home"), ".rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo")
+// The rustc of that cargo's toolchain (rustup keeps the two side by side), for asking where its target's standard
+// library is: cargo has no --print of its own.
+val rustc = cargo.parentFile.resolve("rustc").takeIf { it.canExecute() } ?: file("rustc")
 val rustTarget = "aarch64-linux-android"
 val tinyasrCrate = rootProject.file("../crates/tinyasr")
+val tinyasrFiles = fileTree(tinyasrCrate) { include("src/**", "include/**", "Cargo.toml") }
+val tinyasrSource = layout.buildDirectory.dir("tinyasr-src")
+val tinyasrManifest = tinyasrSource.map { it.file("Cargo.toml") }
 val tinyasrTargetDir = layout.buildDirectory.dir("tinyasr")
 val tinyasrStaticLib = tinyasrTargetDir.map { it.file("$rustTarget/release/libtinyasr.a") }
+val copyTinyAsr by tasks.registering(Sync::class) {
+    group = "native"
+    description = "Copies the tinyasr crate into build/tinyasr-src as a package of its own, outside the repository's workspace"
+    from(tinyasrFiles)
+    into(tinyasrSource)
+    doLast {
+        // A root of its own: cargo would otherwise take the copy for a member of the repository's workspace, which excludes it.
+        tinyasrManifest.get().asFile.appendText("\n[workspace]\n")
+    }
+}
 val buildTinyAsr by tasks.registering(Exec::class) {
     group = "native"
     description = "Builds the tinyasr crate with cargo as a static library for $rustTarget (libhextiny.so links it)"
-    inputs.files(fileTree(tinyasrCrate) { include("src/**", "include/**", "Cargo.toml") })
+    dependsOn(copyTinyAsr)
+    inputs.dir(tinyasrSource)
     inputs.property("target", rustTarget)
     outputs.file(tinyasrStaticLib)
     doFirst {
         check(cargo.isFile && cargo.canExecute()) {
             "cargo not found at $cargo: libhextiny.so (TinyASR) needs the Rust toolchain. Set HEX_CARGO to a cargo binary."
         }
-        // Where cargo keeps the target's standard library; an uninstalled target has none, and cargo would stop on a
+        // Where rustc keeps the target's standard library; an uninstalled target has none, and cargo would stop on a
         // sentence of its own about it — this one says what to do.
-        val asked = ProcessBuilder(cargo.path, "--print", "target-libdir", "--target", rustTarget).redirectErrorStream(true).start()
+        val asked = ProcessBuilder(rustc.absolutePath, "--print", "target-libdir", "--target", rustTarget).redirectErrorStream(true).start()
         val libdir = asked.inputStream.bufferedReader().readText().trim()
         check(asked.waitFor() == 0 && File(libdir).isDirectory) {
             "The Rust target $rustTarget is not installed for $cargo (no library at $libdir): run `rustup target add $rustTarget`. " +
                 "Nothing in this build installs it."
         }
     }
-    workingDir(rootProject.file(".."))
     environment("CARGO_PROFILE_RELEASE_PANIC", "abort")
-    commandLine(cargo.path, "rustc", "--release", "-p", "tinyasr", "--features", "c-api", "--crate-type", "staticlib",
-        "--target", rustTarget, "--target-dir", tinyasrTargetDir.get().asFile.absolutePath)
+    // cargo runs the rustc it finds on the PATH: the toolchain's, beside it (rustup's proxies would add it; this path isn't one).
+    environment("PATH", "${cargo.parentFile}${File.pathSeparator}${System.getenv("PATH")}")
+    commandLine(cargo.path, "rustc", "--offline", "--release", "--features", "c-api", "--crate-type", "staticlib",
+        "--target", rustTarget, "--target-dir", tinyasrTargetDir.get().asFile.absolutePath,
+        "--manifest-path", tinyasrManifest.get().asFile.absolutePath)
 }
 
 val uploadProperties = providers.environmentVariable("HEX_ANDROID_KEYSTORE_PROPERTIES").orNull

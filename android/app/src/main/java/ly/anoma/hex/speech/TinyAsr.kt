@@ -18,7 +18,8 @@ internal object TinyAsr {
      * line each; null: none. 0 when the model has no such language or the session failed. */
     external fun sessionNew(handle: Long, lang: String, context: String?): Long
     /** [count] 16 kHz samples of the recording so far: the events since, as the JSON array tinyasr.h describes (UTF-8),
-     * or null when the session is gone. */
+     * or null when the session is gone. The calling thread is kept to the big cores meanwhile ([pin]), as it is for every
+     * session call: tinyasr starts its extra threads from its first parallel step, a push. */
     external fun sessionPush(session: Long, pcm: ShortArray, count: Int): ByteArray?
     /** The end of the audio: the last events, everything final. */
     external fun sessionFinish(session: Long): ByteArray?

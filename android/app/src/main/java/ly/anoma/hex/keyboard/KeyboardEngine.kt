@@ -271,9 +271,16 @@ internal class KeyboardEngine(
         val lengths = ArrayDeque<Int>()
 
         /** Whether an updateSelection is this live text's own echo: the composing region is one we set (its length among
-         * ours, from [at]) and the cursor is at its end; after an empty compose, no composing region and the cursor at [at]. */
+         * ours, from [at]) and the cursor is at its end; after an empty compose, no composing region and the cursor at [at].
+         * An editor may compose without naming a region at all (candidates -1, -1): then, while our text shows, the collapsed
+         * cursor at [at] plus one of the lengths we set is ours — where our cursor is, or was after an earlier text — and a
+         * person's move lands elsewhere. Without a known [at] nothing tells it, so the text ends as before. */
         fun ours(newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int): Boolean {
             if (newStart != newEnd) return false
+            if (candidatesStart < 0 || candidatesEnd < 0) {
+                if (composing) return at >= 0 && lengths.any { newStart == at + it }
+                return at < 0 || newStart == at
+            }
             val length = candidatesEnd - candidatesStart
             if (length == 0) return !composing && (at < 0 || newStart == at)
             if (lengths.none { it == length }) return false

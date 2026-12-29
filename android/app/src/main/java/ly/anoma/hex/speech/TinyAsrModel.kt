@@ -79,9 +79,10 @@ internal object TinyAsrFiles {
  * both at once when an earlier dictation is still decoding, as tinyasr.h allows. The model loads lazily once, on
  * whichever of Hex's worker threads needs it first, and stays loaded for the process; Android asking for memory
  * (onTrimMemory) or the input method going away frees it ([releaseSoon]) — never under a session: every session and
- * decode holds it ([Loaded.users]), and the last to let go frees it if unload came meanwhile. Only the thread calling
- * tinyasr is pinned to the big cores, and only while it does ([pinned]): the extra threads tinyasr starts from it
- * inherit them, and nothing else's affinity is touched. */
+ * decode holds it ([Loaded.users]), and the last to let go frees it if unload came meanwhile. Only the thread running
+ * tinyasr's work — the load, a session's push or finish, a decode — is pinned to the big cores, and only while it does
+ * ([pinned]): the extra threads tinyasr starts from it, at a session's first push, inherit them, and nothing else's
+ * affinity is touched. */
 internal object TinyAsrModel : LocalRecognizer {
     override val label = "TinyASR"
     const val DIR = "tinyasr"
@@ -252,7 +253,9 @@ internal object TinyAsrModel : LocalRecognizer {
                 if (session == 0L) { failed = true; letGo(got.model); model = null; return null }
             }
             val before = words.text()
-            val events = TinyAsr.sessionPush(session, pcm, count)?.decodeToString()?.let(TinyAsrEvents::parse) ?: return null
+            // Pinned as the finish is: tinyasr's extra threads start at the first parallel step, which is a push, from the
+            // thread making it, and inherit its cores — so the first push, above all, must already be on the big ones.
+            val events = pinned(SpeechThreads.poolMask) { TinyAsr.sessionPush(session, pcm, count) }?.decodeToString()?.let(TinyAsrEvents::parse) ?: return null
             words.ingest(events)
             return words.text().takeIf { it != before }
         }

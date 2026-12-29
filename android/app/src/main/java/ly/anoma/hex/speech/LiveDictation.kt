@@ -28,10 +28,19 @@ internal class LiveResult(val text: String, val words: Int, val firstStart: Floa
 /** The live thread's answer for one dictation, which the transcription thread waits for once the recording ended. */
 internal class LiveOutcome {
     private val done = CountDownLatch(1)
+    private var answered = false
     @Volatile var result: LiveResult? = null
         private set
-    /** The answer, once: a discard's "none" never overwrites a finish that already answered. */
-    fun set(result: LiveResult?) { if (done.count > 0L) return; this.result = result; done.countDown() }
+    /** The answer, once: a discard's "none" never overwrites a finish that already answered, nor the other way round, whichever
+     * thread comes first. Until the first answer the transcription waits; the latch opens with it. */
+    fun set(result: LiveResult?) {
+        synchronized(done) {
+            if (answered) return
+            answered = true
+            this.result = result
+        }
+        done.countDown()
+    }
     /** The result once the live thread finished; null when the session failed or [seconds] passed with no answer. */
     fun await(seconds: Long = AWAIT_S): LiveResult? { done.await(seconds, TimeUnit.SECONDS); return result }
     companion object { const val AWAIT_S = 10L }

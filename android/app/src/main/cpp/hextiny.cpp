@@ -1,12 +1,17 @@
 #include <jni.h>
 #include <android/log.h>
 
+#include <pthread.h>
 #include <sched.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
+#include <cstdarg>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -22,6 +27,29 @@
 // The dictation the person discarded (✕, or Home's Cancel), by MicCapture's job number, as in hexspeech.cpp: the
 // transcription looks after each piece tinyasr_file_next decoded, so a discarded dictation ends there.
 static std::atomic<jlong> abandoned{0};
+
+// prctl, for the Rust standard library the crate is built on and nothing else. std names the threads it starts through
+// prctl(PR_SET_NAME) (std::thread::Builder::name, which tinyasr gives its helper threads), and check-imports.cmake refuses
+// a prctl import: a keyboard's process carries no call that could set a ptracer on itself or turn itself dumpable. The
+// linker redirects every reference to this function instead (CMakeLists.txt links hextiny with -Wl,--wrap=prctl), so no
+// reference to the real one remains in libhextiny.so. A thread name goes through Bionic's pthread_setname_np for the
+// calling thread — the same system call by the public way, cut to the 15 bytes Android allows a name, as the kernel
+// would cut it — and anything else is refused as the kernel would refuse it to this process: EPERM. std asks for nothing
+// else, and only a debug build of it looks at the answer.
+extern "C" __attribute__((visibility("hidden"))) int __wrap_prctl(int option, ...) {
+    if (option == PR_SET_NAME) {
+        va_list args;
+        va_start(args, option);
+        const char *name = va_arg(args, const char *);
+        va_end(args);
+        char shortName[16];
+        std::snprintf(shortName, sizeof shortName, "%s", name ? name : "");
+        pthread_setname_np(pthread_self(), shortName);
+        return 0;
+    }
+    errno = EPERM;
+    return -1;
+}
 
 // JNI's modified UTF-8 differs from UTF-8 only in a NUL and in supplementary characters; paths, language codes and the
 // person's terms are none of those, and tinyasr reads the result as UTF-8 either way.
