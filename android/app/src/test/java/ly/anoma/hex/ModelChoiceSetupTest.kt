@@ -76,6 +76,10 @@ class ModelChoiceSetupTest {
         compose.onNodeWithText("TinyASR").performScrollTo().assertExists()
     }
 
+    @Test fun aNewPhoneHasTheFieldToTryTheKeyboardOnHome() = open(3) {
+        compose.onNodeWithText("Test keyboard…").performScrollTo().assertExists()
+    }
+
     @Test fun withTinyAsrOnThePhoneNothingAsksForAnotherModel() {
         tinyAsrOnPhone()
         open(3) {

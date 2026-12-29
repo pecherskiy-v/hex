@@ -528,9 +528,9 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var hardwareKeyboard: Boolean
         get() = prefs.getBoolean(HARDWARE_KEYBOARD, false)
         set(value) { prefs.edit().putBoolean(HARDWARE_KEYBOARD, value).apply() }
-    /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). Off by default. */
+    /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). On by default in Hex RU, so a new phone has somewhere to try the keyboard at once. */
     var testKeyboardOnHome: Boolean
-        get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, false)
+        get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, true)
         set(value) { prefs.edit().putBoolean(TEST_KEYBOARD_ON_HOME, value).apply() }
 
     // Remember only explicit rejection of this exact pair in this language; never save typed text.
