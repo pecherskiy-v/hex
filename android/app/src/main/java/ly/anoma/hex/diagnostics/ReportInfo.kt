@@ -43,7 +43,8 @@ internal fun reportInfo(context: Context): String {
         keyboardLine(context),
         "Recognition: " + if (speech.networkServer) "network server (the phone's model when it can't be reached)"
             else "on this phone",
-        "Model: ${model.title(context)}, downloaded: ${yes(model != LocalModel.None && model.onPhone(context))}, " +
+        // The fixed label, never the title: a person's own model is titled by the file its link names.
+        "Model: ${model.recognizer.label}, downloaded: ${yes(model != LocalModel.None && model.onPhone(context))}, " +
             String.format(Locale.ROOT, "%.0f MB", (model.folder(context)?.let { FluidModelDownload.footprint(context, it) } ?: 0L) / 1e6),
     ) + serverLine(speech) + listOf(
         "Microphone permission: " + yes(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
