@@ -187,7 +187,8 @@ fn identity(bundle: &Path) -> Result<(String, Option<String>), String> {
         version.push(' ');
     }
     let signature = background_process::command("/usr/bin/codesign")
-        .args(["--display", "--verbose=2"])
+        // The code hash is printed from the third level on, not the second.
+        .args(["--display", "--verbose=3"])
         .arg(bundle)
         .output()
         .ok()
@@ -205,7 +206,8 @@ fn identity(bundle: &Path) -> Result<(String, Option<String>), String> {
 /// what Hex signed). A copy whose version cannot be read is not.
 fn same_build(bundled: &Path, installed: &Path) -> Result<bool, String> {
     let wanted = identity(bundled)?;
-    if !matches!(identity(installed), Ok(found) if found == wanted) {
+    // Without a hash two builds of one version look the same: never equal.
+    if wanted.1.is_none() || !matches!(identity(installed), Ok(found) if found == wanted) {
         return Ok(false);
     }
     Ok(verify(installed).is_ok())
@@ -407,6 +409,16 @@ mod tests {
         assert!(installed.join("Contents/MacOS/HexInput").is_file());
         assert!(matches!(same_build(&bundled, &installed), Ok(true)));
         assert_eq!(install(&bundled, &installed).unwrap(), Outcome::UpToDate);
+        // Another build of the same version, intact and signed, is replaced.
+        std::fs::create_dir_all(bundled.join("Contents/Resources")).unwrap();
+        std::fs::write(bundled.join("Contents/Resources/layout"), "new").unwrap();
+        let resigned = background_process::command("/usr/bin/codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&bundled)
+            .output()
+            .unwrap();
+        assert!(resigned.status.success());
+        assert!(matches!(same_build(&bundled, &installed), Ok(false)));
         // An older copy, unsigned, gives way.
         std::fs::remove_file(installed.join("Contents/MacOS/HexInput")).unwrap();
         assert_eq!(
