@@ -50,13 +50,18 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
      * constructor's choices, each needing a new view. */
     private val look = Look(ime.feedback.letterSize, ime.feedback.digitSize, ime.feedback.keyHints,
         ime.feedback.keyCorner, ime.feedback.keyBorders, designs.text())
-    private val strip = StripView(context, ime, this, compact)
+    private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    /** Whether the strip has the suggestions' own line above the tools' (Settings › Keyboard › Top row › Suggestions on
+     * their own line), as these keys were built: the setting, Keyboard tools, Word suggestions in this field, never
+     * turned or without keys ([suggestionsOwnLine]). Fixed for the view's life — the field's own, read as it starts —
+     * so the keyboard's height never moves while a word is typed; another answer builds a new view. */
+    val ownLine = suggestionsOwnLine(ime.feedback.suggestionsOwnLine, ime.feedback.keyboardTools, ime.engine.suggestsWords, landscape, compact)
+    private val strip = StripView(context, ime, this, compact, ownLine)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
     private val menu: SpeechMenu
     private var phase = SpeechPhase.Idle
     /** Where the key held for More characters was, so TalkBack's focus can go back to it. */
     private var heldAt: IntArray? = null
-    private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     /** The strip, the keys and the menu, narrower and hugging one side while One-handed is on. */
     private val board = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL

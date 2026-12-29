@@ -194,7 +194,9 @@ class HexKeyboard : InputMethodService() {
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
             swipeUnavailable = ::swipeUnavailable,
             learnWord = ::learnWord,
-            countWord = { language, word -> words.execute { if (typedWords.typed(language, word)) mainHandler.post { engine.personalWordsChanged() } } })
+            countWord = { language, word -> words.execute { if (typedWords.typed(language, word)) mainHandler.post { engine.personalWordsChanged() } } },
+            // The strip as it was built says whether the suggestions have their own line (no view yet: the one line).
+            ownLine = { view?.ownLine == true })
     }
     /** Labs › Keyboard › Emoji search's index, read the first time a search opens. */
     internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }
@@ -229,7 +231,12 @@ class HexKeyboard : InputMethodService() {
         // The row's tools, or Labs › Keyboard › Keyboard tools between words: the strip follows, and an empty field
         // or a sentence's end asks for its predictions again.
         if (key == TypingPreferences.TOOLS_BETWEEN_WORDS || key == TypingPreferences.TOP_ROW_ORDER ||
-            key == TypingPreferences.TOP_ROW_HIDDEN) engine.keyboardToolsChanged()
+            key == TypingPreferences.TOP_ROW_HIDDEN || key == TypingPreferences.KEYBOARD_TOOLS) engine.keyboardToolsChanged()
+        // Settings › Keyboard › Top row › Suggestions on their own line, or what it depends on (Keyboard tools, Word
+        // suggestions): the strip has a line more or less, so the keys are built again; the word being typed stays,
+        // the field being the same.
+        if (key == TypingPreferences.SUGGESTIONS_OWN_LINE || key == TypingPreferences.KEYBOARD_TOOLS ||
+            key == TypingPreferences.WORD_SUGGESTIONS) ownLineChanged()
         if (key == TypingPreferences.VOICE_ONLY) modeChanged()
         if (key == TypingPreferences.VOICE_BAR_FROM_MENU || key == TypingPreferences.VOICE_BAR_FIRST) {
             collapsed = opensCollapsed(); modeChanged(keepDictation = true)
@@ -534,12 +541,14 @@ class HexKeyboard : InputMethodService() {
         }
         // Settings › Оформление's height, colours, look or one-handed side, or Labs › Keyboard › Custom height, changed
         // while a dictation ran: the new keys now, before they show. Labs › Keyboard › Hardware keyboard's lab may have
-        // changed too: the strip or the keys.
+        // changed too: the strip or the keys. And the suggestions' own line, which comes with the field: a password field
+        // has none, so the keys are built again for it, as for the text field after.
         if (view?.sized(feedback.shownHeight) == false || view?.colored(feedback.keyColor, feedback.background,
             feedback.photoDim, feedback.photoBlur, feedback.photoRevision) == false ||
             view?.styled(feedback.letterSize, feedback.digitSize, feedback.keyHints, feedback.keyCorner,
                 feedback.keyBorders, KeyDesigns(this).text()) == false ||
-            view?.placed(feedback.oneHand) == false || (view != null && view?.compact != hardwareStrip())) setInputView(inputView())
+            view?.placed(feedback.oneHand) == false || (view != null && view?.compact != hardwareStrip()) ||
+            (view != null && view?.ownLine != ownLineWanted())) setInputView(inputView())
         view?.cancelGestures()
         // Another type in the same box: back to its keys, as a new field opens (configureTyping draws them).
         if (typeChanged) view?.closeMenu(configure = false)
@@ -683,13 +692,26 @@ class HexKeyboard : InputMethodService() {
     /** Settings › Keyboard › Russian layout or Emoji key changed: the language key beside space, or the
      * bottom row's emoji key, comes or goes, so the keys are built again, at once unless a dictation is
      * running (its bar stays until it ends; the next time the keyboard opens has them). A key's own
-     * choice changes no keys, only their labels. */
-    private fun relayout() {
+     * choice changes no keys, only their labels. [keepWord]: the word being typed stays (the field is the
+     * same and only the strip changed). */
+    private fun relayout(keepWord: Boolean = false) {
         val old = view ?: return
         if (capture.phase != SpeechPhase.Idle) return
         old.cancelGestures(); old.reset()
         setInputView(inputView())
-        if (isInputViewShown) { engine.configureTyping(); view?.status(capture.phase, idleHint()); viewing = true; watchClipboard() }
+        if (isInputViewShown) { engine.configureTyping(keepWord); view?.status(capture.phase, idleHint()); viewing = true; watchClipboard() }
+    }
+
+    /** Whether the strip is to have the suggestions' own line this time (Settings › Keyboard › Top row › Suggestions on
+     * their own line), as [suggestionsOwnLine] decides it for the field and the showing now. */
+    private fun ownLineWanted() = suggestionsOwnLine(setting = feedback.suggestionsOwnLine, tools = feedback.keyboardTools,
+        words = engine.suggestsWords, landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+        compact = hardwareStrip())
+    /** That choice, or what it depends on, changed under a shown or remembered view: the keys are built again as
+     * [relayout] does — the word being typed kept, for the field is the same — unless the strip already is as asked. */
+    private fun ownLineChanged() {
+        if (view?.ownLine == ownLineWanted()) return
+        relayout(keepWord = true)
     }
 
     /** The language key beside space (Settings › Keyboard › Russian layout): switch the keys between the

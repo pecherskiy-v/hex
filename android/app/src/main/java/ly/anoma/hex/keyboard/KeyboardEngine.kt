@@ -101,6 +101,10 @@ internal class KeyboardEngine(
     private val learnWord: ((String, String) -> Unit)? = null,
     /** A word left as typed, by the model's language: counted on this phone, so one typed often joins the word suggestions. */
     private val countWord: ((String, String) -> Unit)? = null,
+    /** Settings › Keyboard › Top row › Suggestions on their own line, as the showing strip was built: the suggestions have
+     * their line above the tools', so next words never give way to the tools — neither in an empty field nor after a
+     * sentence with Labs › Keyboard › Keyboard tools between words. */
+    private val ownLine: () -> Boolean = { false },
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -330,6 +334,9 @@ internal class KeyboardEngine(
     // The current field's FieldTyping, which decides with Word suggestions whether the strip shows words.
     private var fieldTyping: FieldTyping? = null
     private fun strip(slots: List<Suggestion>) = surface?.suggestions(WordSuggestions.shown(feedback.wordSuggestions, fieldTyping, slots))
+    /** Whether this field may show word suggestions — Settings › Keyboard › Word suggestions on, and a field that reads
+     * words, not a password, email or address one: the strip keeps its suggestions line only where words can come. */
+    val suggestsWords get() = fieldTyping?.let { WordSuggestions.allowed(feedback.wordSuggestions, it) } == true
 
     @JvmOverloads
     fun startInput(attribute: EditorInfo, keepState: Boolean = false) {
@@ -728,8 +735,7 @@ internal class KeyboardEngine(
     private fun showPredictions(before: String?) {
         val w = word
         showStrip(if (w != null && before != null && !symbols && canEndWord() &&
-            !(feedback.keyboardTools && KeyboardTools.showsInEmptyField(before) { afterOnce() }) &&
-            !KeyboardTools.showsAfterSentence(feedback.toolsBetweenWords, before))
+            !KeyboardTools.nextWordsYield(ownLine(), feedback.keyboardTools, feedback.toolsBetweenWords, before) { afterOnce() })
             w.predictions(before, capitalize = capsWanted()).map { shown(Suggestion(it, Suggestion.Kind.Next)) } else emptyList())
     }
 

@@ -120,6 +120,9 @@ internal object KeyboardMetrics {
     const val ROW1_REACH = 2f
     /** Where the strip's words and the Hex mark centre, from its top (Gboard's mic: 21.7 dp). */
     const val STRIP_CENTER = 21.7f
+    /** The suggestions' own line above the strip (Settings › Keyboard › Top row › Suggestions on their own line): its
+     * words are the strip's own, 30 dp tall, so the line is 40 with the strip's room above and below them. */
+    const val SUGGEST_ROW = 40f
     const val ROW = 58.9f
     const val KEY_HEIGHT = 47f
     /** Under row 4's cell, above the system's bar: with half a row gap it is Gboard's 12.2 dp. */

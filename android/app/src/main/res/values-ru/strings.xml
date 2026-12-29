@@ -193,6 +193,10 @@
     <string name="settings_top_row">Верхняя строка</string>
     <string name="settings_top_row_detail">Кнопки над клавишами: показать, скрыть и поменять порядок</string>
     <string name="top_row_note">Кнопки появляются в полосе подсказок, когда ей больше нечего показать</string>
+    <!-- Настройки › Клавиатура › Верхняя строка › Подсказки отдельной строкой: вторая строка полосы и слова страницы, пока она включена. -->
+    <string name="top_row_note_own_line">Кнопки занимают собственную строку под подсказками и остаются на ней, пока вы печатаете</string>
+    <string name="top_row_suggestions_own_line">Подсказки отдельной строкой</string>
+    <string name="top_row_suggestions_own_line_note">Подсказки слов показываются строкой над инструментами, и кнопки остаются на месте, пока вы печатаете</string>
     <string name="top_row_menu_key">Кнопка «Меню Hex»</string>
     <string name="top_row_menu_key_note">Кнопка «Меню Hex ›» в верхней строке. Если она скрыта, меню открывается удержанием Enter</string>
     <string name="top_row_menu_icon">Только значок</string>
@@ -314,6 +318,7 @@
     <string name="local_currency_detail">Валюта вашего региона на странице ?123 и при удержании d — вместо $</string>
     <string name="tools_between_words">Инструменты клавиатуры между словами</string>
     <string name="tools_between_words_detail">После конца предложения панель показывает инструменты верхней строки вместо слов для начала следующего, а кнопка в начале панели меняет подсказки на инструменты. При вводе слова возвращаются.</string>
+    <string name="tools_between_words_own_line">При включённых «Подсказках отдельной строкой» (Верхняя строка) инструменты всегда стоят своей строкой под подсказками, поэтому это уже ни на что не влияет</string>
     <string name="smart_quotes">Типографские кавычки</string>
     <string name="smart_quotes_detail">Вместо \' и \" вводит ’ ‘ “ ”</string>
     <string name="swipe_delete_letters">Удалять слова, набранные жестом, по буквам</string>

@@ -122,6 +122,14 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var toolsBetweenWords: Boolean
         get() = prefs.getBoolean(TOOLS_BETWEEN_WORDS, false)
         set(value) { prefs.edit().putBoolean(TOOLS_BETWEEN_WORDS, value).apply() }
+    /** Settings › Keyboard › Top row › Suggestions on their own line: the strip has a line above its own for the word
+     * suggestions and Android's inline chips, and the tools, the Hex key and the menu key keep the line below while a
+     * word is typed. On by default; off, the suggestions and the tools share the one line, as they always did. Nothing
+     * comes of it with Keyboard tools off, Word suggestions off, in a field without suggestions, turned or in the strip
+     * without keys: the strip is then the one line it always was ([ly.anoma.hex.keyboard.suggestionsOwnLine]). */
+    var suggestionsOwnLine: Boolean
+        get() = prefs.getBoolean(SUGGESTIONS_OWN_LINE, true)
+        set(value) { prefs.edit().putBoolean(SUGGESTIONS_OWN_LINE, value).apply() }
     /** Labs › Keyboard › Smart quotes: typographic ’ ‘ “ ” for the quote keys, suggestions and
      * dictation, off by default. */
     var smartQuotes: Boolean
@@ -553,6 +561,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val EMOJI_FAVOURITES = "emojiFavourites"
         const val PINNED_EMOJI = "pinnedEmoji"
         const val TOOLS_BETWEEN_WORDS = "toolsBetweenWords"
+        const val SUGGESTIONS_OWN_LINE = "suggestionsOwnLine"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"
         const val DELETE_WORDS = "deleteWords"

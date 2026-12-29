@@ -195,6 +195,10 @@
     <string name="keyboard_tools_detail">Emoji, Einfügen, Einstellungen und Rückgängig in der Vorschlagsleiste</string>
     <string name="tools_between_words">Tastaturwerkzeuge zwischen Wörtern</string>
     <string name="tools_between_words_detail">Mit eingeschalteten Tastaturwerkzeugen erscheinen die Werkzeuge nach dem Ende eines Satzes statt Wörtern für den nächsten, und eine Taste am Anfang der Leiste tauscht die nächsten Wörter gegen die Werkzeuge. Beim Tippen kommen die Wörter zurück.</string>
+    <string name="tools_between_words_own_line">Mit „Vorschläge in einer eigenen Zeile“ (Obere Zeile) haben die Werkzeuge immer ihre Zeile unter den Vorschlägen; das hier hat dann nichts mehr zu tun</string>
+    <string name="top_row_note_own_line">Die Tasten haben eine eigene Zeile unter den Vorschlägen und bleiben dort beim Tippen</string>
+    <string name="top_row_suggestions_own_line">Vorschläge in einer eigenen Zeile</string>
+    <string name="top_row_suggestions_own_line_note">Wortvorschläge stehen in einer Zeile über den Werkzeugen, die beim Tippen an ihrem Platz bleiben</string>
     <string name="smart_quotes">Typografische Anführungszeichen</string>
     <string name="smart_quotes_detail">Tippt ’ ‘ “ ” für \' und \"</string>
     <string name="swipe_delete_letters">Gewischte Wörter buchstabenweise löschen</string>

@@ -427,6 +427,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val emojiSearch = kept.emojiSearch
     val emojiFavourites = kept.emojiFavourites
     val toolsBetweenWords = kept.toolsBetweenWords
+    // Settings › Keyboard › Top row › Suggestions on their own line: with Keyboard tools on, the strip's suggestions
+    // have a line of their own and the tools keep theirs, so the lab below has nothing left to do.
+    val suggestionsOwnLine = kept.suggestionsOwnLine
+    val ownLine = suggestionsOwnLine && keyboardTools
     val clipboardHistory = kept.clipboardHistory
     val offerCopied = kept.offerCopied
     val smartQuotes = kept.smartQuotes
@@ -1410,9 +1414,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Toggle(stringResource(R.string.emoji_favourites), stringResource(R.string.emoji_favourites_detail),
                                     emojiFavourites, noteLines = Int.MAX_VALUE) { typing.emojiFavourites = it }
                                 Rule()
-                                // Labs › Keyboard › Keyboard tools between words: off, the strip is as before.
-                                Toggle(stringResource(R.string.tools_between_words), stringResource(R.string.tools_between_words_detail),
-                                    toolsBetweenWords, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
+                                // Labs › Keyboard › Keyboard tools between words: off, the strip is as before. With the suggestions
+                                // on their own line (Top row) the tools always have their line, so the lab has nothing left to do.
+                                Toggle(stringResource(R.string.tools_between_words),
+                                    stringResource(if (ownLine) R.string.tools_between_words_own_line else R.string.tools_between_words_detail),
+                                    toolsBetweenWords, enabled = !ownLine, noteLines = Int.MAX_VALUE) { typing.toolsBetweenWords = it }
                                 Rule()
                                 Toggle(stringResource(R.string.smart_quotes), stringResource(R.string.smart_quotes_detail),
                                     smartQuotes) { typing.smartQuotes = it }
@@ -1581,13 +1587,20 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     // Settings › Оформление › Top row: the strip's buttons, each shown or hidden and moved up
                     // and down, and the row's end. The strip shows the buttons only while it is free.
                     Page.TopRow -> PagePart {
-                        Label(stringResource(R.string.top_row_note), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Label(stringResource(if (ownLine) R.string.top_row_note_own_line else R.string.top_row_note),
+                            muted = true, size = 14, lines = Int.MAX_VALUE)
                         // Keyboard tools (upstream Hex's Labs switch, off by default there) is this row's own switch:
                         // off, no tool button shows and the rows below wait as they are.
                         Card {
                             Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail), keyboardTools) {
                                 typing.keyboardTools = it
                             }
+                            // Suggestions on their own line: the strip has a line above this row's for the word suggestions,
+                            // kept for the whole field, and the buttons below stay in sight while a word is typed. It is
+                            // the tools' line that line saves, so with the tools off the switch waits.
+                            Rule()
+                            Toggle(stringResource(R.string.top_row_suggestions_own_line), stringResource(R.string.top_row_suggestions_own_line_note),
+                                suggestionsOwnLine, enabled = keyboardTools) { typing.suggestionsOwnLine = it }
                         }
                         Card {
                             Toggle(stringResource(R.string.top_row_menu_key), stringResource(R.string.top_row_menu_key_note), topRowMenuKey) {
@@ -1866,6 +1879,7 @@ private class KeptSettings(speech: SpeechPreferences, typing: TypingPreferences)
     val emojiSearch = typing.emojiSearch
     val emojiFavourites = typing.emojiFavourites
     val toolsBetweenWords = typing.toolsBetweenWords
+    val suggestionsOwnLine = typing.suggestionsOwnLine
     val clipboardHistory = typing.clipboardHistory
     val offerCopied = typing.offerCopied
     val smartQuotes = typing.smartQuotes
