@@ -878,6 +878,78 @@ mod tests {
         assert!(SWIFT.contains(&format!("\"{TEST_BUNDLE_ID}\"")));
     }
 
+    /// `source` minus its comments, so a comment may name what the code
+    /// must not call. Covers `//` (and `///`) lines and nested `/* */`
+    /// blocks; a `//` inside a string literal stays.
+    fn swift_code(source: &str) -> String {
+        let mut code = String::with_capacity(source.len());
+        let mut chars = source.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => {
+                    code.push(c);
+                    while let Some(d) = chars.next() {
+                        code.push(d);
+                        if d == '\\' {
+                            if let Some(escaped) = chars.next() {
+                                code.push(escaped);
+                            }
+                        } else if d == '"' {
+                            break;
+                        }
+                    }
+                }
+                '/' if chars.peek() == Some(&'/') => {
+                    for d in chars.by_ref() {
+                        if d == '\n' {
+                            code.push('\n');
+                            break;
+                        }
+                    }
+                }
+                '/' if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    let mut depth = 1;
+                    while depth > 0 {
+                        match chars.next() {
+                            Some('/') if chars.peek() == Some(&'*') => {
+                                chars.next();
+                                depth += 1;
+                            }
+                            Some('*') if chars.peek() == Some(&'/') => {
+                                chars.next();
+                                depth -= 1;
+                            }
+                            Some('\n') => code.push('\n'),
+                            Some(_) => {}
+                            None => break,
+                        }
+                    }
+                }
+                _ => code.push(c),
+            }
+        }
+        code
+    }
+
+    /// HexInput reads its socket with Darwin.read, which returns whatever
+    /// has arrived: FileHandle.read(upToCount:) blocks on a socket until
+    /// the whole count has arrived or EOF, so Hex's short lines would never
+    /// reach the controller and the commit would get no ack.
+    #[test]
+    fn hex_input_reads_socket_lines_as_they_arrive() {
+        const SWIFT: &str = include_str!("../../app/HexInput/main.swift");
+        let code = swift_code(SWIFT);
+        assert!(
+            !code.contains("read(upToCount:"),
+            "main.swift calls FileHandle.read(upToCount:), which waits on a socket for the whole count or EOF"
+        );
+        assert!(
+            code.contains("Darwin.read("),
+            "main.swift no longer reads the socket with Darwin.read"
+        );
+    }
+
     #[test]
     fn a_client_off_the_protocol_drops_the_connection() {
         let path = test_path("protocol");
