@@ -42,6 +42,8 @@ pub(crate) mod speech_detector;
 pub(crate) mod stream;
 pub(crate) mod stream_tuning;
 pub(crate) mod subtitle_credits;
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+pub(crate) mod tiny_asr;
 pub(crate) mod transcript;
 
 #[cfg(target_os = "macos")]
@@ -58,6 +60,8 @@ use crate::transcription::models::TranscriptionModelId;
 use crate::transcription::models::{
     ModelRuntime, TranscriptionModelId, TranscriptionSelection, validate,
 };
+#[cfg(target_os = "macos")]
+use crate::transcription::tiny_asr::TinyAsr;
 pub use crate::transcription::transcript::Heard;
 #[cfg(target_os = "macos")]
 pub use crate::transcription::transcript::{Transcript, TranscriptSegment};
@@ -88,6 +92,7 @@ pub enum Transcriber {
     Gguf(Box<Parakeet>),
     AppleSpeech(AppleSpeech),
     NetworkServer(Box<network_asr::NetworkAsr>),
+    TinyAsr(Box<TinyAsr>),
 }
 
 #[cfg(target_os = "macos")]
@@ -112,6 +117,7 @@ impl Transcriber {
             ModelRuntime::NetworkServer => network_asr::NetworkAsr::load(selection)
                 .map(Box::new)
                 .map(Self::NetworkServer),
+            ModelRuntime::TinyAsr(_) => TinyAsr::load(selection).map(Box::new).map(Self::TinyAsr),
         }
     }
 
@@ -120,14 +126,17 @@ impl Transcriber {
             Self::Gguf(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
             Self::NetworkServer(model) => &model.selection == selection,
+            Self::TinyAsr(model) => model.selection() == selection,
         }
     }
 
     /// Brings an idle GGUF model's weights back before audio arrives (see
-    /// [`Parakeet::prewarm`]). Apple Speech has no weights of Hex's to warm.
+    /// [`Parakeet::prewarm`]), and starts TinyASR's threads. Apple Speech and
+    /// the network client have no weights of Hex's to warm.
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
+            Self::TinyAsr(model) => model.prewarm(),
             Self::AppleSpeech(_) | Self::NetworkServer(_) => Ok(()),
         }
     }
@@ -151,6 +160,8 @@ impl Transcriber {
             Self::NetworkServer(model) => {
                 model.transcribe(&samples).map(|result| result.text.into())
             }
+            // Its own VAD tells speech from silence; no padding of Hex's.
+            Self::TinyAsr(model) => model.transcribe_with_language(&samples),
         }
     }
 
@@ -164,6 +175,7 @@ impl Transcriber {
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
             Self::NetworkServer(model) => model.transcribe(&samples),
+            Self::TinyAsr(model) => model.transcribe_timed(&samples),
         }
     }
 
@@ -181,6 +193,7 @@ impl Transcriber {
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
             Self::NetworkServer(model) => model.transcribe(&samples),
+            Self::TinyAsr(model) => model.transcribe_segments_in(&samples, language),
         }
     }
 
@@ -195,16 +208,18 @@ impl Transcriber {
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
             Self::NetworkServer(model) => model.transcribe(&samples),
+            Self::TinyAsr(model) => model.transcribe_timed(&samples),
         }
     }
 
     /// The finest native timings this backend gives: Apple Speech segments,
-    /// and a GGUF model what its metadata advertises.
+    /// a GGUF model what its metadata advertises, TinyASR every word.
     pub fn timestamps(&self) -> crate::transcription::transcript::TimestampLevel {
         match self {
             Self::Gguf(model) => model.timestamps(),
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
             Self::NetworkServer(_) => crate::transcription::transcript::TimestampLevel::None,
+            Self::TinyAsr(model) => model.timestamps(),
         }
     }
 }
@@ -254,6 +269,7 @@ impl WarmTranscriber {
             Some(Transcriber::Gguf(model)) => model.model_id(),
             Some(Transcriber::AppleSpeech(_)) => Some(TranscriptionModelId::AppleSpeech),
             Some(Transcriber::NetworkServer(model)) => Some(model.selection.model),
+            Some(Transcriber::TinyAsr(_)) => Some(TranscriptionModelId::TinyAsr),
             None => None,
         }
     }
@@ -266,10 +282,22 @@ impl WarmTranscriber {
         }
     }
 
+    /// The selection of a warm model whose weights Hex loaded itself, to
+    /// unload and reload it: a GGUF model's or TinyASR's. Apple Speech and the
+    /// network client hold nothing to free.
+    pub(crate) fn loaded_selection(&self) -> Option<&TranscriptionSelection> {
+        match &self.active {
+            Some(Transcriber::Gguf(model)) => model.selection(),
+            Some(Transcriber::TinyAsr(model)) => Some(model.selection()),
+            _ => None,
+        }
+    }
+
     /// The selected engine, including a network client without model weights.
     pub(crate) fn held_selection(&self) -> Option<&TranscriptionSelection> {
         match &self.active {
             Some(Transcriber::NetworkServer(model)) => Some(&model.selection),
+            Some(Transcriber::TinyAsr(model)) => Some(model.selection()),
             _ => self.gguf_selection(),
         }
     }
@@ -279,6 +307,7 @@ impl WarmTranscriber {
     pub(crate) fn stream_trailing_silence(&self) -> usize {
         match &self.active {
             Some(Transcriber::Gguf(model)) => trailing_silence_samples(model.model_id()),
+            // TinyASR ends its sentences on its own VAD and end-of-turn head.
             _ => 0,
         }
     }
@@ -302,12 +331,15 @@ impl WarmTranscriber {
         }
     }
 
-    /// Stream options of the warm model, when it can stream on its device.
-    pub(crate) fn stream_options(&self) -> Option<&transcribe_cpp::StreamOptions> {
+    /// Whether a live stream can open on the warm model as loaded: a GGUF
+    /// model whose probe passed on its device, a network server that
+    /// streams, or TinyASR, which always streams on the CPU.
+    pub(crate) fn can_stream(&self) -> bool {
         match &self.active {
-            Some(Transcriber::Gguf(model)) => model.stream_options(),
-            Some(Transcriber::NetworkServer(model)) => model.stream_options(),
-            _ => None,
+            Some(Transcriber::Gguf(model)) => model.stream_options().is_some(),
+            Some(Transcriber::NetworkServer(model)) => model.stream_options().is_some(),
+            Some(Transcriber::TinyAsr(_)) => true,
+            _ => false,
         }
     }
 
@@ -315,6 +347,7 @@ impl WarmTranscriber {
     pub(crate) fn supports_streaming(&self) -> bool {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.supports_streaming(),
+            Some(Transcriber::TinyAsr(_)) => true,
             _ => false,
         }
     }
@@ -332,16 +365,23 @@ impl WarmTranscriber {
 
     pub(crate) fn with_live<R>(
         &mut self,
-        stream_options: &transcribe_cpp::StreamOptions,
         cancel: &transcribe_cpp::CancelToken,
         drive: impl FnOnce(&mut dyn engine::streaming::StreamFeed, engine::streaming::LiveOptions) -> R,
     ) -> transcribe_cpp::Result<R> {
         let policy = engine::streaming::LiveOptions::for_model(self);
         match &mut self.active {
             Some(Transcriber::Gguf(model)) => {
-                model.with_stream(stream_options, cancel, |stream| drive(stream, policy))
+                // The engine asks `can_stream` first; a missing geometry here
+                // means the probe never passed on this device.
+                let options = model.stream_options().cloned().ok_or_else(|| {
+                    transcribe_cpp::Error::NotImplemented(
+                        "the active transcriber cannot stream".into(),
+                    )
+                })?;
+                model.with_stream(&options, cancel, |stream| drive(stream, policy))
             }
             Some(Transcriber::NetworkServer(model)) => model.with_live(cancel, drive),
+            Some(Transcriber::TinyAsr(model)) => model.with_live(cancel, policy, drive),
             _ => Err(transcribe_cpp::Error::NotImplemented(
                 "the active transcriber cannot stream".into(),
             )),

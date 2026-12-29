@@ -1,4 +1,5 @@
-//! The thread that owns the loaded GGUF model and runs all of its inference.
+//! The thread that owns the loaded speech model (a GGUF model, TinyASR, or a
+//! network client) and runs all of its inference.
 //!
 //! A capture that the model can stream is fed while the shortcut is held, so
 //! release only decodes the last second or two of audio. Every finish carries
@@ -1391,13 +1392,10 @@ impl Worker {
         commands: &Receiver<Command>,
         next: &mut VecDeque<Command>,
     ) {
-        let options = self
-            .model()
-            .and_then(|model| model.stream_options().cloned());
-        let Some(options) = options else {
+        if !self.model().is_some_and(|model| model.can_stream()) {
             let loaded = self.slot.model().is_some();
             let model_streams = self.slot.model().and_then(|model| {
-                let selection = model.gguf_selection()?;
+                let selection = model.held_selection()?;
                 Some(slot::streams_somewhere(model, selection))
             });
             match loaded {
@@ -1423,7 +1421,7 @@ impl Worker {
             return;
         };
         let mut closing_mark = false;
-        let ended = model.with_live(&options, cancel, |stream, policy| {
+        let ended = model.with_live(cancel, |stream, policy| {
             closing_mark = policy.closing_mark;
             let mut capped = PauseCap::new(stream, policy.trailing_silence)
                 .ignoring_head(head_ignored)
@@ -1511,17 +1509,14 @@ impl Worker {
         if cancel.is_cancelled() {
             return;
         }
-        let options = self
-            .model()
-            .and_then(|model| model.stream_options().cloned());
-        let Some(options) = options else {
+        if !self.model().is_some_and(|model| model.can_stream()) {
             return;
-        };
+        }
         self.running.enter(cancel);
         let Some(model) = self.slot.model_mut() else {
             return;
         };
-        let ended = model.with_live(&options, cancel, |stream, _policy| {
+        let ended = model.with_live(cancel, |stream, _policy| {
             drive_yielding(id, stream, commands, yielding, next)
         });
         match ended {

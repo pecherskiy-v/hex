@@ -10,6 +10,7 @@ upstream's own documentation applies to everything else.
 - [Network server](network-server.md): a remote ASR engine behind Labs, with
   live streaming and an installed-local fallback.
 - [Speech models: GigaAM-Dev and GigaAM-Dev 10K](#speech-models-gigaam-dev-and-gigaam-dev-10k)
+- [Speech model: TinyASR](#speech-model-tinyasr)
 - [Labs › Quick layout switch (macOS)](#labs--quick-layout-switch-macos)
 - [Labs › Home Assistant commands (macOS)](#labs--home-assistant-commands-macos)
 - [Labs › Live typing on macOS](#labs--live-typing-on-macos)
@@ -47,6 +48,33 @@ experimental). Hex downloads the Q8_0 conversions from
 transcribe.cpp 0.6.0 carries the v4 Zapformer conversion, so both transcribe;
 `hex transcribe --model gigaam_dev file.wav` and
 `hex transcribe --model gigaam_dev_10k file.wav` select them by id.
+
+## Speech model: TinyASR
+
+The desktop catalog also lists **TinyASR**, Telegram's small on-device
+recognizer ([TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR),
+Apache-2.0): one 33 MB gzip-packed int4 Zipformer2 transducer with its
+end-of-turn head for Russian, English and Ukrainian, run by the engine's own
+Rust sources ([dkaraush/tinyasr](https://github.com/dkaraush/tinyasr),
+Apache-2.0, kept unchanged at `crates/tinyasr`) on the CPU, with the Silero
+VAD it needs (MIT) embedded in the app. Hex downloads the archive as
+published and unpacks it in memory when the model loads.
+
+It is the fork's smallest model that **writes while you talk**: its live
+stream runs on the CPU with no GPU rule and no load probe, so Labs › Live
+text, Live typing and `/streams` show its words while the shortcut is held
+(the streaming pass first, corrected by the full-context re-decode at every
+short pause), and release only ends the last sentence; a stream that fails,
+stalls or hears nothing falls back to the whole clip, as every model does.
+One language per run, taken from the setting: Auto is not offered (it never
+detects a language), and a caller that hands it Auto runs Russian. With the
+vocabulary boost on, its beam search biases toward the terms as context
+phrases (as Parakeet's bias does, so Words on screen applies); every word
+carries its own time, so meetings and `hex transcribe --model tinyasr
+file.wav` give word timings. It uses up to four performance cores. Not timed
+or measured in Hex: no speed figure and no error rate in the picker.
+`hex model install tinyasr` downloads it; Delete removes the archive, its
+receipt and any partial download, as for every model.
 
 ## Labs › Quick layout switch (macOS)
 

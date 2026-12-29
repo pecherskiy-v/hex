@@ -3,6 +3,8 @@
 crates/capture/src/autocrop.rs 1785
 crates/capture/src/capture.rs 1999
 crates/router/src/routing/jev.rs 1873
+crates/tinyasr/src/kernels.rs 5412
+crates/tinyasr/src/model.rs 2714
 ios/HEXShared/DotScope.swift 1750
 src/capture_host.rs 1934
 src/meeting/query.rs 2265

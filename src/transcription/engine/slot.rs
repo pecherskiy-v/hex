@@ -57,15 +57,16 @@ impl ModelSlot {
         }
     }
 
-    /// Unloads a loaded GGUF model, freeing its memory while remembering its
-    /// selection and streaming capability to reload. Apple Speech stays loaded
-    /// because it holds no model weights of Hex's.
+    /// Unloads a loaded model that holds weights Hex loaded itself (a GGUF
+    /// model, or TinyASR), freeing its memory while remembering its selection
+    /// and streaming capability to reload. Apple Speech and the network client
+    /// stay loaded because they hold no model weights of Hex's.
     pub(super) fn park(&mut self) -> Option<TranscriptionSelection> {
         let Self::Loaded(model) = self else {
             return None;
         };
-        let selection = model.gguf_selection()?.clone();
-        let streams = model.stream_options().is_some();
+        let selection = model.loaded_selection()?.clone();
+        let streams = model.can_stream();
         let model_streams = streams_somewhere(model, &selection);
         *self = Self::Parked {
             selection: selection.clone(),
@@ -106,7 +107,7 @@ impl ModelSlot {
                 HeldState::Loaded {
                     selection,
                     backend,
-                    streams: model.stream_options().is_some(),
+                    streams: model.can_stream(),
                     model_streams,
                 }
             }
@@ -125,13 +126,15 @@ impl ModelSlot {
 }
 
 /// Whether `model`'s catalog entry lets it stream. An imported model's entry
-/// never claims to, but its GGUF decides once it loads, so it counts here.
+/// never claims to, but its GGUF decides once it loads, so it counts here;
+/// TinyASR's streams on the CPU whatever the device.
 fn defined_to_stream(model: TranscriptionModelId) -> bool {
     matches!(model, TranscriptionModelId::Custom(_)) || definition(model).streams
 }
 
 /// Whether a loaded model can stream on some device: its catalog entry allows
-/// it and its GGUF's family streams (Qwen3-ASR's does not, issue 3121).
+/// it and its GGUF's family streams (Qwen3-ASR's does not, issue 3121), or it
+/// is TinyASR, which streams wherever it loads.
 pub(super) fn streams_somewhere(model: &Model, selection: &TranscriptionSelection) -> bool {
     defined_to_stream(selection.model) && model.supports_streaming()
 }
@@ -275,6 +278,24 @@ mod tests {
             failed.stream_refusal(),
             Some("no streaming speech model is loaded")
         );
+    }
+
+    /// TinyASR streams on the CPU, so a parked selection claims streaming
+    /// with no GPU or load probe to wait for, and counts as held.
+    #[test]
+    fn a_parked_tinyasr_selection_streams_without_a_gpu() {
+        let tinyasr = TranscriptionSelection {
+            model: TranscriptionModelId::TinyAsr,
+            language: "ru".into(),
+        };
+        let parked = ModelSlot::parked(tinyasr.clone()).snapshot();
+        assert!(parked.holds(&tinyasr));
+        assert_eq!(parked.selection(), Some(tinyasr.clone()));
+        assert!(parked.backend().is_none());
+        assert!(parked.streams());
+        assert_eq!(parked.stream_refusal(), None);
+        // The catalog says so too, before anything loads.
+        assert!(definition(TranscriptionModelId::TinyAsr).streams);
     }
 
     #[test]

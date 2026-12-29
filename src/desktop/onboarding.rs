@@ -1495,7 +1495,7 @@ mod tests {
         let ModelRuntime::Gguf(artifact) = &models::definition(fallback.model).runtime else {
             panic!("the fallback is a download");
         };
-        let path = directory.join(artifact.local_name());
+        let path = directory.join(models::PinnedFile::local_name(artifact.as_ref()));
         fs::File::create(&path)
             .unwrap()
             .set_len(artifact.bytes)

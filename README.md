@@ -192,6 +192,8 @@ Hex RU is a Russian-first fork of Hex. What it adds:
 - Fast keyboard layout switch on a shortcut you record (e.g. Shift+Caps Lock),
   remembering the layout per app (Labs).
 - Network ASR on a home PC (Fluid Speech Pro), local fallback when away.
+- TinyASR speech model: very small (33 MB), Russian, English and Ukrainian,
+  writes while you talk on the CPU, no GPU needed.
 - Details, settings keys and checks: [`docs/hex-ru.md`](docs/hex-ru.md) and
   [`docs/network-server.md`](docs/network-server.md).
 
@@ -244,6 +246,8 @@ Hex RU — русская версия Hex. Что добавлено:
 - Быстрое переключение раскладки по записанному сочетанию (например Shift+Caps Lock)
   с памятью раскладки по приложениям (Лаборатория).
 - Распознавание на домашнем ПК (Fluid Speech Pro), вне дома — на самом Mac.
+- Модель распознавания TinyASR: очень маленькая (33 МБ), русский, английский
+  и украинский, пишет текст по ходу речи на процессоре, без GPU.
 - Подробности, ключи настроек и проверки: [`docs/hex-ru.md`](docs/hex-ru.md) и
   [`docs/network-server.md`](docs/network-server.md).
 

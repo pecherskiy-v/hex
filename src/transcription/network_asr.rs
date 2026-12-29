@@ -157,11 +157,10 @@ impl NetworkAsr {
             &mut self.fallback
         };
         model.refresh_stream();
-        let options = model
-            .stream_options()
-            .cloned()
-            .ok_or_else(|| fail("The local fallback cannot stream on its device"))?;
-        let result = model.with_live(&options, cancel, drive);
+        if !model.can_stream() {
+            return Err(fail("The local fallback cannot stream on its device"));
+        }
+        let result = model.with_live(cancel, drive);
         self.last_fallback = Some(Instant::now());
         result
     }

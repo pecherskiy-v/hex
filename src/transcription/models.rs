@@ -17,7 +17,7 @@ use super::artifacts::{PARAKEET_V3_LANGUAGES, QWEN_LANGUAGES};
 pub use super::custom_models::CustomModelId;
 pub use super::definitions::{
     AUTO_LANGUAGE, AutoLanguages, GgufArtifact, MODELS, ModelDefinition, ModelRef, ModelRuntime,
-    VocabularyUse,
+    PinnedFile, VocabularyUse,
 };
 pub use super::languages::{LANGUAGES, language_name, menu_order};
 pub(crate) use super::model_benchmarks::most_accurate_is_comparable;
@@ -53,6 +53,7 @@ pub enum TranscriptionModelId {
     NbWhisperMedium,
     KbWhisperMedium,
     GraniteSpeech5,
+    TinyAsr,
     AppleSpeech,
     NetworkServer,
     Custom(CustomModelId),
@@ -97,6 +98,7 @@ impl TranscriptionModelId {
             Self::NbWhisperMedium => "nb_whisper_medium",
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
+            Self::TinyAsr => "tinyasr",
             Self::AppleSpeech => "apple_speech",
             Self::NetworkServer => "network_server",
             Self::Custom(id) => id.as_str(),
@@ -146,6 +148,7 @@ impl FromStr for TranscriptionModelId {
             "nb_whisper_medium" => Ok(Self::NbWhisperMedium),
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
+            "tinyasr" => Ok(Self::TinyAsr),
             "apple_speech" => Ok(Self::AppleSpeech),
             "network_server" => Ok(Self::NetworkServer),
             _ => CustomModelId::parse(value)
@@ -483,7 +486,7 @@ pub fn max_audio_chunk_samples(architecture: &str, max_audio_ms: i64) -> Option<
 }
 
 pub fn model_path(model: &ModelDefinition) -> Result<PathBuf> {
-    let ModelRuntime::Gguf(artifact) = &model.runtime else {
+    let Some(artifact) = pinned_file(&model.runtime) else {
         bail!("{} is managed by macOS and has no model path", model.name);
     };
     let managed = models_dir()?.join(artifact.local_name());
@@ -496,6 +499,16 @@ pub fn model_path(model: &ModelDefinition) -> Result<PathBuf> {
         return Ok(found);
     }
     Ok(managed)
+}
+
+/// The file Hex downloads for `runtime`, when it has one: a GGUF model's or
+/// TinyASR's archive.
+pub(crate) fn pinned_file(runtime: &ModelRuntime) -> Option<&dyn PinnedFile> {
+    match runtime {
+        ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
+        ModelRuntime::TinyAsr(artifact) => Some(artifact.as_ref()),
+        ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => None,
+    }
 }
 
 /// Whether `model` runs from a file another app downloaded (Delete forgets it).
@@ -512,15 +525,20 @@ fn in_place(path: &Path) -> bool {
 pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
     #[cfg(not(target_os = "macos"))]
     let _ = language;
+    if let Some(artifact) = pinned_file(&model.runtime) {
+        return model_path(model)
+            .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes()))
+            .unwrap_or(false);
+    }
     match &model.runtime {
-        ModelRuntime::Gguf(artifact) => model_path(model)
-            .and_then(|path| Ok(fs::metadata(path)?.len() == artifact.bytes))
-            .unwrap_or(false),
         ModelRuntime::NetworkServer => true,
         #[cfg(target_os = "macos")]
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
         ModelRuntime::AppleSpeech => false,
+        ModelRuntime::Gguf(_) | ModelRuntime::TinyAsr(_) => {
+            unreachable!("a runtime with a pinned file is installed by its size")
+        }
     }
 }
 
@@ -578,7 +596,7 @@ pub fn remove_installed(model: &ModelDefinition) -> Result<()> {
     if let TranscriptionModelId::Custom(id) = model.id {
         return super::custom_models::remove(id);
     }
-    if !model.runtime.is_gguf() {
+    if !model.runtime.downloads_a_file() {
         bail!("{} is managed by macOS and cannot be deleted", model.name);
     }
     let path = model_path(model)?;
@@ -617,7 +635,7 @@ pub(crate) fn remove_installed_at_with(
     for file in [
         path.to_path_buf(),
         verification_receipt_path(path),
-        path.with_extension("gguf.partial"),
+        partial_path(path),
     ] {
         if !file.exists() {
             continue;
@@ -708,13 +726,13 @@ fn lock_downloads(directory: &Path, canceled: &AtomicBool, waiting: impl Fn()) -
 }
 
 fn verification_receipt_matches(path: &Path, model: &ModelDefinition) -> bool {
-    let ModelRuntime::Gguf(artifact) = &model.runtime else {
+    let Some(artifact) = pinned_file(&model.runtime) else {
         return false;
     };
     artifact_receipt_matches(path, artifact)
 }
 
-fn artifact_receipt_matches(path: &Path, artifact: &GgufArtifact) -> bool {
+fn artifact_receipt_matches(path: &Path, artifact: &dyn PinnedFile) -> bool {
     let Ok(metadata) = fs::metadata(path) else {
         return false;
     };
@@ -723,9 +741,9 @@ fn artifact_receipt_matches(path: &Path, artifact: &GgufArtifact) -> bool {
     else {
         return false;
     };
-    metadata.len() == artifact.bytes
-        && receipt.bytes == artifact.bytes
-        && receipt.sha256 == artifact.sha256
+    metadata.len() == artifact.bytes()
+        && receipt.bytes == artifact.bytes()
+        && receipt.sha256 == artifact.sha256()
         && modified_ns(&metadata).is_some_and(|modified| modified == receipt.modified_ns)
 }
 
@@ -750,7 +768,7 @@ pub fn download_with_stage_progress(
     downloaded_bytes: &AtomicU64,
     stage: &AtomicU8,
 ) -> Result<PathBuf> {
-    let ModelRuntime::Gguf(artifact) = &model.runtime else {
+    let Some(artifact) = pinned_file(&model.runtime) else {
         bail!("{} is installed and managed by macOS", model.name);
     };
     // An import has nothing to download: Hex checks its own copy. A catalog
@@ -758,7 +776,7 @@ pub fn download_with_stage_progress(
     let path = if model.id.is_custom() || model_path(model).is_ok_and(|path| in_place(&path)) {
         ModelPreparationStage::Verifying.store(stage);
         let path = verify_installed(model, canceled)?;
-        downloaded_bytes.store(artifact.bytes, Ordering::Relaxed);
+        downloaded_bytes.store(artifact.bytes(), Ordering::Relaxed);
         path
     } else {
         download_artifact(artifact, &model.name, canceled, downloaded_bytes, stage)?
@@ -797,7 +815,7 @@ pub fn speech_detector_installed() -> bool {
 }
 
 fn download_artifact(
-    artifact: &GgufArtifact,
+    artifact: &dyn PinnedFile,
     name: &str,
     canceled: &AtomicBool,
     downloaded_bytes: &AtomicU64,
@@ -808,26 +826,26 @@ fn download_artifact(
     let directory = models_dir()?;
     fs::create_dir_all(&directory)?;
     let destination = directory.join(artifact.local_name());
-    let partial = destination.with_extension("gguf.partial");
+    let partial = partial_path(&destination);
     // Another process may be writing this same partial file: its bytes are
     // this download's progress too, so waiting shows them instead of 0.
     let _lock = lock_downloads(&directory, canceled, || {
         if let Ok(metadata) = fs::metadata(&partial) {
-            downloaded_bytes.store(metadata.len().min(artifact.bytes), Ordering::Relaxed);
+            downloaded_bytes.store(metadata.len().min(artifact.bytes()), Ordering::Relaxed);
         }
     })?;
     check_canceled(canceled)?;
     delete_set_aside_in(&directory);
     if destination.exists() {
         if artifact_receipt_matches(&destination, artifact) {
-            downloaded_bytes.store(artifact.bytes, Ordering::Relaxed);
+            downloaded_bytes.store(artifact.bytes(), Ordering::Relaxed);
             return Ok(destination);
         }
         ModelPreparationStage::Verifying.store(stage);
         match verify_artifact(&destination, artifact, name, canceled) {
             Ok(()) => {
                 write_artifact_receipt(&destination, artifact)?;
-                downloaded_bytes.store(artifact.bytes, Ordering::Relaxed);
+                downloaded_bytes.store(artifact.bytes(), Ordering::Relaxed);
                 return Ok(destination);
             }
             Err(error) if canceled.load(Ordering::Relaxed) => return Err(error),
@@ -837,12 +855,12 @@ fn download_artifact(
         }
     }
     let mut partial_len = fs::metadata(&partial).ok().map(|metadata| metadata.len());
-    if partial_len > Some(artifact.bytes) {
+    if partial_len > Some(artifact.bytes()) {
         fs::remove_file(&partial)?;
         partial_len = None;
     }
     downloaded_bytes.store(partial_len.unwrap_or(0), Ordering::Relaxed);
-    if partial_len == Some(artifact.bytes) {
+    if partial_len == Some(artifact.bytes()) {
         match verify_and_promote_partial(
             &partial,
             &destination,
@@ -870,7 +888,7 @@ fn download_artifact(
         &crate::net::Download {
             url: &url,
             user_agent: &format!("hex/{}", crate::VERSION),
-            size: Some(artifact.bytes),
+            size: Some(artifact.bytes()),
             canceled: Some(canceled),
         },
         &partial,
@@ -910,7 +928,7 @@ fn verify_and_promote_partial(
     partial: &Path,
     destination: &Path,
     directory: &Path,
-    artifact: &GgufArtifact,
+    artifact: &dyn PinnedFile,
     name: &str,
     canceled: &AtomicBool,
     downloaded_bytes: &AtomicU64,
@@ -922,12 +940,33 @@ fn verify_and_promote_partial(
     replace_file(partial, destination)?;
     sync_directory(directory)?;
     write_artifact_receipt(destination, artifact)?;
-    downloaded_bytes.store(artifact.bytes, Ordering::Relaxed);
+    downloaded_bytes.store(artifact.bytes(), Ordering::Relaxed);
     Ok(())
 }
 
+/// The receipt of a full check beside `model_path`. A GGUF keeps its
+/// historical name, `<stem>.gguf.verified.json`; another file appends
+/// `.verified.json`.
 fn verification_receipt_path(model_path: &Path) -> PathBuf {
-    model_path.with_extension("gguf.verified.json")
+    sidecar_path(model_path, "verified.json")
+}
+
+/// The half-finished download beside `path`, which a retry resumes and
+/// Delete removes. A GGUF keeps its historical `<stem>.gguf.partial`.
+pub(crate) fn partial_path(path: &Path) -> PathBuf {
+    sidecar_path(path, "partial")
+}
+
+fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "gguf")
+    {
+        return path.with_extension(format!("gguf.{suffix}"));
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{suffix}"));
+    path.with_file_name(name)
 }
 
 /// The best starting selection for a dictation language: its first
@@ -995,17 +1034,17 @@ pub(crate) fn sha256_hex(path: &Path, canceled: Option<&AtomicBool>) -> Result<S
 }
 
 pub(crate) fn write_verification_receipt(path: &Path, model: &ModelDefinition) -> Result<()> {
-    let ModelRuntime::Gguf(artifact) = &model.runtime else {
+    let Some(artifact) = pinned_file(&model.runtime) else {
         bail!("{} has no artifact verification receipt", model.name);
     };
     write_artifact_receipt(path, artifact)
 }
 
-fn write_artifact_receipt(path: &Path, artifact: &GgufArtifact) -> Result<()> {
+fn write_artifact_receipt(path: &Path, artifact: &dyn PinnedFile) -> Result<()> {
     let metadata = fs::metadata(path)?;
     let receipt = VerificationReceipt {
-        bytes: artifact.bytes,
-        sha256: artifact.sha256.clone().into(),
+        bytes: artifact.bytes(),
+        sha256: artifact.sha256().to_owned(),
         modified_ns: modified_ns(&metadata)
             .ok_or_else(|| color_eyre::eyre::eyre!("model modification time is unavailable"))?,
     };
@@ -1029,7 +1068,7 @@ fn verify_file_with_cancel(
     model: &ModelDefinition,
     canceled: &AtomicBool,
 ) -> Result<()> {
-    let ModelRuntime::Gguf(artifact) = &model.runtime else {
+    let Some(artifact) = pinned_file(&model.runtime) else {
         bail!("{} has no artifact to verify", model.name);
     };
     verify_artifact(path, artifact, &model.name, canceled)
@@ -1037,20 +1076,20 @@ fn verify_file_with_cancel(
 
 fn verify_artifact(
     path: &Path,
-    artifact: &GgufArtifact,
+    artifact: &dyn PinnedFile,
     name: &str,
     canceled: &AtomicBool,
 ) -> Result<()> {
     let metadata = fs::metadata(path)?;
-    if metadata.len() != artifact.bytes {
+    if metadata.len() != artifact.bytes() {
         bail!(
             "downloaded {} bytes for {}, expected {}",
             metadata.len(),
             name,
-            artifact.bytes
+            artifact.bytes()
         );
     }
-    if sha256_hex(path, Some(canceled))? != artifact.sha256 {
+    if sha256_hex(path, Some(canceled))? != artifact.sha256() {
         bail!("checksum mismatch for {}", name);
     }
     Ok(())
@@ -1449,18 +1488,16 @@ mod tests {
         // stores its copy as a different name than NB-Whisper's, which
         // publishes the same `ggml-model-q5_0.bin` at the same size.
         let mut stored = std::collections::HashMap::new();
+        let detector: &dyn PinnedFile = &SPEECH_DETECTOR_ARTIFACT;
         let artifacts = MODELS
             .iter()
-            .filter_map(|model| match &model.runtime {
-                ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => None,
-            })
-            .chain([&SPEECH_DETECTOR_ARTIFACT]);
+            .filter_map(|model| pinned_file(&model.runtime))
+            .chain([detector]);
         for artifact in artifacts {
-            if let Some(other) = stored.insert(artifact.local_name(), artifact.filename.as_ref()) {
+            if let Some(other) = stored.insert(artifact.local_name(), artifact.filename()) {
                 panic!(
                     "{} and {} would both install as {}",
-                    artifact.filename,
+                    artifact.filename(),
                     other,
                     artifact.local_name()
                 );
@@ -1479,56 +1516,174 @@ mod tests {
         assert_eq!(nb.local_name(), &*nb.filename);
     }
 
-    /// Every GGUF Hex downloads must carry its notice with the exact
-    /// repository and pinned revision, so a catalog addition cannot ship
-    /// undisclosed weights.
+    /// Every file Hex downloads or embeds must carry its notice with the
+    /// exact repository and pinned revision, so a catalog addition cannot
+    /// ship undisclosed weights.
     #[test]
     fn third_party_notices_name_every_downloadable_artifact() {
         let notices = std::fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("THIRD_PARTY_NOTICES.md"),
         )
         .expect("THIRD_PARTY_NOTICES.md is in the repository root");
+        let detector: &dyn PinnedFile = &SPEECH_DETECTOR_ARTIFACT;
+        let vad: &dyn PinnedFile = &super::super::artifacts::TINYASR_VAD;
         let artifacts = MODELS
             .iter()
-            .filter_map(|model| match &model.runtime {
-                ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => None,
-            })
-            .chain([&SPEECH_DETECTOR_ARTIFACT]);
+            .filter_map(|model| pinned_file(&model.runtime))
+            .chain([detector, vad]);
         for artifact in artifacts {
             let url = format!(
                 "https://huggingface.co/{}/tree/{}",
-                artifact.repository, artifact.revision
+                artifact.repository(),
+                artifact.revision()
             );
             assert!(
                 notices.contains(&url),
                 "{} ({}) is missing from THIRD_PARTY_NOTICES.md",
-                artifact.filename,
-                artifact.repository
+                artifact.filename(),
+                artifact.repository()
             );
         }
     }
 
     #[test]
-    fn only_the_streaming_parakeet_artifacts_are_marked_streaming() {
+    fn only_parakeet_s_streaming_variants_and_tinyasr_are_marked_streaming() {
         // transcribe.cpp advertises streaming for Parakeet's chunked-attention
         // (Unified English) and cache-aware (Nemotron 3.5) variants; Whisper,
         // Qwen3-ASR, Cohere, and the offline TDT checkpoints transcribe whole
-        // clips.
+        // clips. TinyASR's own transducer streams on the CPU.
         let streaming = MODELS
             .iter()
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
+                ModelRuntime::TinyAsr(artifact) => artifact.filename.to_string(),
                 ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => {
-                    panic!("a streaming model has a GGUF artifact")
+                    panic!("a streaming model has a model file")
                 }
             })
             .collect::<Vec<_>>();
         assert_eq!(
             streaming,
-            ["unified-en-0.6b", "nemotron-3.5-asr-streaming-0.6b"]
+            [
+                "unified-en-0.6b",
+                "nemotron-3.5-asr-streaming-0.6b",
+                "en-ru-uk.tzf.gz"
+            ]
         );
+    }
+
+    /// TinyASR: one gzip-packed file under the one download path, three
+    /// languages, Auto refused by the catalog and mapped to Russian for a
+    /// caller that hands it Auto anyway.
+    #[test]
+    fn tinyasr_is_one_downloaded_archive_for_three_languages() {
+        let model = definition(TranscriptionModelId::TinyAsr);
+        assert_eq!(model.name, "TinyASR");
+        assert_eq!(model.languages.to_vec(), ["ru", "en", "uk"]);
+        // Settings lists them in its own language order, without Auto.
+        assert_eq!(model.language_choices(), ["en", "ru", "uk"]);
+        assert!(model.streams && model.accepts_language_hint);
+        assert!(!model.supports_language_detection);
+        assert!(model.word_error_rate.is_none());
+        assert!(benchmark(&model).is_none());
+        assert!(model.available() && !model.id.is_labs_gated());
+        assert_eq!(model.vocabulary_use(), VocabularyUse::Bias);
+        let selection = |language: &str| TranscriptionSelection {
+            model: TranscriptionModelId::TinyAsr,
+            language: language.into(),
+        };
+        // It never chooses a language, so Auto is refused.
+        assert!(!model.supports_language(AUTO_LANGUAGE));
+        assert!(validate(&selection(AUTO_LANGUAGE)).is_err());
+        assert!(validate(&selection("de")).is_err());
+        for language in ["ru", "en", "uk"] {
+            assert!(validate(&selection(language)).is_ok(), "{language}");
+        }
+        // A caller with Auto in hand runs Russian.
+        assert_eq!(model.runtime_language(AUTO_LANGUAGE), "ru");
+        assert_eq!(model.runtime_language("en"), "en");
+        assert_eq!(model.runtime_language("uk"), "uk");
+        assert_eq!(model.runtime_language_hint("ru"), Some("ru"));
+        assert_eq!(model.runtime_language_hint(AUTO_LANGUAGE), None);
+        assert_eq!(model.default_language(), "en");
+        assert_eq!(model.download_bytes(), Some(33_400_935));
+        assert_eq!(model.size_label(), "33 MB");
+        let artifact = pinned_file(&model.runtime).expect("TinyASR downloads a file");
+        assert_eq!(artifact.local_name(), "en-ru-uk.tzf.gz");
+        assert_eq!(
+            artifact.sha256(),
+            "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"
+        );
+        assert_eq!(
+            artifact.download_url_from(super::super::hf_endpoint::DEFAULT),
+            "https://huggingface.co/TelegramMessenger/TinyASR/resolve/\
+             0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/en-ru-uk.tzf.gz"
+        );
+    }
+
+    /// The archive is installed by its size, ready once its receipt is
+    /// written, and deleted with its receipt and any partial download, as
+    /// every downloaded model is.
+    #[test]
+    fn tinyasr_is_installed_by_size_ready_with_its_receipt_and_deleted_with_its_sidecars() {
+        let model = definition(TranscriptionModelId::TinyAsr);
+        let directory = std::env::temp_dir().join(format!(
+            "hex-tinyasr-model-{}-{}",
+            std::process::id(),
+            NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed),
+        ));
+        fs::create_dir(&directory).unwrap();
+        set_test_models_dir(Some(directory.clone()));
+        let path = model_path(&model).unwrap();
+        assert_eq!(path, directory.join("en-ru-uk.tzf.gz"));
+        assert_eq!(
+            partial_path(&path),
+            directory.join("en-ru-uk.tzf.gz.partial")
+        );
+        assert_eq!(
+            verification_receipt_path(&path),
+            directory.join("en-ru-uk.tzf.gz.verified.json")
+        );
+        assert!(!is_installed(&model, "ru"));
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(33_400_935)
+            .unwrap();
+        assert!(is_installed(&model, "ru"));
+        assert!(!is_verified(&model));
+        assert!(!is_ready(&model, "ru"));
+        // The pinned size with other bytes fails its checksum.
+        let canceled = AtomicBool::new(false);
+        let error = verify_installed_at(&path, &model, &canceled)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("checksum mismatch for TinyASR"), "{error}");
+        write_verification_receipt(&path, &model).unwrap();
+        assert!(is_verified(&model));
+        assert!(is_ready(&model, "ru"));
+        fs::write(partial_path(&path), b"partial").unwrap();
+        let mut trashed = Vec::new();
+        remove_installed_at_with(&path, |file| {
+            trashed.push(file.to_path_buf());
+            fs::remove_file(file)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(trashed.len(), 3, "{trashed:?}");
+        assert!(
+            [
+                path.clone(),
+                verification_receipt_path(&path),
+                partial_path(&path)
+            ]
+            .iter()
+            .all(|file| trashed.contains(file) && !file.exists()),
+            "{trashed:?}"
+        );
+        assert!(!is_installed(&model, "ru"));
+        set_test_models_dir(None);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -1600,6 +1755,7 @@ mod tests {
             (TranscriptionModelId::GigaAmDev10K, "gigaam_dev_10k"),
             (TranscriptionModelId::NbWhisperMedium, "nb_whisper_medium"),
             (TranscriptionModelId::KbWhisperMedium, "kb_whisper_medium"),
+            (TranscriptionModelId::TinyAsr, "tinyasr"),
             (TranscriptionModelId::AppleSpeech, "apple_speech"),
         ] {
             assert_eq!(id.as_str(), name);
@@ -2027,6 +2183,7 @@ mod tests {
                 UnderdogBark3Clean,
                 ParakeetUltra,
                 Nemotron35Asr,
+                TinyAsr,
             ]
         );
     }
@@ -2063,6 +2220,7 @@ mod tests {
         let ModelRuntime::Gguf(artifact) = &fixture_model().runtime else {
             unreachable!("the fixture is a GGUF model");
         };
+        let artifact: &dyn PinnedFile = artifact.as_ref();
         let path = std::env::temp_dir().join(format!(
             "hex-artifact-verification-{}-{}",
             std::process::id(),
