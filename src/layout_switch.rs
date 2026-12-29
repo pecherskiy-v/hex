@@ -6,10 +6,12 @@
 //! nothing here touches an OS.
 //!
 //! A real layout is any enabled selectable keyboard source that is not
-//! Hex's own input method ([`real_sources`]): HexInput is enabled and
-//! selectable, since Labs › Live typing selects it while a dictation types,
-//! yet it is no layout to switch to, remember for an app, or restore, so the
-//! chord cycles the real layouts alone and never lands on it.
+//! Hex's own input method ([`real_sources`]). Hex's two modes, "Hex —
+//! Русский" and "Hex — Английский", are keyboards of their own: the chord
+//! cycles them among themselves while one is selected and the real layouts
+//! otherwise ([`next_keyboard`]), and the per-app memory may remember them
+//! too — except the one a Live typing session selected, which is the
+//! session's, not the app's ([`may_remember`]).
 //!
 //! The switch key is one recorded chord (`labs.layout_switch_chord`),
 //! recorded with the same recorder as General's dictation shortcut, so a
@@ -43,20 +45,44 @@ pub fn next_source(enabled: &[String], current: Option<&str>) -> Option<String> 
     (Some(next.as_str()) != current).then(|| next.clone())
 }
 
-/// The enabled sources that are the person's own keyboards: `enabled` in its
-/// order minus every source `own` names, Hex's own input method. With two
-/// layouts and HexInput enabled, the chord cycles the two and never lands on
-/// it; with HexInput selected, the next is the first real layout.
+/// The enabled sources that are real layouts: `enabled` in its order minus
+/// every source `own` names, Hex's own input method. With two layouts and
+/// Hex's modes enabled, this holds the two alone.
 pub fn real_sources(enabled: &[String], own: impl Fn(&str) -> bool) -> Vec<String> {
     enabled.iter().filter(|id| !own(id)).cloned().collect()
+}
+
+/// The source the chord selects after `current`: among `hex`, Hex's own
+/// modes, while one of them is selected; among `real`, the real layouts,
+/// otherwise. `None` when there is nothing to switch to.
+pub fn next_keyboard(
+    current: Option<&str>,
+    real: &[String],
+    hex: &[String],
+    own: impl Fn(&str) -> bool,
+) -> Option<String> {
+    if current.is_some_and(own) {
+        next_source(hex, current)
+    } else {
+        next_source(real, current)
+    }
+}
+
+/// Whether the per-app memory may remember `source` for an app leaving the
+/// front: a Hex mode a Live typing session selected (`session_holds_hex`)
+/// is the session's own selection, not the app's, so the app keeps the
+/// entry it had; anything else is the person's choice and is remembered.
+pub fn may_remember(source: &str, session_holds_hex: bool, own: impl Fn(&str) -> bool) -> bool {
+    !(session_holds_hex && own(source))
 }
 
 /// What each application's input source was, keyed by bundle id: remembered
 /// as an app leaves the front, restored as it comes back. Hex's own window
 /// never appears (the frontmost read skips Hex's own process) and an app
-/// without a bundle id keeps no entry. Only real layouts are remembered and
-/// restored: HexInput, selected while a dictation types in an app, never
-/// replaces what the app was using.
+/// without a bundle id keeps no entry. Only sources among the `switchable`
+/// the caller lists — the real layouts, and Hex's modes when the person
+/// picked one — are remembered and restored: what a dictation's session
+/// selected never replaces what the app was using ([`may_remember`]).
 #[derive(Default)]
 pub struct AppMemory {
     apps: HashMap<String, String>,
@@ -70,21 +96,21 @@ impl AppMemory {
     }
 
     /// The app that just left the front keeps the input source it had, when
-    /// that is one of `real`: any other source, HexInput while a dictation
-    /// types, leaves what the app was remembered with.
-    pub fn remember(&mut self, app: &str, source: &str, real: &[String]) {
-        if real.iter().any(|id| id == source) {
+    /// that is one of `switchable`: any other source leaves what the app was
+    /// remembered with.
+    pub fn remember(&mut self, app: &str, source: &str, switchable: &[String]) {
+        if switchable.iter().any(|id| id == source) {
             self.apps.insert(app.to_owned(), source.to_owned());
         }
     }
 
     /// The input source an app coming forward had, if it had one and it is
-    /// still among `real`: an unknown app, or one whose source has been
-    /// removed or disabled, changes nothing.
-    pub fn restore(&self, app: &str, real: &[String]) -> Option<&str> {
+    /// still among `switchable`: an unknown app, or one whose source has
+    /// been removed or disabled, changes nothing.
+    pub fn restore(&self, app: &str, switchable: &[String]) -> Option<&str> {
         self.apps
             .get(app)
-            .filter(|source| real.iter().any(|id| id == *source))
+            .filter(|source| switchable.iter().any(|id| id == *source))
             .map(String::as_str)
     }
 }
@@ -322,49 +348,117 @@ mod tests {
         assert_eq!(next_source(&[], None), None);
     }
 
-    /// Hex's own input method, either build's mode, which Live typing
-    /// selects while a dictation types.
-    const HEX_INPUT: &str = "anomaly.inputmethod.Hex.dictation";
+    /// Hex's own keyboards, the test build's modes, which Live typing may
+    /// select while a dictation types.
+    const HEX_RU: &str = "anomaly.inputmethod.HexTest.ru";
+    const HEX_EN: &str = "anomaly.inputmethod.HexTest.en";
 
     fn is_hex_input(id: &str) -> bool {
-        id == HEX_INPUT
+        id == HEX_RU || id == HEX_EN
     }
 
     #[test]
-    fn the_chord_cycles_the_real_layouts_and_skips_hex_input() {
+    fn the_chord_cycles_the_real_layouts_and_skips_hex_modes() {
         let enabled = sources(&[
             "com.apple.keylayout.Russian",
             "com.apple.keylayout.US",
-            HEX_INPUT,
+            HEX_RU,
+            HEX_EN,
         ]);
         let real = real_sources(&enabled, is_hex_input);
+        let hex: Vec<String> = enabled
+            .iter()
+            .filter(|id| is_hex_input(id))
+            .cloned()
+            .collect();
         assert_eq!(
             real,
             sources(&["com.apple.keylayout.Russian", "com.apple.keylayout.US"]),
-            "HexInput is no layout to switch to"
+            "Hex's modes are apart from the real layouts"
         );
+        assert_eq!(hex, sources(&[HEX_RU, HEX_EN]));
+        // A real layout selected: the real layouts cycle among themselves.
         assert_eq!(
-            next_source(&real, Some("com.apple.keylayout.Russian")),
+            next_keyboard(
+                Some("com.apple.keylayout.Russian"),
+                &real,
+                &hex,
+                is_hex_input
+            ),
             Some("com.apple.keylayout.US".to_owned()),
-            "the chord after the first lands on the second, not on Hex"
+            "the chord after the first real layout lands on the second, not on Hex"
         );
         assert_eq!(
-            next_source(&real, Some(HEX_INPUT)),
-            Some("com.apple.keylayout.Russian".to_owned()),
-            "with HexInput selected, the chord lands on the first real layout"
-        );
-        assert_eq!(
-            next_source(&real, Some("com.apple.keylayout.US")),
+            next_keyboard(Some("com.apple.keylayout.US"), &real, &hex, is_hex_input),
             Some("com.apple.keylayout.Russian".to_owned()),
             "and wraps around to the first"
         );
     }
 
     #[test]
-    fn only_hex_input_enabled_leaves_nothing_to_switch_to() {
-        let real = real_sources(&sources(&[HEX_INPUT]), is_hex_input);
+    fn the_chord_cycles_hex_modes_while_one_is_selected() {
+        let real = sources(&["com.apple.keylayout.Russian", "com.apple.keylayout.US"]);
+        let hex = sources(&[HEX_RU, HEX_EN]);
+        assert_eq!(
+            next_keyboard(Some(HEX_RU), &real, &hex, is_hex_input),
+            Some(HEX_EN.to_owned()),
+            "Hex — Русский switches to Hex — Английский"
+        );
+        assert_eq!(
+            next_keyboard(Some(HEX_EN), &real, &hex, is_hex_input),
+            Some(HEX_RU.to_owned()),
+            "and back"
+        );
+        // One mode enabled alone: nothing to switch to.
+        let one = sources(&[HEX_RU]);
+        assert_eq!(next_keyboard(Some(HEX_RU), &real, &one, is_hex_input), None);
+        // A leftover mode from an earlier HexInput is still one of Hex's
+        // keyboards, so the chord stays among Hex's modes.
+        let hex_or_legacy = |id: &str| is_hex_input(id) || id.ends_with(".dictation");
+        assert_eq!(
+            next_keyboard(
+                Some("anomaly.inputmethod.Hex.dictation"),
+                &real,
+                &one,
+                hex_or_legacy
+            ),
+            Some(HEX_RU.to_owned()),
+            "the first enabled Hex mode, never a real layout"
+        );
+    }
+
+    #[test]
+    fn only_hex_modes_enabled_leaves_nothing_to_switch_to() {
+        let real = real_sources(&sources(&[HEX_RU]), is_hex_input);
         assert!(real.is_empty());
-        assert_eq!(next_source(&real, Some(HEX_INPUT)), None);
+        assert_eq!(next_source(&real, Some(HEX_RU)), None);
+        // A real layout selected with no real layout enabled: nothing
+        // changes, as before; the chord never jumps to a Hex mode unasked.
+        assert_eq!(
+            next_keyboard(
+                Some("com.apple.keylayout.US"),
+                &real,
+                &sources(&[HEX_RU, HEX_EN]),
+                is_hex_input
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_hex_mode_a_session_selected_is_not_remembered_for_an_app() {
+        assert!(
+            may_remember("com.apple.keylayout.US", true, is_hex_input),
+            "a real layout is the person's"
+        );
+        assert!(
+            may_remember(HEX_RU, false, is_hex_input),
+            "Hex picked by hand is remembered"
+        );
+        assert!(
+            !may_remember(HEX_RU, true, is_hex_input),
+            "Hex picked by a session is not"
+        );
     }
 
     #[test]
@@ -400,26 +494,40 @@ mod tests {
     }
 
     #[test]
-    fn hex_input_is_neither_remembered_for_an_app_nor_restored_to_one() {
+    fn a_session_s_hex_mode_is_neither_remembered_for_an_app_nor_restored_to_one() {
         let enabled = sources(&[
             "com.apple.keylayout.US",
             "com.apple.keylayout.Russian",
-            HEX_INPUT,
+            HEX_RU,
         ]);
         let real = real_sources(&enabled, is_hex_input);
         let mut memory = AppMemory::new();
         memory.remember("com.apple.Term", "com.apple.keylayout.Russian", &real);
-        // A dictation types in Terminal with HexInput selected, and the
-        // person moves on: the app keeps the layout it had.
-        memory.remember("com.apple.Term", HEX_INPUT, &real);
+        // A dictation types in Terminal with a session's Hex mode selected,
+        // and the person moves on: the caller skips the entry, so the app
+        // keeps the layout it had.
+        if may_remember(HEX_RU, true, is_hex_input) {
+            memory.remember("com.apple.Term", HEX_RU, &enabled);
+        }
         assert_eq!(
-            memory.restore("com.apple.Term", &real),
+            memory.restore("com.apple.Term", &enabled),
             Some("com.apple.keylayout.Russian")
         );
-        // An app seen only with HexInput keeps no entry at all, so not even
-        // the full enabled list has anything to restore.
-        memory.remember("com.apple.Safari", HEX_INPUT, &real);
+        // An app seen only with the session's mode keeps no entry at all.
+        if may_remember(HEX_RU, true, is_hex_input) {
+            memory.remember("com.apple.Safari", HEX_RU, &enabled);
+        }
         assert_eq!(memory.restore("com.apple.Safari", &enabled), None);
+        // A Hex mode the person picked by hand is remembered and restored
+        // like any layout.
+        assert!(may_remember(HEX_RU, false, is_hex_input));
+        memory.remember("com.apple.Notes", HEX_RU, &enabled);
+        assert_eq!(memory.restore("com.apple.Notes", &enabled), Some(HEX_RU));
+        assert_eq!(
+            memory.restore("com.apple.Notes", &real),
+            None,
+            "but it is no real layout"
+        );
     }
 
     #[test]

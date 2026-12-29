@@ -2,9 +2,11 @@
 //! bounded shape the Linux listener uses, with the Wayland connection
 //! replaced by the HexInput socket ([`super::ipc`]).
 //!
-//! The owner accepts HexInput's connection lazily, selects it as a capture
-//! begins (holding it, and restoring the person's real layout when the
-//! capture ends), and forwards preedits and the final commit. A Finish uses one shared claim so
+//! The owner accepts HexInput's connection lazily, takes a Hex mode as a
+//! capture begins (holding it: selecting the mode of the layout's language
+//! and restoring the real layout when the capture ends, or nothing at all
+//! when a Hex mode is selected already), and forwards preedits and the final
+//! commit. A Finish uses one shared claim so
 //! a caller that gives up never pastes over a commit the owner already owns;
 //! control commands are capped at [`CONTROL_QUEUE_LIMIT`] outstanding, past
 //! which the owner is treated as inert. Any failure is inert and silent
@@ -91,7 +93,7 @@ impl Session {
         }
     }
 
-    /// Begins the session, selecting HexInput for it. Callers start it at
+    /// Begins the session, taking a Hex mode for it. Callers start it at
     /// the hold threshold or the Toggle press, so short taps and chords
     /// never take the keyboard.
     pub(crate) fn start(&mut self) {
@@ -426,8 +428,10 @@ impl Owner {
         if !self.logged_missing {
             self.logged_missing = true;
             tracing::info!(
-                "Hex's input method isn't reachable; dictations paste normally. Install \
-                 Hex.app's HexInput and add it in System Settings › Keyboard › Input Sources"
+                "Hex's input method isn't reachable; dictations paste normally. Set it up \
+                 from Labs › Live typing (Set up Hex — Russian and Hex — English), then \
+                 log out and in if System Settings › Keyboard › Input Sources doesn't list \
+                 them yet"
             );
         }
     }
@@ -441,17 +445,14 @@ impl Owner {
             tracing::debug!("secure input is active; this dictation pastes");
             return;
         }
-        let Some(source) = ipc::InputSource::find() else {
-            self.log_missing();
-            return;
-        };
-        match source.select() {
-            Some(hold) => {
+        match ipc::begin_session() {
+            Ok(hold) => {
                 self.hold = Some(hold);
                 self.session = Some(Bound { id, shown: false });
                 self.send(message("begin", id, None));
             }
-            None => {
+            Err(ipc::NoMode::NotEnabled) => self.log_missing(),
+            Err(ipc::NoMode::Refused) => {
                 tracing::debug!(
                     "macOS would not switch to Hex's input method; this dictation pastes"
                 );
@@ -552,9 +553,9 @@ impl Owner {
     }
 
     /// Releases the keyboard: ends the hold, which restores the real layout
-    /// from before the dictation (the last one used when HexInput was
-    /// selected already, or wherever the Quick layout switch chord moved it
-    /// meanwhile), never over a source the person chose themselves.
+    /// from before the dictation, never over a source the person chose
+    /// themselves, and puts nothing back when a Hex mode was selected
+    /// already — that one is the person's own keyboard and stays.
     fn end(&mut self) {
         self.session = None;
         if let Some(hold) = self.hold.take() {

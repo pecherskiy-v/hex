@@ -1,9 +1,10 @@
 /* What System Settings › Keyboard › Input Sources, the input menu, and
-   Finder show for the input method and its one mode: the component ID and
-   the mode ID are the keys TIS looks the names up by (without them the mode
-   is listed by its identifier). The build script rewrites both keys for a
+   Finder show for the input method and its two modes: the component ID and
+   the mode IDs are the keys TIS looks the names up by (without them a mode
+   is listed by its identifier). The build script rewrites every key for a
    test build. */
 "anomaly.inputmethod.Hex" = "Hex";
-"anomaly.inputmethod.Hex.dictation" = "Hex";
+"anomaly.inputmethod.Hex.ru" = "Hex — Русский";
+"anomaly.inputmethod.Hex.en" = "Hex — Английский";
 "CFBundleName" = "Hex";
 "CFBundleDisplayName" = "Hex";

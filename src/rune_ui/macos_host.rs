@@ -790,6 +790,7 @@ impl NativeHost for MacHost {
             | PlatformRequest::UninstallHexMicrophone
             | PlatformRequest::SetTuning(_)
             | PlatformRequest::HexMicrophoneDemo(_) => voice_filter_request(request),
+            PlatformRequest::InstallHexInput => crate::macos_live_typing::setup_async(),
             PlatformRequest::Meeting(request) => self.meeting(request)?,
             PlatformRequest::Calendar(CalendarRequest::Connect) => self.calendar.connect(),
             PlatformRequest::Calendar(CalendarRequest::OpenPrivacySettings) => {
@@ -872,6 +873,8 @@ impl NativeHost for MacHost {
         }
         let refresh = Instant::now() >= self.refresh_at;
         changed |= poll_voice_filter(state, refresh);
+        // Labs › Live typing's Set up button: its progress shows at once.
+        changed |= super::platform::poll_live_typing(state);
         #[cfg(hex_capture)]
         {
             changed |= self.scrawl.poll(state, Instant::now() >= self.refresh_at);

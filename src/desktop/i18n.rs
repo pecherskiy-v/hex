@@ -41,6 +41,7 @@ mod hungarian;
 mod labs;
 mod last_session;
 mod layout_switch;
+mod live_typing;
 mod local_rewrite;
 mod meet_app;
 mod meeting_audio_source;
@@ -412,13 +413,14 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         .chain(fork_translations())
 }
 
-/// The fork's own tables: Labs › Quick layout switch, Labs › Home Assistant
-/// commands, the Network server rows, and the speech-model picker's
-/// GigaAM-Dev blurbs. One opaque iterator, so `all_translations` stays
+/// The fork's own tables: Labs › Quick layout switch, Labs › Live typing's
+/// Set up card, Labs › Home Assistant commands, the Network server rows, and
+/// the speech-model picker's GigaAM-Dev blurbs. One opaque iterator, so `all_translations` stays
 /// under the compiler's query depth limit.
 fn fork_translations() -> impl Iterator<Item = &'static (&'static str, [&'static str; 6])> {
     layout_switch::TRANSLATIONS
         .iter()
+        .chain(live_typing::TRANSLATIONS)
         .chain(home_commands::TRANSLATIONS)
         .chain(network_asr::TRANSLATIONS)
         .chain(local_rewrite::TRANSLATIONS)

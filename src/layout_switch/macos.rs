@@ -3,17 +3,17 @@
 //! hands over, the frontmost application the runtime thread observes, and
 //! the TIS reads and selection, which run on the main thread's pump
 //! (`pump`) the moment any of them asks ([`crate::macos_rune::wake_pump`]),
-//! so a switch has no polling delay. Only real layouts are switched among,
-//! remembered, and restored ([`super::real_sources`]); while a Live typing
-//! session holds HexInput, the chord moves what that session restores
-//! instead of selecting anything.
+//! so a switch has no polling delay. The chord cycles the real layouts
+//! ([`super::real_sources`]) while one is selected, and Hex's own modes
+//! while one of them is; the per-app memory may hold both,
+//! never the mode a Live typing session selected.
 
 use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use objc2::MainThreadMarker;
 
-use super::{AppMemory, ModifierKey, Tap, real_sources};
+use super::{AppMemory, ModifierKey, Tap, may_remember, next_keyboard, real_sources};
 
 /// What the tap, the Caps Lock machinery, and the runtime thread ask the
 /// main thread's pump to do.
@@ -177,25 +177,37 @@ fn switch_next(mtm: MainThreadMarker) {
         // and the pump's turn.
         return;
     }
-    let real = real_ids(mtm);
+    let enabled = crate::keyboard_input_sources::enabled(mtm);
+    let real = real_sources_ordered(&enabled);
+    let hex = hex_ordered(&enabled);
     let current = crate::keyboard_input_sources::current(mtm);
-    // None while a Live typing session holds HexInput: the live text goes
-    // on, and the chord moved the layout that session restores instead.
-    if let Some(next) = crate::macos_live_typing::switched(current.as_deref(), &real) {
+    if let Some(next) = next_keyboard(
+        current.as_deref(),
+        &real,
+        &hex,
+        crate::macos_live_typing::is_hex_input,
+    ) {
         crate::keyboard_input_sources::select(mtm, &next);
     }
 }
 
 fn frontmost(mtm: MainThreadMarker, app: Option<String>) {
     let current = crate::keyboard_input_sources::current(mtm);
-    let real = real_ids(mtm);
+    let enabled = crate::keyboard_input_sources::enabled(mtm);
+    let real = real_sources_ordered(&enabled);
+    let hex = hex_ordered(&enabled);
+    let mut switchable = real.clone();
+    switchable.extend(hex.iter().cloned());
+    let holds_hex = crate::macos_live_typing::holding_hex_mode();
     {
         let mut last = LAST_APP.lock().unwrap_or_else(|error| error.into_inner());
-        if let (Some(left), Some(source)) = (last.as_deref(), current.as_deref()) {
+        if let (Some(left), Some(source)) = (last.as_deref(), current.as_deref())
+            && may_remember(source, holds_hex, crate::macos_live_typing::is_hex_input)
+        {
             MEMORY
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .remember(left, source, &real);
+                .remember(left, source, &switchable);
         }
         *last = app.clone();
     }
@@ -205,18 +217,40 @@ fn frontmost(mtm: MainThreadMarker, app: Option<String>) {
     if let Some(source) = MEMORY
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .restore(&app, &real)
+        .restore(&app, &switchable)
     {
         crate::keyboard_input_sources::select(mtm, source);
     }
 }
 
 /// The ids of the enabled, select-capable keyboard input sources that are
-/// real layouts, in the list's order: Hex's own input method is left out.
-pub(crate) fn real_ids(mtm: MainThreadMarker) -> Vec<String> {
-    let enabled = crate::keyboard_input_sources::enabled(mtm)
-        .into_iter()
-        .map(|source| source.id)
+/// real layouts, in the list's order: Hex's own modes are left out.
+fn real_sources_ordered(
+    enabled: &[crate::transcription::keyboard_model_switching::InputSource],
+) -> Vec<String> {
+    let ids = enabled
+        .iter()
+        .map(|source| source.id.clone())
         .collect::<Vec<_>>();
-    real_sources(&enabled, crate::macos_live_typing::is_hex_input)
+    real_sources(&ids, crate::macos_live_typing::is_hex_input)
+}
+
+/// The ids of Hex's enabled, select-capable modes, Russian before English
+/// whatever language the list is shown in.
+fn hex_ordered(
+    enabled: &[crate::transcription::keyboard_model_switching::InputSource],
+) -> Vec<String> {
+    let wanted = crate::macos_live_typing::mode_ids();
+    let mut hex: Vec<String> = enabled
+        .iter()
+        .map(|source| source.id.clone())
+        .filter(|id| crate::macos_live_typing::is_hex_input(id))
+        .collect();
+    hex.sort_by_key(|id| {
+        wanted
+            .iter()
+            .position(|mode| mode == id)
+            .unwrap_or(usize::MAX)
+    });
+    hex
 }

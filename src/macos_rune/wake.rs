@@ -113,12 +113,7 @@ pub(super) fn pump_now() {
                 .runtime
                 .published()
                 .is_some_and(|published| published.settings.keyboard_model_switching.enabled);
-            let changed = crate::keyboard_input_sources::take_layout_change(mtm);
-            // Labs › Live typing: HexInput never stays selected outside a
-            // dictation, so the bounce runs before the snapshot is rebuilt
-            // and the change reported.
-            crate::macos_live_typing::reconcile(mtm, changed);
-            if changed {
+            if crate::keyboard_input_sources::take_layout_change(mtm) {
                 refresh_keyboard_layout(mtm);
             }
             crate::keyboard_input_sources::observe(mtm, switching);
