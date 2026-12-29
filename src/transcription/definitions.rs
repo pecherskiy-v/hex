@@ -242,6 +242,14 @@ impl PinnedFile for TinyAsrArtifact {
     fn sha256(&self) -> &str {
         &self.sha256
     }
+
+    /// TinyASR's repository keeps its runtime files in `models/`.
+    fn download_url_from(&self, endpoint: &str) -> String {
+        format!(
+            "{endpoint}/{}/resolve/{}/models/{}",
+            self.repository, self.revision, self.filename
+        )
+    }
 }
 
 impl ModelDefinition {
