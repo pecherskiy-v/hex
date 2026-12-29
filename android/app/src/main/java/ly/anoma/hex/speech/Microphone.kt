@@ -1,6 +1,8 @@
 package ly.anoma.hex.speech
 
 import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 
 /** Settings › Диктовка › Микрофон: the microphone a dictation listens with. The page's order. */
 internal enum class Microphone {
@@ -13,10 +15,26 @@ internal enum class Microphone {
     Headset;
 }
 
-/** A connected audio device as the choice reads it: Android's AudioDeviceInfo type and id (its port), never its
- * name, which is private. */
+/** A connected audio device as the choice reads it: Android's AudioDeviceInfo type and id (its port). The name the
+ * Microphone page shows is kept apart ([NamedDevice]), as a recording's plan never needs it. */
 internal data class MicDevice(val type: Int, val id: Int) {
     val kind get() = headsetKind(type)
+}
+
+/** A connected device as the Microphone page names it: [MicDevice] and the name Android gives it — its product name
+ * (AudioDeviceInfo.productName, which needs no permission) — or blank where Android gives none: it answers the phone's
+ * own model name then, which says nothing of the headset. */
+internal data class NamedDevice(val device: MicDevice, val name: String) {
+    companion object {
+        /** [info] as a [NamedDevice]. */
+        fun of(info: AudioDeviceInfo) = NamedDevice(MicDevice(info.type, info.id), nameOf(info))
+    }
+}
+
+/** Android's own name for [info], or blank where it is empty or the phone's model. */
+internal fun nameOf(info: AudioDeviceInfo): String {
+    val name = runCatching { info.productName?.toString() }.getOrNull()?.trim().orEmpty()
+    return if (name.isEmpty() || name == Build.MODEL) "" else name
 }
 
 /** The microphone an input device is: the phone's own ([None]) or a headset's, ranked as the Headset choice prefers them. */
@@ -36,6 +54,27 @@ internal fun headsetKind(type: Int): HeadsetKind = when (type) {
 internal fun pickHeadset(inputs: List<MicDevice>): MicDevice? {
     val best = inputs.maxOfOrNull { it.kind }?.takeIf { it != HeadsetKind.None } ?: return null
     return inputs.first { it.kind == best }
+}
+
+/** The Headset choice's connected headset now — the pick's own entry, with its name — or null: none is, and the
+ * phone's microphone is used until one connects. */
+internal fun headsetNow(inputs: List<NamedDevice>): NamedDevice? {
+    val pick = pickHeadset(inputs.map { it.device }) ?: return null
+    return inputs.first { it.device == pick }
+}
+
+/** The Bluetooth communication device Automatic would ask for now, with its name, or null: there is none, and what
+ * it takes is Android's own choice. */
+internal fun automaticNow(communication: List<NamedDevice>): NamedDevice? =
+    communication.firstOrNull { it.device.kind == HeadsetKind.Bluetooth }
+
+/** The devices connected now as Android lists them, with the names it gives them: what the Microphone page says of the
+ * choices. Refused by Android: an empty list, as if nothing were connected. */
+internal class ConnectedDevices(private val audio: AudioManager?) {
+    fun inputs(): List<NamedDevice> = runCatching { audio?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.toList().orEmpty() }
+        .getOrDefault(emptyList()).map { NamedDevice.of(it) }
+    fun communication(): List<NamedDevice> = runCatching { audio?.availableCommunicationDevices.orEmpty() }
+        .getOrDefault(emptyList()).map { NamedDevice.of(it) }
 }
 
 /** What a recording asks Android for: the communication device to set ([communication], null for none) and the input

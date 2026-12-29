@@ -15,6 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.util.ReflectionHelpers
 
 /** Settings › Диктовка › Микрофон: Гарнитура's pick among the connected devices, the plan each choice asks of Android,
  * the Bluetooth link's wait, and the communication device cleared exactly when it was set, on every exit path. */
@@ -52,6 +54,27 @@ class MicrophoneTest {
     @Test fun headsetWithNoneConnectedIsThePhones() {
         assertNull(pickHeadset(emptyList()))
         assertNull(pickHeadset(listOf(phone, speaker)))
+    }
+
+    /** The keyboard menu's Microphone page: the Headset row's headset is the pick's own entry, with its name, and
+     * Automatic's is the Bluetooth communication device it would ask for now. */
+    @Test fun thePageNamesTheHeadsetsPickAndAutomaticsBluetoothDevice() {
+        val sony = NamedDevice(sco, "Sony WH-1000XM4"); val wiredNameless = NamedDevice(wired, ""); val pixel = NamedDevice(phone, "Pixel 7")
+        assertEquals(sony, headsetNow(listOf(pixel, wiredNameless, sony)))
+        assertEquals(wiredNameless, headsetNow(listOf(wiredNameless, pixel)))
+        assertNull(headsetNow(listOf(pixel))); assertNull(headsetNow(emptyList()))
+        assertEquals(sony, automaticNow(listOf(pixel, sony)))
+        // A wired headset is no communication device: Automatic leaves the choice to Android.
+        assertNull(automaticNow(listOf(wiredNameless))); assertNull(automaticNow(emptyList()))
+    }
+
+    /** A device's name is Android's product name (no permission needed) — never the phone's own model, which is what
+     * Android answers where it has no name. */
+    @Test fun aDevicesNameIsAndroidsProductNameNeverThePhonesOwnModel() {
+        val info = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_BLUETOOTH_SCO).build()
+        assertEquals("", NamedDevice.of(info).name)
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(info, "mPort"), "mName", "  Sony WH-1000XM4 ")
+        assertEquals(NamedDevice(MicDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, info.id), "Sony WH-1000XM4"), NamedDevice.of(info))
     }
 
     @Test fun thePhoneChoicePrefersTheBuiltInMicrophoneAndAsksForNoCommunicationDevice() {

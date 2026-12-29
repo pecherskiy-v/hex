@@ -106,6 +106,10 @@
     <string name="microphone_automatic_detail">Ein Bluetooth-Headset, wenn eines verbunden ist, sonst was Android wählt; ein Bluetooth-Headset wechselt in die Telefonqualität</string>
     <string name="microphone_headset">Headset</string>
     <string name="microphone_headset_detail">Bluetooth, Kabel oder USB; ohne verbundenes Headset das Mikrofon des Telefons. Ein Bluetooth-Headset wechselt in die Telefonqualität</string>
+    <!-- Die Mikrofonseite im Tastaturmenü, dieselben Wahlmöglichkeiten nach dem, was jetzt verbunden ist: das Headset ohne verbundenes, Automatisch ohne ein Bluetooth-Headset und das Bluetooth-Headset, dessen Namen Android nicht nennt. -->
+    <string name="microphone_headset_none">nicht verbunden</string>
+    <string name="microphone_android_choice">was Android wählt</string>
+    <string name="microphone_kind_bluetooth">Bluetooth-Headset</string>
     <string name="settings_clean">Gesprochenes bereinigen</string>
     <string name="settings_clean_detail">Entfernt Ähs, Wiederholungen und korrigierte Wörter</string>
     <string name="settings_clean_unavailable">Verfügbar für Englisch, Spanisch, Deutsch und Norwegisch</string>

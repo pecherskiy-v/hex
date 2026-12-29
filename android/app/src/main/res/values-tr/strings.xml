@@ -98,6 +98,10 @@
     <string name="microphone_automatic_detail">Bağlıysa bir Bluetooth kulaklık, yoksa Android’in seçtiği; bir Bluetooth kulaklık çağrı kalitesine geçer</string>
     <string name="microphone_headset">Kulaklık</string>
     <string name="microphone_headset_detail">Bluetooth, kablolu veya USB; hiçbiri bağlı değilse telefonun mikrofonu. Bir Bluetooth kulaklık çağrı kalitesine geçer</string>
+    <!-- Klavye menüsündeki Mikrofon sayfası, şu an bağlı olanlara göre aynı seçenekler: kulaklık takılı değilken, Otomatik’in alacağı Bluetooth kulaklık yokken ve Android’in adını vermediği Bluetooth kulaklık. -->
+    <string name="microphone_headset_none">bağlı değil</string>
+    <string name="microphone_android_choice">Android’in seçtiği</string>
+    <string name="microphone_kind_bluetooth">Bluetooth kulaklık</string>
     <string name="settings_clean">Söylediklerimi düzelt</string>
     <string name="settings_clean_detail">Eee\'leri, tekrarları ve düzeltilen kelimeleri atar</string>
     <string name="settings_clean_unavailable">İngilizce, İspanyolca, Almanca ve Norveççe için kullanılabilir</string>

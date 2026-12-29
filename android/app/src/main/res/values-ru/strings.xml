@@ -157,6 +157,10 @@
     <string name="microphone_automatic_detail">Гарнитура Bluetooth, если она подключена, иначе — как решит Android; гарнитура Bluetooth переходит в качество звонка</string>
     <string name="microphone_headset">Гарнитура</string>
     <string name="microphone_headset_detail">Bluetooth, проводная или USB; если ничего не подключено — микрофон телефона. Гарнитура Bluetooth переходит в качество звонка</string>
+    <!-- Страница «Микрофон» в меню клавиатуры, те же выборы по тому, что подключено сейчас: гарнитура, пока ничего не подключено; «Автоматически», когда гарнитуры Bluetooth нет; гарнитура Bluetooth, чьего имени Android не даёт. -->
+    <string name="microphone_headset_none">не подключена</string>
+    <string name="microphone_android_choice">как решит Android</string>
+    <string name="microphone_kind_bluetooth">гарнитура Bluetooth</string>
     <string name="settings_clean">Убирать лишнее из речи</string>
     <string name="settings_clean_detail">Убирает слова-паразиты, повторы и исправленные слова</string>
     <string name="settings_clean_unavailable">Доступно для английского, испанского, немецкого и норвежского</string>

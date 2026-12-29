@@ -168,6 +168,11 @@
     <string name="microphone_automatic_detail">A Bluetooth headset when one is connected, else whatever Android chooses; a Bluetooth headset switches to call quality</string>
     <string name="microphone_headset">Headset</string>
     <string name="microphone_headset_detail">Bluetooth, wired or USB; the phone’s microphone when none is connected. A Bluetooth headset switches to call quality</string>
+    <!-- The keyboard menu's Microphone page, the same choices as the devices stand now: the Headset row without a headset
+         connected, Automatic without a Bluetooth one to take, and the Bluetooth headset whose name Android gives none. -->
+    <string name="microphone_headset_none">not connected</string>
+    <string name="microphone_android_choice">whatever Android chooses</string>
+    <string name="microphone_kind_bluetooth">Bluetooth headset</string>
     <string name="settings_clean">Clean up what I say</string>
     <string name="settings_clean_detail">Drops ums, repeats and corrected words</string>
     <string name="settings_clean_unavailable">Available for English, Spanish, German and Norwegian</string>

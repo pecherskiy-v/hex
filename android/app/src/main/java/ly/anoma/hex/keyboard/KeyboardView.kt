@@ -306,6 +306,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     fun closeMenu(configure: Boolean = true) {
         if (menu.visibility != VISIBLE) return
         menu.visibility = GONE; keys.visibility = VISIBLE
+        // The Microphone page's device callback goes with the menu, hidden or not yet on a window.
+        menu.closed()
         strip.choosing = false; strip.menuClosed(); keys.refreshSpace()
         if (configure) ime.engine.configureTyping(keepWord = true)
         strip.update()

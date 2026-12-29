@@ -72,6 +72,10 @@
     <string name="microphone_automatic_detail">连接了蓝牙耳机时使用它，否则由系统决定；蓝牙耳机会切换到通话音质</string>
     <string name="microphone_headset">耳机</string>
     <string name="microphone_headset_detail">蓝牙、有线或 USB 耳机；未连接时用手机麦克风。蓝牙耳机会切换到通话音质</string>
+    <!-- 键盘菜单里的“麦克风”页，按当前连接的设备显示同样的选项：未连接耳机时、“自动”没有可用的蓝牙耳机时，以及 Android 不给出名字的蓝牙耳机。 -->
+    <string name="microphone_headset_none">未连接</string>
+    <string name="microphone_android_choice">由系统决定</string>
+    <string name="microphone_kind_bluetooth">蓝牙耳机</string>
     <string name="settings_clean">整理我说的话</string>
     <string name="settings_clean_detail">去掉“嗯”、重复和改口的词</string>
     <string name="settings_clean_unavailable">适用于英语、西班牙语、德语和挪威语</string>
