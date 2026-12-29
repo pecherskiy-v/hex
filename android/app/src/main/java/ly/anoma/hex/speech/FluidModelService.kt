@@ -385,7 +385,7 @@ internal class FluidModelService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.hex_mark)
-            .setContentTitle(getString(R.string.dictation_model_fluid))
+            .setContentTitle(downloadTitle(this))
             .setContentText(text)
             .setProgress(100, percent ?: 0, indeterminate)
             .setOngoing(!terminal)

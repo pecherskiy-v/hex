@@ -41,10 +41,16 @@
     <string name="setup_done">Готово</string>
     <!-- Шаг настройки после микрофона и клавиатуры: файлы модели скачиваются сами — по Wi-Fi без лишнего
          нажатия, по мобильной сети после одного вопроса. -->
-    <string name="setup_model_step">Загрузка модели распознавания</string>
-    <string name="setup_model_next">Скачается на следующем шаге, около 800 МБ</string>
+    <string name="setup_model_next">Выберете на следующем шаге</string>
+    <string name="setup_model_row">Модель распознавания</string>
+    <string name="setup_model_none">Не скачана</string>
+    <string name="setup_model_choose">Выберите модель</string>
+    <string name="setup_model_choose_note">Она скачается один раз и будет работать на телефоне без интернета. Потом её можно сменить в настройках.</string>
+    <string name="setup_model_pick">Выбрать</string>
+    <string name="setup_model_size">%1$d МБ</string>
+    <string name="setup_model_another">Другая модель</string>
     <string name="setup_model_continue">Продолжить</string>
-    <string name="setup_model_ask">Около 800 МБ, скачать по мобильной сети?</string>
+    <string name="setup_model_ask">Около %1$d МБ. Скачать по мобильной сети?</string>
     <string name="setup_model_download">Скачать</string>
     <string name="setup_model_later">Не сейчас</string>
     <string name="setup_model_downloading">Загружаю модель… %1$d из %2$d МБ</string>

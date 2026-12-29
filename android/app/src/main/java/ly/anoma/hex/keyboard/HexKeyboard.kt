@@ -68,6 +68,7 @@ import ly.anoma.hex.speech.speechRecognizer
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.speech.keepAwake
 import ly.anoma.hex.speech.modelOfferLine
+import ly.anoma.hex.speech.onPhone
 import ly.anoma.hex.speech.swipeUnreadableIn
 import ly.anoma.hex.speech.typingLayout
 import ly.anoma.hex.translate.TranslationTerms
@@ -655,9 +656,9 @@ class HexKeyboard : InputMethodService() {
     internal fun openTranslationTerms() = startActivity(TranslationTerms.intent(this))
 
     /** The strip's model offer, after a dictation that found neither server nor files on the phone: Hex opens
-     * on its Dictation page, whose card downloads them. */
+     * on the list of models to pick one from, or on the download already running. */
     internal fun openModelDownload() = startActivity(Intent(this, MainActivity::class.java)
-        .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_DICTATION)
+        .putExtra(MainActivity.EXTRA_PAGE, MainActivity.PAGE_MODEL)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
 
     /** The strip's line for that dictation: the download's percent while one runs — kept current as the bytes
@@ -682,6 +683,8 @@ class HexKeyboard : InputMethodService() {
         // The line was replaced (typing started, another notice) or dismissed: it is no longer the
         // download's to rewrite.
         if (strip.noticeShowing() !== shown) { modelOfferShown = null; return }
+        // The model is on the phone now: nothing left to offer, and the strip is the keyboard's again.
+        if (LocalModel.read(this).onPhone(this)) { modelOfferShown = null; strip.notice(null); return }
         showModelOffer()
     }
 

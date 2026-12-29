@@ -47,7 +47,7 @@
          line is the strip’s offer in the keyboard — its live percent while a download runs, a tap opens the
          screen that starts it — and the plain note everywhere the offer can’t be tapped. -->
     <string name="keyboard_note_model_missing">Dictation model not loaded. Add its files in Settings › Dictation</string>
-    <string name="keyboard_note_model_offer">Model not loaded — open the download</string>
+    <string name="keyboard_note_model_offer">No speech model — choose one</string>
     <string name="keyboard_note_model_progress">Downloading model… %1$d%%</string>
     <string name="keyboard_note_model_failed">The dictation model didn’t load. Try again.</string>
     <!-- A language Fluid Speech Pro doesn’t know, with no server to send it to. -->

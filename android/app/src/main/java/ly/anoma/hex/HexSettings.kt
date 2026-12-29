@@ -353,8 +353,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val modelState = FluidModelDownload.state
     var modelCheck by remember { mutableIntStateOf(0) }
     val fluid = remember(page, modelState, modelCheck) { if (page == Page.Dictation) FluidSpeechPro.status(context) else null }
-    // Home's card reads the same files for the same reasons, on the page a fresh install lands on.
-    val homeFluid = remember(page, modelState, modelCheck) { if (page == Page.Home) FluidSpeechPro.status(context) else null }
+    // Home's card asks the same of the chosen model, whichever it is, on the page a fresh install lands on.
+    val homeModel = remember(page, modelState, modelCheck) { page != Page.Home || LocalModel.read(context).onPhone(context) }
     val modelFiles = remember(modelCheck, modelState) { FluidModelDownload.hasFiles(context) }
     // Labs › Faster English dictation's model (Parakeet), its files on the phone for Labs' rows and the model
     // list's; the same three reasons re-read it.
@@ -629,9 +629,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                 when (page) {
                     Page.Home -> PagePart {
                         // The model's files missing and nothing downloading them: the one card on top of Home,
-                        // where a fresh install lands, offering the download. While it runs its friendly line and
+                        // where a fresh install lands, offering the models to pick from. While one comes down its friendly line and
                         // thin bar are here instead, and the card goes once the files are in.
-                        if (homeFluid?.present != true) Card {
+                        if (!homeModel) Card {
                             Column(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) {
                                 Label(stringResource(R.string.home_model_card), weight = FontWeight.Medium)
                                 if (modelState.active) {
@@ -639,13 +639,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     Spacer(Modifier.height(10.dp))
                                     ThinProgress((modelState as? FluidModelState.Downloading)?.takeIf { it.of > 0 }
                                         ?.let { it.bytes.toFloat() / it.of })
-                                } else Label(stringResource(R.string.dictation_model_download_note), muted = true, size = 13,
+                                } else Label(stringResource(R.string.setup_model_choose_note), muted = true, size = 13, lines = Int.MAX_VALUE,
                                     mod = Modifier.padding(top = 4.dp))
                             }
                             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
                                 horizontalArrangement = Arrangement.End) {
                                 if (modelState.active) Action(stringResource(R.string.home_cancel)) { FluidModelDownload.cancel(context) }
-                                else Action(stringResource(R.string.setup_model_download)) { downloadModel() }
+                                else Action(stringResource(R.string.setup_model_pick)) { setupPage(4) }
                             }
                         }
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(hexColor(R.color.ink))
@@ -821,8 +821,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // its two fine-tunes (Russian), Whisper small or tiny (all languages), Parakeet (English only,
                         // upstream Hex's faster English model), TinyASR (Russian and English, the one that types live),
                         // a model of the person's own — or none, dictation then only while the server answers.
+                        var localModel by remember { mutableStateOf(LocalModel.read(context)) }
                         Card {
-                            var localModel by remember { mutableStateOf(LocalModel.read(context)) }
                             val gigaV4 = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmV4.status(context) else null }
                             val gigaDev = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmDev.status(context) else null }
                             val gigaDev10K = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmDev10K.status(context) else null }
@@ -864,21 +864,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 if (i > 0) Rule()
                                 // Nothing to download, and None's readiness is the choice itself.
                                 val ready = m == LocalModel.None || statusOf(m)?.present == true
-                                val note = sizes?.get(m)?.let { ModelSizes.note(context, it) }
+                                val note = sizes?.get(m)?.let { ModelSizes.note(context, it) }?.let { " · $it" }
                                     ?: if (ready) "" else " · " + stringResource(R.string.dictation_local_not_downloaded)
                                 Entry(m.title(context),
-                                    stringResource(when (m) {
-                                        LocalModel.Fluid -> R.string.dictation_local_fluid_detail
-                                        LocalModel.GigaAmV4 -> R.string.dictation_local_gigaam_v4_detail
-                                        LocalModel.GigaAmDev -> R.string.dictation_local_gigaam_dev_detail
-                                        LocalModel.GigaAmDev10K -> R.string.dictation_local_gigaam_dev_10k_detail
-                                        LocalModel.Whisper -> R.string.dictation_local_whisper_detail
-                                        LocalModel.WhisperTiny -> R.string.dictation_local_whisper_tiny_detail
-                                        LocalModel.Parakeet -> R.string.dictation_local_parakeet_detail
-                                        LocalModel.TinyAsr -> R.string.dictation_local_tinyasr_detail
-                                        LocalModel.Custom -> R.string.dictation_local_custom_detail
-                                        LocalModel.None -> R.string.dictation_local_none_detail
-                                    }) + note,
+                                    stringResource(m.detail) + note,
                                     value = if (m == localModel) "✓" else if (!ready && m.let {
                                             it == LocalModel.GigaAmV4 || it == LocalModel.GigaAmDev || it == LocalModel.GigaAmDev10K ||
                                                 it == LocalModel.Whisper || it == LocalModel.WhisperTiny || it == LocalModel.Parakeet ||
@@ -953,32 +942,23 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             }
                         }
                         Card {
-                            // The phone's only model, and the only thing left to choose by hand: downloaded with the
-                            // button below, or its files copied with adb — never bundled in the APK, so the row says
-                            // where they go when they are missing.
-                            Entry(stringResource(R.string.dictation_model_fluid), stringResource(R.string.dictation_model_fluid_detail),
+                            // Fluid Speech Pro's own rows: downloaded with the button below, or its files copied with adb —
+                            // never bundled in the APK, so the row says where they go when they are missing. Only while it
+                            // is the chosen model or has files here: with another model chosen, "not loaded, download it"
+                            // would read as something dictation still needs.
+                            val fluidRows = localModel == LocalModel.Fluid || modelFiles
+                            if (fluidRows) Entry(stringResource(R.string.dictation_model_fluid), stringResource(R.string.dictation_model_fluid_detail),
                                 fluidStatus(fluid ?: FluidSpeechPro.Status(false, 0)))
                             // The download itself, followed live: progress here and in its notification, either one
                             // a Cancel stops (the parts stay, so starting again resumes them).
                             if (modelState.active) {
-                                Rule()
+                                if (fluidRows) Rule()
                                 Column(Modifier.padding(start = 16.dp, end = 4.dp)) {
                                     // One download runs at a time, for whichever model started it: name it when it
                                     // isn't this card's own Fluid Speech Pro.
                                     if (FluidModelDownload.target != FluidSpeechPro.DIR)
                                         Label(stringResource(R.string.dictation_local_downloading,
-                                            when (FluidModelDownload.target) {
-                                                GigaAmV4.DIR -> GigaAmV4.label
-                                                GigaAmDev.DIR -> GigaAmDev.label
-                                                GigaAmDev10K.DIR -> GigaAmDev10K.label
-                                                WhisperSmall.DIR -> WhisperSmall.label
-                                                WhisperTiny.DIR -> WhisperTiny.label
-                                                ParakeetModel.DIR -> ParakeetModel.label
-                                                TinyAsrModel.DIR -> TinyAsrModel.label
-                                                OwnWhisper.DIR -> LocalModel.customWhisperFile(LocalModel.customUrl(context))
-                                                    ?.let { OwnWhisper.model(it).label } ?: CustomTdt.label
-                                                else -> CustomTdt.label
-                                            }),
+                                            downloadTitle(context)),
                                             size = 14, mod = Modifier.padding(top = 8.dp))
                                     Label(when (modelState) {
                                         is FluidModelState.Fetching -> stringResource(R.string.dictation_model_checking)
@@ -1001,12 +981,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 }
                             } else {
                                 if (modelState is FluidModelState.Failed) {
-                                    Rule()
+                                    if (fluidRows) Rule()
                                     Label(stringResource(R.string.dictation_model_failed, modelState.reason),
                                         muted = true, size = 13, lines = 3,
                                         mod = Modifier.padding(horizontal = 16.dp).padding(top = 10.dp))
                                 }
-                                if (fluid?.present != true) {
+                                if (fluidRows && fluid?.present != true) {
                                     Rule()
                                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 52.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
@@ -1024,9 +1004,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     Entry(stringResource(R.string.dictation_model_delete), action = { askingDelete = LocalModel.Fluid })
                                 }
                             }
-                            Rule()
+                            if (fluidRows || modelState.active || modelState is FluidModelState.Failed) Rule()
                             Toggle(stringResource(R.string.dictation_model_wifi_only), stringResource(R.string.dictation_model_wifi_only_detail),
                                 modelWifiOnly) { speech.modelWifiOnly = it }
+                            if (fluidRows) {
                             Rule()
                             // Model source: the manifest's address, checked as it is typed (the server's rules), empty
                             // for the default the line below it names.
@@ -1051,6 +1032,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     FluidModelManifest.host(FluidModelManifest.DEFAULT_URL) ?: ""),
                                     size = 13, muted = true,
                                     mod = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp))
+                            }
                             }
                         }
                     }
@@ -2944,4 +2926,18 @@ private fun Modifier.checker(square: Dp = 4.dp): Modifier = drawBehind {
         }
         y += side; row++
     }
+}
+
+/** What a model writes, in the few words Settings' list and setup's both say under its name. */
+internal val LocalModel.detail get() = when (this) {
+    LocalModel.Fluid -> R.string.dictation_local_fluid_detail
+    LocalModel.GigaAmV4 -> R.string.dictation_local_gigaam_v4_detail
+    LocalModel.GigaAmDev -> R.string.dictation_local_gigaam_dev_detail
+    LocalModel.GigaAmDev10K -> R.string.dictation_local_gigaam_dev_10k_detail
+    LocalModel.Whisper -> R.string.dictation_local_whisper_detail
+    LocalModel.WhisperTiny -> R.string.dictation_local_whisper_tiny_detail
+    LocalModel.Parakeet -> R.string.dictation_local_parakeet_detail
+    LocalModel.TinyAsr -> R.string.dictation_local_tinyasr_detail
+    LocalModel.Custom -> R.string.dictation_local_custom_detail
+    LocalModel.None -> R.string.dictation_local_none_detail
 }

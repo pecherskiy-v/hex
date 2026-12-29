@@ -50,10 +50,16 @@
          no extra tap on Wi-Fi, one question on mobile data — with the Hex mark breathing over one friendly line
          and a thin bar. Nothing technical reaches the step; a failure is one short sentence, its precise reason
          behind Details. -->
-    <string name="setup_model_step">Download the speech model</string>
-    <string name="setup_model_next">Downloads in the next step, about 800 MB</string>
+    <string name="setup_model_next">Choose one in the next step</string>
+    <string name="setup_model_row">Speech model</string>
+    <string name="setup_model_none">Not downloaded</string>
+    <string name="setup_model_choose">Choose a speech model</string>
+    <string name="setup_model_choose_note">It downloads once and works on the phone, without the internet. You can change it later in Settings.</string>
+    <string name="setup_model_pick">Choose</string>
+    <string name="setup_model_size">%1$d MB</string>
+    <string name="setup_model_another">Another model</string>
     <string name="setup_model_continue">Continue</string>
-    <string name="setup_model_ask">About 800 MB. Download over mobile data?</string>
+    <string name="setup_model_ask">About %1$d MB. Download over mobile data?</string>
     <string name="setup_model_download">Download</string>
     <string name="setup_model_later">Not now</string>
     <string name="setup_model_downloading">Downloading model… %1$d of %2$d MB</string>

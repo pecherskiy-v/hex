@@ -41,7 +41,7 @@
          отсутствие модели — предложение в полосе подсказок клавиатуры: живой процент, пока идёт загрузка, а
          касание открывает экран, где её начать; в остальных местах — обычная заметка. -->
     <string name="keyboard_note_model_missing">Модель не загружена. Добавьте её файлы в настройках (Диктовка)</string>
-    <string name="keyboard_note_model_offer">Модель не загружена — открыть загрузку</string>
+    <string name="keyboard_note_model_offer">Модель не скачана — выбрать</string>
     <string name="keyboard_note_model_progress">Загружаю модель… %1$d%%</string>
     <string name="keyboard_note_model_failed">Модель не загрузилась. Попробуйте ещё раз.</string>
     <!-- Язык, которого Fluid Speech Pro не знает, и нет сервера, куда его отправить. -->

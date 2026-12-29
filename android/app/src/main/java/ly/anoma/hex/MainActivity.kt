@@ -2,6 +2,7 @@ package ly.anoma.hex
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -20,6 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -79,6 +82,8 @@ class MainActivity : ComponentActivity() {
         const val PAGE_KEYBOARD = "keyboard"
         const val PAGE_DICTATION = "dictation"
         const val PAGE_HISTORY = "history"
+        /** The keyboard's "model not loaded" line opens the model step on this: the list to pick one from. */
+        const val PAGE_MODEL = "model"
         /** The translator's language panel opens «Условия перевода» on this page: Google's disclaimer in full. */
         const val PAGE_TRANSLATION_TERMS = "translation_terms"
         /** Labs › Diagnostics speed test, run from the keyboard, opens this page when its line is tapped. */
@@ -91,8 +96,8 @@ class MainActivity : ComponentActivity() {
     /** Whether the phone's network charges for data, so setup's model step asks instead of starting. Reread as
      * setup refreshes; no answer counts as metered, as the download itself counts it. */
     private var metered by mutableStateOf(true)
-    /** Setup's model step has had its chance: it started a download by itself, or its mobile-data question was
-     * answered — either way it never asks again. */
+    /** Setup's model step has had its chance: a model was picked there, or "Not now" was — setup doesn't stop at it
+     * again by itself. */
     private var modelOffered: Boolean
         get() = prefs.getBoolean("modelOffered", false)
         set(value) { prefs.edit().putBoolean("modelOffered", value).apply() }
@@ -131,6 +136,7 @@ class MainActivity : ComponentActivity() {
         val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         val startPage = if (savedInstanceState == null && !fromHistory) intent.getStringExtra(EXTRA_PAGE) else null
         intent.removeExtra(EXTRA_PAGE)
+        if (startPage == PAGE_MODEL) { modelReturn = 3; page = 4 }
         // Debug builds only: am start --es cpu_capacity 300,300,1024,1024 (right after a force-stop, before any dictation)
         // rates the cores as given, so an emulator, which the kernel doesn't rate, keeps dictation's threads pinned.
         if (BuildConfig.DEBUG) intent.getStringExtra("cpu_capacity")?.let { given ->
@@ -143,7 +149,7 @@ class MainActivity : ComponentActivity() {
             // The app follows the keyboard's theme, turning the whole UI the moment it changes.
             val dark by keyboardDark(typing)
             HexTheme(dark) {
-                BackHandler(page == 4) { go(1) }
+                BackHandler(page == 4) { modelBack() }
                 BackHandler(page == 2) { go(1) }
                 BackHandler(page == 1 && setup.ready) { go(3) }
                 if (page == 3) HexSettings(setup, speech, typing,
@@ -154,7 +160,8 @@ class MainActivity : ComponentActivity() {
                     enable = { enabling = true; startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
                     choose = { imm.showInputMethodPicker() },
                     language = remember(LocalConfiguration.current) { speech.phoneLanguage },
-                    metered = metered, modelOffered = modelOffered, modelOfferedNow = { modelOffered = true })
+                    metered = metered, modelOffered = modelOffered, modelOfferedNow = { modelOffered = true },
+                    modelDone = { go(modelReturn) }, modelBack = ::modelBack)
             }
         }
     }
@@ -168,8 +175,15 @@ class MainActivity : ComponentActivity() {
             SpeechPhase.Transcribing -> Unit
         }
     }
+    /** Where the model step goes when it is over: setup's try page, or back Home when Home's card opened it. Kept, so
+     * the step still returns there when Android ended Hex's process under it. */
+    private var modelReturn: Int
+        get() = prefs.getInt("modelReturn", 2)
+        set(value) { prefs.edit().putInt("modelReturn", value).apply() }
+    private fun modelBack() = go(if (modelReturn == 3) 3 else 1)
     private fun go(target: Int) {
         val next = target.coerceIn(1, 4)
+        if (next == 4) modelReturn = if (page == 3) 3 else 2
         if (page == 3 && next != 3) { capture.cancel(); transcript = "" }
         page = next
         prefs.edit().putInt("page", next).apply()
@@ -239,22 +253,25 @@ internal fun HexTheme(dark: Boolean, content: @Composable () -> Unit) {
 
 @Composable
 private fun SetupScreen(page: Int, setup: Setup, go: (Int) -> Unit, ask: () -> Unit, enable: () -> Unit, choose: () -> Unit,
-                        language: PhoneLanguage, metered: Boolean, modelOffered: Boolean, modelOfferedNow: () -> Unit) {
+                        language: PhoneLanguage, metered: Boolean, modelOffered: Boolean, modelOfferedNow: () -> Unit,
+                        modelDone: () -> Unit, modelBack: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var text by remember(page) { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
-    // The model's files and the download, as the step and the welcome's row both read them: the state is live
-    // (every report recomposes), the files are looked at again when a download ends.
+    // The chosen model's files and the download, as the step and the welcome's row both read them: the state is live
+    // (every report recomposes), and the files are looked at again with each of its kinds and with another choice.
     val modelState = FluidModelDownload.state
-    var modelPresent by remember { mutableStateOf(FluidSpeechPro.present(context)) }
-    LaunchedEffect(modelState) { if (modelState is FluidModelState.Done) modelPresent = FluidSpeechPro.present(context) }
-    val step = modelStep(modelPresent, metered, modelState, modelOffered)
+    var model by remember(page) { mutableStateOf(LocalModel.read(context)) }
+    val modelPresent = remember(model, modelState::class) { model.onPhone(context) }
+    // "Another model" was tapped: the list again, whatever the download left behind it.
+    var picking by rememberSaveable(page) { mutableStateOf(false) }
+    val step = modelStep(modelPresent, modelState, picking)
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().fillMaxHeight().padding(horizontal = 24.dp)) {
                 Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (page == 2 || page == 4) IconButton(onClick = { go(1) }) {
+                    if (page == 2 || page == 4) IconButton(onClick = { if (page == 4) modelBack() else go(1) }) {
                         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), Modifier.size(22.dp))
                     } else {
                         Icon(painterResource(R.drawable.hex_mark), null, Modifier.size(24.dp))
@@ -264,7 +281,9 @@ private fun SetupScreen(page: Int, setup: Setup, go: (Int) -> Unit, ask: () -> U
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                     when {
-                        page == 4 -> ModelStepContent(step, metered, go, modelOfferedNow)
+                        page == 4 -> ModelStepContent(step, metered, picked = { picked ->
+                            modelOfferedNow(); LocalModel.write(context, picked); model = picked; picking = false
+                        }, another = { FluidModelDownload.cancel(context); picking = true }, done = modelDone)
                         page == 2 -> Practice(text, { text = it }, setup, choose)
                         else -> {
                             // Moves on by itself once the last step is done here, as iPhone Hex's setup does
@@ -294,7 +313,7 @@ private fun SetupScreen(page: Int, setup: Setup, go: (Int) -> Unit, ask: () -> U
                                     else -> R.string.setup_keyboard_off
                                 }), setup.chosen)
                                 HorizontalDivider(color = colors.outline)
-                                FluidRow(modelPresent, modelState, modelOffered)
+                                ModelRow(model, modelPresent, modelState, modelOffered)
                                 HorizontalDivider(color = colors.outline)
                                 SetupRow(stringResource(R.string.setup_language), languageNote(language), false)
                             }
@@ -305,8 +324,10 @@ private fun SetupScreen(page: Int, setup: Setup, go: (Int) -> Unit, ask: () -> U
                     }
                 }
                 if (page == 4) {
-                    Button(onClick = { if (step == ModelStep.Ask) modelOfferedNow(); go(2) },
-                        shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    // The list's own way on is to pick a model, so leaving without one is the quiet button.
+                    if (step == ModelStep.Choose) TextButton(onClick = { modelOfferedNow(); modelDone() },
+                        modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(stringResource(R.string.setup_model_later)) }
+                    else Button(onClick = modelDone, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Text(stringResource(R.string.setup_model_continue), style = MaterialTheme.typography.titleMedium)
                     }
                 } else if (page == 2 && text.isBlank()) {
@@ -335,86 +356,121 @@ private fun SetupScreen(page: Int, setup: Setup, go: (Int) -> Unit, ask: () -> U
     }
 }
 
-/** Setup's model step, the one after the microphone and the keyboard: the model's files come down by
- * themselves — no extra tap on Wi-Fi, one question on mobile data. The Hex mark breathes while it goes, one
- * friendly line says where it is and a thin bar how far; a failure is a short human sentence first, its precise
- * reason behind Подробнее. Leaving the step stops nothing: the download is a foreground service with its own
- * notification. */
+/** Setup's model step, the one after the microphone and the keyboard, and what Home's card opens: every model there is
+ * to download, each with what it writes and its size — nothing comes down before one is picked, and mobile data is
+ * asked about first. Then the Hex mark breathes while it goes, one friendly line says where it is and a thin bar how
+ * far; a failure is a short human sentence first, its precise reason behind Подробнее. Leaving the step stops
+ * nothing: the download is a foreground service with its own notification. */
 @Composable
-private fun ModelStepContent(step: ModelStep, metered: Boolean, go: (Int) -> Unit, offeredNow: () -> Unit) {
+private fun ModelStepContent(step: ModelStep, metered: Boolean, picked: (LocalModel) -> Unit, another: () -> Unit, done: () -> Unit) {
     val context = LocalContext.current
     // The download's notification is part of it, so Android 13+ is asked to show it — the one system dialog in
-    // the step, and the download runs all the same when it is refused, followed here. While it is up the step
-    // holds its place, rather than standing down under it and moving on before the download has begun.
-    var pendingMetered by remember { mutableStateOf(false) }
-    var permissionPending by remember { mutableStateOf(false) }
+    // the step, and the download runs all the same when it is refused, followed here.
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingMetered by rememberSaveable { mutableStateOf(false) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        permissionPending = false
-        FluidModelDownload.start(context, pendingMetered)
+        pending?.let { FluidModelDownload.start(context, pendingMetered, it) }
+        pending = null
     }
-    fun begin(allowMetered: Boolean) {
-        pendingMetered = allowMetered
+    fun begin(dir: String, allowMetered: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            permissionPending = true
+            pending = dir; pendingMetered = allowMetered
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else FluidModelDownload.start(context, allowMetered)
+        } else FluidModelDownload.start(context, allowMetered, dir)
     }
-    // What the step does with no person there: start by itself, stand down when its chance is spent, and move
-    // on once the files are in.
-    LaunchedEffect(step, permissionPending) {
-        when (step) {
-            ModelStep.Start -> { offeredNow(); begin(false) }
-            ModelStep.StandDown -> if (!permissionPending) go(2)
-            ModelStep.Complete -> { delay(800); go(2) }
-            else -> Unit
+    fun pick(model: LocalModel, allowMetered: Boolean) {
+        picked(model)
+        if (!model.onPhone(context)) begin(model.dir ?: return, allowMetered)
+    }
+    LaunchedEffect(step) { if (step == ModelStep.Complete) { delay(800); done() } }
+    if (step == ModelStep.Choose) {
+        // On mobile data a tap asks first, with the size of the very model tapped.
+        var asking by rememberSaveable { mutableStateOf<LocalModel?>(null) }
+        ModelList { if (metered && !it.onPhone(context)) asking = it else pick(it, false) }
+        asking?.let { model ->
+            AlertDialog(onDismissRequest = { asking = null }, title = { Text(model.title(context)) },
+                text = { Text(stringResource(R.string.setup_model_ask, downloadMb(context, model))) },
+                confirmButton = { TextButton(onClick = { asking = null; pick(model, true) }) { Text(stringResource(R.string.setup_model_download)) } },
+                dismissButton = { TextButton(onClick = { asking = null }) { Text(stringResource(R.string.home_cancel)) } })
         }
+        return
     }
     var details by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        BreathingMark(step !is ModelStep.Failed && step != ModelStep.Ask)
+        BreathingMark(step !is ModelStep.Failed)
         Spacer(Modifier.height(28.dp))
-        Text(stringResource(R.string.setup_model_step), fontSize = 26.sp, lineHeight = 31.sp,
+        // The model by name: the download's own, which a download begun elsewhere may have picked.
+        val name = remember(step) { downloadTitle(context) }
+        Text(name, fontSize = 26.sp, lineHeight = 31.sp,
             letterSpacing = (-0.5).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
         val line = when (step) {
             is ModelStep.Downloading -> stringResource(R.string.setup_model_downloading, megabytes(step.bytes), megabytes(step.of))
             is ModelStep.Failed -> stringResource(step.failure.line)
-            ModelStep.Ask -> stringResource(R.string.setup_model_ask)
             ModelStep.Complete -> stringResource(R.string.setup_model_done)
             ModelStep.WaitForWifi -> stringResource(R.string.setup_model_waiting_wifi)
-            ModelStep.Preparing, ModelStep.Start -> stringResource(R.string.setup_model_preparing)
+            ModelStep.Preparing, ModelStep.Choose -> stringResource(R.string.setup_model_preparing)
             ModelStep.Verifying -> stringResource(R.string.setup_model_verifying)
-            ModelStep.StandDown -> stringResource(R.string.setup_model_preparing)
         }
         Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
-        ThinProgress(when (step) {
+        if (step !is ModelStep.Failed) ThinProgress(when (step) {
             is ModelStep.Downloading -> if (step.of > 0) step.bytes.toFloat() / step.of else 0f
+            ModelStep.Complete -> 1f
             else -> null
         })
         Spacer(Modifier.height(20.dp))
-        when (step) {
-            ModelStep.Ask -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { offeredNow(); go(2) }, shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.setup_model_later)) }
-                Button(onClick = { offeredNow(); begin(true) }, shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.setup_model_download)) }
-            }
-            is ModelStep.Failed -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { begin(metered) }) { Text(stringResource(R.string.setup_model_retry)) }
-                    TextButton(onClick = { details = !details }) {
-                        Text(stringResource(if (details) R.string.setup_model_hide else R.string.setup_model_details))
-                    }
+        if (step is ModelStep.Failed) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { begin(FluidModelDownload.target, metered) }) { Text(stringResource(R.string.setup_model_retry)) }
+                TextButton(onClick = { details = !details }) {
+                    Text(stringResource(if (details) R.string.setup_model_hide else R.string.setup_model_details))
                 }
-                if (details) Text(step.reason, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             }
-            else -> Unit
+            if (details) Text(step.reason, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+        if (step != ModelStep.Complete) TextButton(onClick = another) { Text(stringResource(R.string.setup_model_another)) }
+    }
+}
+
+/** The models to download, the lightest first: each one's name, what it writes and its size. */
+@Composable
+private fun ModelList(pick: (LocalModel) -> Unit) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Spacer(Modifier.height(16.dp))
+    Heading(stringResource(R.string.setup_model_choose))
+    Detail(stringResource(R.string.setup_model_choose_note))
+    Spacer(Modifier.height(20.dp))
+    Column(Modifier.fillMaxWidth().background(colors.surfaceVariant, RoundedCornerShape(16.dp))) {
+        val models = remember { setupModels { ModelSizes.manifest(context, it)?.bytes } }
+        models.forEachIndexed { i, model ->
+            if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outline)
+            val here = remember(model) { model.onPhone(context) }
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { pick(model) }.heightIn(min = 68.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(model.title(context), fontWeight = FontWeight.Medium)
+                    Text(stringResource(model.detail), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(if (here) stringResource(R.string.setup_ready) else stringResource(R.string.setup_model_size, downloadMb(context, model)),
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 12.dp))
+            }
         }
     }
+    Spacer(Modifier.height(16.dp))
+}
+
+/** What [model]'s download takes, in megabytes rounded as Settings' list rounds them; a small one to the megabyte. */
+private fun downloadMb(context: Context, model: LocalModel): Int {
+    val bytes = when (val size = ModelSizes.of(context, model, null)) {
+        is ModelSize.Ahead -> size.left ?: size.bytes
+        else -> 0L
+    }
+    return if (bytes < 100_000_000L) ModelSizes.wholeMb(bytes) else ModelSizes.approxMb(bytes)
 }
 
 /** The try page: a field with Hex's keyboard up. A first dictation is confirmed. */
@@ -501,27 +557,19 @@ private fun SetupRow(title: String, note: String, ready: Boolean) {
     stringResource(R.string.dictation_model_present, String.format(java.util.Locale.ROOT, "%.0f MB", status.bytes / 1e6))
 else stringResource(R.string.dictation_model_missing)
 
-/** Setup's model row: Fluid Speech Pro, the phone's only model — its files already on the phone, their download
- * running (followed by the step after these), or the line that says the next step downloads them (or, once that
- * step has been stood down, where its files go by hand). */
-@Composable private fun FluidRow(present: Boolean, state: FluidModelState, offered: Boolean) {
+/** Setup's model row: the chosen model once its files are on the phone, its download running (followed by the step
+ * after these), or the line that says the next step is where one is chosen (or that none is on the phone, once that
+ * step was left without one). */
+@Composable private fun ModelRow(model: LocalModel, present: Boolean, state: FluidModelState, offered: Boolean) {
     val context = LocalContext.current
-    val status = remember(present) { FluidSpeechPro.status(context) }
     val note = when {
-        present -> fluidStatus(status)
+        present -> model.title(context)
         state is FluidModelState.Downloading -> stringResource(R.string.dictation_model_progress,
             FluidModelFiles.progress(state.bytes, state.of), FluidModelFiles.percent(state.bytes, state.of))
         state is FluidModelState.WaitingForWifi -> stringResource(R.string.setup_model_waiting_wifi)
         state.active -> stringResource(R.string.dictation_model_checking)
         !offered -> stringResource(R.string.setup_model_next)
-        else -> stringResource(R.string.dictation_model_missing)
+        else -> stringResource(R.string.setup_model_none)
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.dictation_model_fluid), fontWeight = FontWeight.Medium)
-            Text(note, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        }
-        if (present) Text(stringResource(R.string.setup_ready), color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 12.dp))
-    }
+    SetupRow(stringResource(R.string.setup_model_row), note, present)
 }
