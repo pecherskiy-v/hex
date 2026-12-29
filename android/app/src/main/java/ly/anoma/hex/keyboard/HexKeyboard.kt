@@ -333,7 +333,11 @@ class HexKeyboard : InputMethodService() {
         getSharedPreferences("typing", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.registerContentObserver(UserDictionary.Words.CONTENT_URI, true, dictionaryChanged)
         capture = MicCapture(applicationContext, speechRecognizer(applicationContext), DictationPlace.Keyboard, update = ::showStatus, meter = ::showLevel,
-            insert = ::commitSpeech)
+            insert = ::commitSpeech,
+            // Settings › Dictation › Live typing: TinyASR's words show in the field while the person speaks, in a field
+            // that can show them, with the voice translator off (its translation, not these words, is what goes in).
+            liveTyping = { preferences.liveTyping && !translator.on && engine.canShowLiveDictation && field.open },
+            liveText = ::showLive, insertLive = ::commitSpeechLive)
         // The strip's model line follows the download while it is the one showing.
         FluidModelDownload.listen(modelOfferWatcher)
         // The lab off is the keyboard it always was: never touch the system's subtype list for it.
@@ -424,7 +428,9 @@ class HexKeyboard : InputMethodService() {
         if (voiceOnly(subtype)) collapsed = false
         if (barKind(subtype) == bar?.collapsed) return
         if (view == null && bar == null) return // Nothing shown yet: onCreateInputView picks the mode.
-        // Neither mode inherits a dictation started in the other, except the keys and their collapsed bar.
+        // The keys and the bar are not the same keyboard to the person: live text leaves the field first (the dictation's
+        // final still goes in); neither mode inherits a dictation started in the other, except the keys and their collapsed bar.
+        engine.endLiveDictation()
         if (!keepDictation) capture.cancel() else { view?.cancelGestures(); view?.reset() }
         setInputView(inputView())
         if (!isInputViewShown) return
@@ -551,7 +557,7 @@ class HexKeyboard : InputMethodService() {
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
                                    candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        engine.updateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        engine.updateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
     }
 
     // Android 11's inline autofill suggestions (Labs › Keyboard › Password manager suggestions): the
@@ -885,12 +891,30 @@ class HexKeyboard : InputMethodService() {
     }
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
      * dropped when that field is gone. */
-    private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) {
-        if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options)
+    private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) =
+        commitSpeech(text, heard, options, spokenIn, liveJob = 0)
+
+    /** The same for a dictation that showed its words while it recorded ([liveJob]): the composing text gives way to
+     * the final, in the field it was shown in — kept to offer, as any dictation, when that field is gone. */
+    private fun commitSpeechLive(liveJob: Long, text: String, heard: String, options: SpeechOptions, spokenIn: Int) =
+        commitSpeech(text, heard, options, spokenIn, liveJob)
+
+    private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int, liveJob: Long) {
+        if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options, liveJob)
         else keep(text, heard, options, field.appOf(spokenIn))
         leaveVoiceOnly()
     }
-    private fun insertSpoken(text: String, heard: String, options: SpeechOptions) {
+
+    /** Live typing: the dictation [job]'s words so far, spoken in field [spokenIn] (null: it shows none from now on).
+     * Only in the field it was started in, as its final goes only there ([DictationField.takes]); the language is the
+     * dictation's own, read as the final reads it. */
+    private fun showLive(job: Long, spokenIn: Int, text: String?) {
+        if (text == null) engine.endLiveDictation(job)
+        else if (field.takes(spokenIn, currentInputConnection != null, engine.secure))
+            engine.showLiveDictation(job, text, preferences.spoken.code)
+    }
+
+    private fun insertSpoken(text: String, heard: String, options: SpeechOptions, liveJob: Long = 0) {
         // Read now, so a toggle or text changed while it transcribed applies to this dictation. Hex's own
         // fields, such as Settings' practice box, never get the signature.
         val own = currentInputEditorInfo?.packageName == packageName
@@ -907,7 +931,7 @@ class HexKeyboard : InputMethodService() {
             return
         }
         engine.insertDictation(signed ?: text, options.spoken.code, signed != null,
-            heard, options.learnFixes && preferences.learnFixes)
+            heard, options.learnFixes && preferences.learnFixes, liveJob)
         // The History keeps each keyboard dictation that went into a field on this phone; a password field never
         // brings one here (DictationField.takes refuses secure fields).
         History.add(this, HistoryKind.Dictation, text)

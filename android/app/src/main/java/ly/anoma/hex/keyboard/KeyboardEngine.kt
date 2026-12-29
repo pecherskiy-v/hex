@@ -255,12 +255,53 @@ internal class KeyboardEngine(
     private var dictated: Dictated? = null
     private val dropDictation = Runnable { offerUndo(null) }
     private val continuation = DictationContinuation()
+    // Live typing (Settings › Dictation › Live typing): the dictation's words as the model hears them, as the editor's
+    // composing text from where the dictation started ([showLiveDictation]), until its final replaces them in one commit
+    // ([insertDictation]) or anything else ends them ([endLiveDictation]). The text before and after the cursor was read
+    // once, before the first compose — a later read would include the composing text — and the final takes the same
+    // shaping from those reads, so it does not jump.
+    private class Live(val job: Long, val language: String?, val before: String?, val after: String?, val standalone: Boolean,
+                       /** Where the composing text starts in the field (-1: the editor never said where its cursor was). */
+                       val at: Int) {
+        var text = ""
+        /** Whether the field holds composing text of ours now. */
+        var composing = false
+        /** The lengths of the composing texts set so far, the newest last: our own selection updates (late, in batches)
+         * name one of them. */
+        val lengths = ArrayDeque<Int>()
+
+        /** Whether an updateSelection is this live text's own echo: the composing region is one we set (its length among
+         * ours, from [at]) and the cursor is at its end; after an empty compose, no composing region and the cursor at [at]. */
+        fun ours(newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int): Boolean {
+            if (newStart != newEnd) return false
+            val length = candidatesEnd - candidatesStart
+            if (length == 0) return !composing && (at < 0 || newStart == at)
+            if (lengths.none { it == length }) return false
+            if (newStart != candidatesEnd) return false
+            return at < 0 || candidatesStart == at
+        }
+
+        /** The person's selection ([start], [end]) in the text once our composing text is gone: what lay after it moves
+         * up by its length, what lay inside it lands at its start. Null when [at] isn't known, so nothing can be moved. */
+        fun withoutUs(start: Int, end: Int, candidatesStart: Int, candidatesEnd: Int): Pair<Int, Int>? {
+            val from = if (at >= 0) at else candidatesStart
+            val length = if (at >= 0) lengths.lastOrNull() ?: 0 else candidatesEnd - candidatesStart
+            if (from < 0 || length <= 0 || !composing) return null
+            fun moved(p: Int) = when { p >= from + length -> p - length; p > from -> from; else -> p }
+            return moved(start).coerceAtLeast(0) to moved(end).coerceAtLeast(0)
+        }
+    }
+    private var live: Live? = null
+    /** Whether live text may show in this field at all: never a password, a key-event editor (TYPE_NULL, a terminal), or
+     * with no editor to show it in. */
+    val canShowLiveDictation get() = !secure && !keyEventEditor && target.connected
     // Labs › Learn from my fixes: the dictation just inserted, followed by anchors until it settles (60 s, a new
     // dictation, or leaving the field). It holds text only in memory and reports only what it saw in place.
     private val tracker = DictationTracker(target, clock) { learned?.invoke(it) }
     private val checkDictation = object : Runnable {
         override fun run() {
-            tracker.observe()
+            // While live text shows, the field's text is half the dictation's: the tracker reads it again once it is final.
+            if (live == null) tracker.observe()
             if (tracker.isTracking) main?.postDelayed(this, DictationTracker.checkInterval)
         }
     }
@@ -291,8 +332,10 @@ internal class KeyboardEngine(
             return
         }
         tracker.finish()
+        // The previous field's word, composing region and all, is gone with it: its live text too, which onFinishInput
+        // removed while its editor could still be reached — nothing is composed into the new one here.
+        live = null
         edited()
-        // The previous field's word, composing region and all, is gone with it.
         composing = false; composingStart = -1
         editor = attribute
         val field = FieldTyping.of(attribute.inputType, attribute.imeOptions)
@@ -313,12 +356,26 @@ internal class KeyboardEngine(
         refreshCaps(force = true)
     }
 
-    fun updateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int) {
-        tracker.observe()
+    fun updateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+                        candidatesStart: Int = -1, candidatesEnd: Int = -1) {
+        // Live text showing, and an update that isn't its own echo: the person moved the cursor or selected (or the
+        // editor dropped the composing text). The composing text goes first, then the cursor goes where they put it.
+        val showing = live
+        var moved: Pair<Int, Int>? = null
+        // Our own echo of the composing text: the typing bookkeeping below (a caret the keys expect) is not for it.
+        var echo = false
+        if (showing != null) {
+            if (showing.ours(newSelStart, newSelEnd, candidatesStart, candidatesEnd)) echo = true
+            else {
+                moved = showing.withoutUs(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+                endLiveDictation()
+            }
+        }
+        if (live == null) tracker.observe()
         selectionSeq++
         selStart = newSelStart; selEnd = newSelEnd
         dictated?.let { if (!undoable(it)) offerUndo(null) }
-        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+        if (!echo && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
             if (expectedCaret >= 0) {
                 if (newSelStart == expectedCaret && newSelEnd == expectedCaret) {
                     pendingCarets.clear()
@@ -354,6 +411,14 @@ internal class KeyboardEngine(
             refreshCaps()
             // The strip's Undo tool follows the autocorrection still being right before the cursor.
             if (undo != null) surface?.toolsChanged()
+        }
+        // The person's cursor, put where they put it now that the composing text is gone; its echo is expected.
+        moved?.let { (start, end) ->
+            if (target.connected) {
+                target.setSelection(start, end)
+                selStart = start; selEnd = end
+                recordExpectedCaret(if (start == end) start else -1)
+            }
         }
     }
 
@@ -512,6 +577,7 @@ internal class KeyboardEngine(
     /** The symbol pad's !?#: back to the symbol page. */
     fun symbolsPage() { adaptive?.forget(); resetTyping(); pad = null; symbols = true; more = false; showPlane() }
     private fun resetTyping() {
+        endLiveDictation()
         endComposing()
         cancelChip(); word?.reset(); undo = null; expectedCaret = -1; pendingCarets.clear(); prefix = ""; kept.drop()
     }
@@ -1271,20 +1337,12 @@ internal class KeyboardEngine(
         edited(); resetTyping(); clearSpaces(); word = null; showStrip(emptyList())
     }
 
-    /** Dictated text with only the separators missing at the cursor; mid-sentence its first word loses
-     * the capital the recognizer gave it ([SpokenText.continuing], [language] as dictated).
-     * [signature] says a signature was appended (Labs › Signature): it joins the text at the cursor as
-     * usual, with the signature on a line of its own. The next dictation starts on a new line below that
-     * signature while the signed text is still right before the cursor, so it is never lowercased or
-     * spaced onto the signature line. */
-    fun insertDictation(text: String, language: String?, signature: Boolean = false, heard: String? = null,
-                        learn: Boolean = false) {
-        if (!target.connected) return
-        endComposing()
-        val before = if (secure) null else target.before(maxOf(64, continuation.reach))
-        // The lab's anchors; off, the single character spacing has always read.
-        val after = target.after(if (learn) DictationTracker.anchorLength else 1)
-        val standalone = continuation.standalone(before)
+    /** A dictation's text as it goes in after [before] with [after] after the cursor: only the separators missing
+     * ([dictationInsertion]); mid-sentence its first word loses the capital the recognizer gave it ([SpokenText.continuing],
+     * [language] as dictated); on a line of its own below a signed dictation ([standalone]), or with the signature's own
+     * text when [signature] says one was appended (Labs › Signature), as it came. The live text and the final take the same
+     * shaping from the same reads, so one does not jump into the other. */
+    private fun shapedDictation(text: String, language: String?, signature: Boolean, before: String?, after: Char?, standalone: Boolean): String {
         val joinable = !signature && !standalone
         val shaped = if (!joinable) text else {
             // The keyboard's own word list for that language, when loaded, knows far more ordinary words than
@@ -1299,20 +1357,119 @@ internal class KeyboardEngine(
         }
         // Spacing is decided on the straight quotes, as it always was, so a dictation's spacing is
         // unchanged: the same smart quotes as the keys and the strip then go in with their spacing.
-        val spaced = dictationInsertion(shaped, before, after?.firstOrNull(), standalone)
-        val result = if (smartQuotesHere()) SmartQuotes.text(spaced, before?.lastOrNull()) else spaced
+        val spaced = dictationInsertion(shaped, before, after, standalone)
+        return if (smartQuotesHere()) SmartQuotes.text(spaced, before?.lastOrNull()) else spaced
+    }
+
+    /** A dictation's text went in as [result]: the next one's continuation, the Undo dictation offer and the tracker
+     * follow. [before] and [after] are the text around the cursor before it went in. */
+    private fun landedDictation(result: String, signature: Boolean, heard: String?, learn: Boolean, before: String?, after: String?) {
+        adaptive?.forget()
+        continuation.record(if (signature) result else null)
+        if (!secure) offerUndo(Dictated(result, target.after(16).orEmpty()))
+        val words = DictationText.words(result).size
+        // A signed dictation carries a line Hex added, not just what was said: it is never tracked.
+        if (learn && !signature && heard != null && !secure && wordField && !keyEventEditor && learnsTyping &&
+            words in 1..DictationEdits.maxWords) tracker.inserted(heard, result, before, after)
+        scheduleDictationCheck()
+    }
+
+    /** Dictated text with only the separators missing at the cursor; mid-sentence its first word loses
+     * the capital the recognizer gave it ([SpokenText.continuing], [language] as dictated).
+     * [signature] says a signature was appended (Labs › Signature): it joins the text at the cursor as
+     * usual, with the signature on a line of its own. The next dictation starts on a new line below that
+     * signature while the signed text is still right before the cursor, so it is never lowercased or
+     * spaced onto the signature line. [liveJob] names a dictation whose words showed while it recorded: when
+     * they are still showing, the final replaces them in one commit ([Live]). */
+    fun insertDictation(text: String, language: String?, signature: Boolean = false, heard: String? = null,
+                        learn: Boolean = false, liveJob: Long = 0) {
+        if (!target.connected) return
+        val showing = live
+        if (showing != null && showing.job != liveJob) {
+            // An earlier dictation's final while a later one's words show: the composing text goes first, the final goes
+            // in as today, and the words come back after it, read afresh against the text as it is now.
+            val (job, words, lang) = Triple(showing.job, showing.text, showing.language)
+            endLiveDictation()
+            insertDictation(text, language, signature, heard, learn)
+            showLiveDictation(job, words, lang)
+            return
+        }
+        if (showing != null) {
+            // The live dictation's own final: in one batch the composing text goes, the dictation before is judged
+            // against the field without it, and the final takes its place — the editor sees one change, and the words
+            // appear exactly once, shaped as the composing text was.
+            val result = shapedDictation(text, language, signature, showing.before, showing.after?.firstOrNull(), showing.standalone)
+            val seq = selectionSeq
+            target.beginBatch()
+            val ok = try {
+                (if (showing.composing) target.compose("") else true) && result.isNotEmpty() && run {
+                    tracker.settle()
+                    target.commit(result)
+                }
+            } finally { target.endBatch() }
+            live = null
+            if (ok && selectionSeq == seq && showing.at >= 0) { selStart = showing.at + result.length; selEnd = selStart }
+            if (ok) landedDictation(result, signature, heard, learn, showing.before, showing.after)
+            return
+        }
+        endComposing()
+        val before = if (secure) null else target.before(maxOf(64, continuation.reach))
+        // The lab's anchors; off, the single character spacing has always read.
+        val after = target.after(if (learn) DictationTracker.anchorLength else 1)
+        val result = shapedDictation(text, language, signature, before, after?.firstOrNull(), continuation.standalone(before))
         // The dictation before is judged against the field as it is now, never the one this call is about to add.
         tracker.settle()
-        if (result.isNotEmpty() && commitToTarget(result)) {
-            adaptive?.forget()
-            continuation.record(if (signature) result else null)
-            if (!secure) offerUndo(Dictated(result, target.after(16).orEmpty()))
-            val words = DictationText.words(result).size
-            // A signed dictation carries a line Hex added, not just what was said: it is never tracked.
-            if (learn && !signature && heard != null && !secure && wordField && !keyEventEditor && learnsTyping &&
-                words in 1..DictationEdits.maxWords) tracker.inserted(heard, result, before, after)
-            scheduleDictationCheck()
+        if (result.isNotEmpty() && commitToTarget(result)) landedDictation(result, signature, heard, learn, before, after)
+    }
+
+    /** Live typing: [text], the dictation [job]'s words as the model has them so far ([language] as dictated), shows as
+     * the editor's composing text where the dictation started, replaced whole as it grows; the first show reads the text
+     * around the cursor, which the final then shares. Whether it shows (false: a field that must not show it, or no
+     * editor); another dictation's words showing go first. Nothing for the strip: the field is the only place they show. */
+    fun showLiveDictation(job: Long, text: String, language: String?): Boolean {
+        if (live?.job != job) {
+            endLiveDictation()
+            if (!canShowLiveDictation) return false
+            val before = if (secure) null else target.before(maxOf(64, continuation.reach))
+            // The tracker's anchors, as a learned dictation's insertion reads them; a plain one reads one character.
+            val after = target.after(DictationTracker.anchorLength)
+            live = Live(job, language, before, after, continuation.standalone(before),
+                if (selStart >= 0 && selEnd >= 0) minOf(selStart, selEnd) else -1)
         }
+        val showing = live ?: return false
+        if (text == showing.text) return true
+        showing.text = text
+        if (text.isEmpty()) { removeLiveText(showing); return true }
+        val shaped = shapedDictation(text, language, signature = false, showing.before, showing.after?.firstOrNull(), showing.standalone)
+        if (showing.at < 0) { if (!target.compose(shaped)) { live = null; return false } }
+        else if (!composeToTarget(shaped, showing.at)) { live = null; return false }
+        showing.composing = true
+        showing.lengths.addLast(shaped.length)
+        if (showing.lengths.size > 16) showing.lengths.removeFirst()
+        return true
+    }
+
+    /** The composing text leaves the field; the cursor and the next key's echo know where it left it. */
+    private fun removeLiveText(showing: Live) {
+        showing.composing = false
+        showing.lengths.clear()
+        if (!target.connected) return
+        target.compose("")
+        if (showing.at >= 0) { selStart = showing.at; selEnd = showing.at }
+    }
+
+    /** Live typing is over: the composing text leaves the field, never left as half-finished text, and the dictation's
+     * final goes in as today. [job] given, only that dictation's words end (an earlier dictation's final or end never
+     * touches a later one's live text). */
+    fun endLiveDictation(job: Long = 0) {
+        val showing = live ?: return
+        if (job != 0L && showing.job != job) return
+        if (showing.composing) {
+            removeLiveText(showing)
+            // The removal's echo is expected where the text left the cursor; a key typed next queues its own after it.
+            if (showing.at >= 0) recordExpectedCaret(showing.at)
+        }
+        live = null
     }
 
     /** Keeps the tracker's clock while it follows a dictation or holds one for a redictation. */
@@ -1382,6 +1539,7 @@ internal class KeyboardEngine(
     /** Any edit through the keys ends the Undo dictation offer, a signed dictation's effect on the next, and the
      * last key press's read of the text after the cursor. */
     private fun edited() {
+        endLiveDictation()
         afterRead = false
         edits++
         if (dictated != null) offerUndo(null); continuation.clear(); forgetSwipe(); retries.forget()
@@ -1412,7 +1570,7 @@ internal class KeyboardEngine(
         val w = word ?: return null
         // A word delete took back stays remembered for this swipe; anything else ends the Undo dictation offer.
         if (dictated != null) offerUndo(null)
-        continuation.clear(); cancelChip(); forgetSwipe(); adaptive?.forget()
+        endLiveDictation(); continuation.clear(); cancelChip(); forgetSwipe(); adaptive?.forget()
         val reader = w.decoder.swipe.also { it.prepare(feedback.suggestSwearWords) }
         swiping = true
         showStrip(emptyList())
