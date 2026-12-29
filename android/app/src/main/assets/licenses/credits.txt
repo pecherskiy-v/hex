@@ -17,6 +17,10 @@ by NVIDIA, CC BY 4.0, converted to GGUF and quantized to 8 bits by the transcrib
 you ask. See parakeet-model.txt.
 transcribe.cpp, the code that model runs on, by the transcribe.cpp authors, with ggml, miniz and Silero VAD code.
 MIT. See transcribe.cpp.txt.
+TinyASR (Settings › Dictation › Model on the phone): Telegram's streaming recognizer, model weights by Telegram and the
+tinyasr engine by Daniil Karaush, both Apache License 2.0; downloaded only when you ask, unpacked on the phone as
+published. Its Silero VAD v5 (MIT, by Silero) is bundled in the APK beside the engine and unpacked when the model first
+loads. See tinyasr.txt and silero-vad.txt.
 ONNX Runtime by Microsoft and contributors, MIT. See onnxruntime.txt.
 onnx-asr by Ilya Stupakov, MIT: the layout Hex's onnx-asr models follow, and its feature preprocessor models
 bundled in the APK. See onnx-asr.txt.

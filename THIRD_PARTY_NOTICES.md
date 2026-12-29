@@ -346,6 +346,15 @@ MIT License; unlike the GGUF detector below, Hex embeds it in its executable
 at `resources/tinyasr/silero_vad.onnx.gz`, because the engine reads the model
 from bytes and no second download is worth 1.9 MB.
 
+Hex RU's Android keyboard (Settings › Dictation › Model on the phone) lists
+TinyASR too: the same archive, downloaded from the same revision and checked
+against the same SHA-256, unpacked on the phone as published; the same engine
+sources, built by cargo as a static library for arm64 Android
+(`libhextiny.so`, built only when the native build runs); and the same Silero
+VAD archive, packaged in the APK's assets from `resources/tinyasr` and
+unpacked beside the model at its first load. The model's words appear in the
+focused field while it records (Settings › Dictation › Live typing).
+
 License (model and engine): https://www.apache.org/licenses/LICENSE-2.0
 License (Silero VAD): https://opensource.org/license/mit
 
