@@ -502,6 +502,10 @@ class HexKeyboard : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         typeChanged = restarting && fieldType != attribute.inputType to attribute.imeOptions
+        // Another field: the suggestions' line goes now, whatever it showed — the last field's words never linger
+        // above this one, nor the line they brought. The same field restarting (a recomposition, a resize) keeps it.
+        if (!restarting || typeChanged || attribute.packageName != fieldPackage || attribute.fieldId != fieldId)
+            view?.dropSuggestions()
         fieldType = attribute.inputType to attribute.imeOptions
         val sameEditor = restarting && inField && capture.phase != SpeechPhase.Idle &&
             !typeChanged && attribute.packageName == fieldPackage && attribute.fieldId == fieldId &&

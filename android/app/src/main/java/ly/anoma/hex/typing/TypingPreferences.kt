@@ -122,11 +122,12 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var toolsBetweenWords: Boolean
         get() = prefs.getBoolean(TOOLS_BETWEEN_WORDS, false)
         set(value) { prefs.edit().putBoolean(TOOLS_BETWEEN_WORDS, value).apply() }
-    /** Settings › Keyboard › Top row › Suggestions on their own line: the strip has a line above its own for the word
-     * suggestions and Android's inline chips, and the tools, the Hex key and the menu key keep the line below while a
-     * word is typed. On by default; off, the suggestions and the tools share the one line, as they always did. Nothing
-     * comes of it with Keyboard tools off, Word suggestions off, in a field without suggestions, turned or in the strip
-     * without keys: the strip is then the one line it always was ([ly.anoma.hex.keyboard.suggestionsOwnLine]). */
+    /** Settings › Keyboard › Top row › Suggestions on their own line: the word suggestions and Android's inline chips
+     * may take a line above the strip's own, and the tools, the Hex key and the menu key keep the line below while a
+     * word is typed. The line is up only while there is something to show in it; with nothing to suggest the strip is
+     * the one line it always was, and the keyboard that much shorter. On by default; off, the suggestions and the tools
+     * share the one line, as they always did. Nothing comes of it with Keyboard tools off, Word suggestions off, in a
+     * field without suggestions, turned or in the strip without keys ([ly.anoma.hex.keyboard.suggestionsOwnLine]). */
     var suggestionsOwnLine: Boolean
         get() = prefs.getBoolean(SUGGESTIONS_OWN_LINE, true)
         set(value) { prefs.edit().putBoolean(SUGGESTIONS_OWN_LINE, value).apply() }

@@ -1599,9 +1599,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Toggle(stringResource(R.string.keyboard_tools), stringResource(R.string.keyboard_tools_detail), keyboardTools) {
                                 typing.keyboardTools = it
                             }
-                            // Suggestions on their own line: the strip has a line above this row's for the word suggestions,
-                            // kept for the whole field, and the buttons below stay in sight while a word is typed. It is
-                            // the tools' line that line saves, so with the tools off the switch waits.
+                            // Suggestions on their own line: the word suggestions take a line above this row's while there
+                            // are any (the keyboard's top edge moves for it, nothing below), and the buttons stay in sight
+                            // while a word is typed. It is the tools' line that line saves, so with the tools off the
+                            // switch waits.
                             Rule()
                             Toggle(stringResource(R.string.top_row_suggestions_own_line), stringResource(R.string.top_row_suggestions_own_line_note),
                                 suggestionsOwnLine, enabled = keyboardTools) { typing.suggestionsOwnLine = it }

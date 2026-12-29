@@ -202,7 +202,7 @@
     <string name="tools_between_words_own_line">“Öneriler ayrı bir satırda” (Üst satır) açıkken araçların her zaman önerilerin altında kendi satırı vardır; bu ayarın yapacağı bir şey kalmaz</string>
     <string name="top_row_note_own_line">Düğmelerin önerilerin altında kendi satırı vardır ve yazarken yerinde kalır</string>
     <string name="top_row_suggestions_own_line">Öneriler ayrı bir satırda</string>
-    <string name="top_row_suggestions_own_line_note">Sözcük önerileri araçların üstündeki bir satırda görünür, düğmeler yazarken yerlerinde kalır</string>
+    <string name="top_row_suggestions_own_line_note">Sözcük önerileri, öneri olduğu sürece araçların üstündeki bir satırda görünür, düğmeler yazarken yerlerinde kalır</string>
     <string name="smart_quotes">Akıllı tırnaklar</string>
     <string name="smart_quotes_detail">\' ve \" yerine ’ ‘ “ ” yazar</string>
     <string name="swipe_delete_letters">Kaydırarak yazılan kelimeleri harf harf sil</string>

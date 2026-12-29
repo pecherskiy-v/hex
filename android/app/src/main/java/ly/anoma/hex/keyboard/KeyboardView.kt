@@ -54,7 +54,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     /** Whether the strip has the suggestions' own line above the tools' (Settings › Keyboard › Top row › Suggestions on
      * their own line), as these keys were built: the setting, Keyboard tools, Word suggestions in this field, never
      * turned or without keys ([suggestionsOwnLine]). Fixed for the view's life — the field's own, read as it starts —
-     * so the keyboard's height never moves while a word is typed; another answer builds a new view. */
+     * another answer builds a new view; whether the line is up at any moment is the strip's own, by what it has to show. */
     val ownLine = suggestionsOwnLine(ime.feedback.suggestionsOwnLine, ime.feedback.keyboardTools, ime.engine.suggestsWords, landscape, compact)
     private val strip = StripView(context, ime, this, compact, ownLine)
     private val keys = KeyPlaneView(context, ime, this, feedback, size)
@@ -62,7 +62,9 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     private var phase = SpeechPhase.Idle
     /** Where the key held for More characters was, so TalkBack's focus can go back to it. */
     private var heldAt: IntArray? = null
-    /** The strip, the keys and the menu, narrower and hugging one side while One-handed is on. */
+    /** The strip, the keys and the menu, narrower and hugging one side while One-handed is on, and at the keyboard's
+     * bottom: the window is anchored there, so when the suggestions' line moves the keyboard's top edge ([StripView.stripHeight])
+     * nothing in the board moves on the screen. */
     private val board = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -109,7 +111,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         }
         setBackgroundColor(paints.board ?: context.getColor(R.color.keyboard))
         // Keyboard background › Своё фото: the picture under everything, behind its dim veil. It sits at the
-        // keyboard's own size, which the board above it settles ([onMeasure]'s exact sizes).
+        // keyboard's own size, which the board above it settles ([onMeasure]'s exact sizes), its bottom the keyboard's.
         if (background == KeyboardBackground.Photo) KeyboardPhoto.read(context)?.let { picture ->
             val radius = KeyboardPhoto.blurRadius(ime.feedback.photoBlur, resources.displayMetrics.density)
             photo = ImageView(context).apply {
@@ -122,7 +124,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
             dim = View(context).apply { setBackgroundColor(KeyboardPhoto.dimAlpha(ime.feedback.photoDim) shl 24) }
             addView(dim, LayoutParams(LayoutParams.MATCH_PARENT, 0))
         }
-        addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         board.addView(strip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, strip.stripHeight))
         ime.translator.attach(board, paints, this)
         board.addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -139,16 +141,25 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     }
 
     /** The photo and its veil are laid at the keyboard's own size, which the board sets: measured to nothing
-     * (so they never stretch the window), then measured and placed exactly, under the board. */
+     * (so they never stretch the window), then measured and placed exactly, under the board, their bottoms the
+     * keyboard's. The picture is as tall as the keyboard is with the suggestions' line up ([StripView.suggestLineDown]),
+     * so the line coming and going, which moves the keyboard's top edge, never shifts its crop under the keys. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        for (layer in listOf(photo, dim)) layer?.measure(
-            View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(measuredHeight, View.MeasureSpec.EXACTLY))
+        val width = View.MeasureSpec.makeMeasureSpec(measuredWidth, View.MeasureSpec.EXACTLY)
+        photo?.measure(width, View.MeasureSpec.makeMeasureSpec(measuredHeight + strip.suggestLineDown, View.MeasureSpec.EXACTLY))
+        dim?.measure(width, View.MeasureSpec.makeMeasureSpec(measuredHeight, View.MeasureSpec.EXACTLY))
     }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        for (layer in listOf(photo, dim)) layer?.layout(0, 0, r - l, b - t)
+        dim?.layout(0, 0, r - l, b - t)
+        photo?.let { it.layout(0, b - t - it.measuredHeight, r - l, b - t) }
+        // One-handed's arrow is centred on the board below the suggestions' line — the keys' part, which never moves
+        // ([placeBoard] sets its side): centred on the board itself, it would move by half that line each time it came
+        // or went; on the keyboard's middle, by as much again.
+        val under = if (strip.visibility == GONE) 0 else strip.height
+        val top = board.top + under + (board.height - under - arrow.height) / 2
+        if (arrow.visibility != GONE && board.height > 0 && top != arrow.top) arrow.layout(arrow.left, top, arrow.right, top + arrow.height)
     }
 
     /** Settings › Оформление › One-handed: the board keeps a share of the keyboard's width and hugs the left
@@ -160,14 +171,14 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         val p = board.layoutParams as FrameLayout.LayoutParams
         p.width = if (one == OneHand.Off) LayoutParams.MATCH_PARENT
         else ((width - paddingLeft - paddingRight) * one.share).roundToInt()
-        p.gravity = Gravity.TOP or (if (one == OneHand.Left) Gravity.LEFT else Gravity.RIGHT)
+        p.gravity = Gravity.BOTTOM or (if (one == OneHand.Left) Gravity.LEFT else Gravity.RIGHT)
         board.layoutParams = p
         arrow.visibility = if (one == OneHand.Off) GONE else VISIBLE
         if (one == OneHand.Off) return
-        // The arrow points the way the keyboard grows back, set just beside the board.
+        // The arrow points the way the keyboard grows back, set just beside the board; [onLayout] centres it on the board.
         arrow.setImageResource(if (one == OneHand.Left) R.drawable.ic_arrow_right else R.drawable.ic_arrow_left)
         val a = arrow.layoutParams as FrameLayout.LayoutParams
-        a.gravity = Gravity.CENTER_VERTICAL or (if (one == OneHand.Left) Gravity.LEFT else Gravity.RIGHT)
+        a.gravity = if (one == OneHand.Left) Gravity.LEFT else Gravity.RIGHT
         val beside = p.width + (6 * resources.displayMetrics.density).roundToInt()
         a.leftMargin = if (one == OneHand.Left) beside else 0
         a.rightMargin = if (one == OneHand.Left) 0 else beside
@@ -228,7 +239,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         strip.inlineSuggestions(unpinned, pinned)
 
     /** Emoji in place of the strip and the keys, the window's height unchanged (Gboard's panel
-     * replaces its toolbar too); ABC brings both back. Never in the strip without keys, which has no page for it. */
+     * replaces its toolbar too); ABC brings both back — the strip as tall as it is by then, its suggestions' line
+     * gone with the word the panel cleared. Never in the strip without keys, which has no page for it. */
     fun openEmoji() {
         if (compact || strip.recording) return
         closeMenu(); ime.engine.clearForDictation()
@@ -353,8 +365,10 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     fun setHeadset(on: Boolean) = strip.setHeadset(on)
     fun flushRollover() = keys.flushRollover()
     fun cancelGestures() { strip.cancelGestures(); keys.cancelGestures() }
-    /** The editor went away: the next one starts on the letters. */
-    fun reset() { heldAt = null; closeMenu(); closeEmoji(); closeTranslatorPanel() }
+    /** The suggestions' line goes now, whatever it showed: another field comes, or the keyboard closes. */
+    fun dropSuggestions() = strip.dropSuggestions()
+    /** The editor went away: the next one starts on the letters, and with the one strip line, whatever was offered. */
+    fun reset() { heldAt = null; closeMenu(); closeEmoji(); closeTranslatorPanel(); strip.dropSuggestions() }
 }
 
 /** The parts of Settings › Оформление's look that draw no colour of their own: the letters' size, the keys'

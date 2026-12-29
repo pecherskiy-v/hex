@@ -223,7 +223,7 @@
     <!-- Settings › Keyboard › Top row › Suggestions on their own line: the strip's second line, and what the page says with it on. -->
     <string name="top_row_note_own_line">The buttons have their own line under the suggestions and stay there while you type</string>
     <string name="top_row_suggestions_own_line">Suggestions on their own line</string>
-    <string name="top_row_suggestions_own_line_note">Word suggestions show in a line above the tools, which stay in place while you type</string>
+    <string name="top_row_suggestions_own_line_note">Word suggestions show in a line above the tools while there are any, and the tools stay in place while you type</string>
     <string name="top_row_menu_key">Hex menu button</string>
     <string name="top_row_menu_key_note">The “Hex menu ›” button in the top row. Hidden, the menu opens by holding Enter</string>
     <string name="top_row_menu_icon">Icon only</string>

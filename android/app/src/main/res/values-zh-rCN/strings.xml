@@ -169,7 +169,7 @@
     <string name="tools_between_words_own_line">开启“词语建议单独一行”（顶部一行）后，工具始终位于建议下方的单独一行，此选项不再起作用</string>
     <string name="top_row_note_own_line">按钮位于建议下方的单独一行，输入时保持不动</string>
     <string name="top_row_suggestions_own_line">词语建议单独一行</string>
-    <string name="top_row_suggestions_own_line_note">词语建议显示在工具上方的单独一行，输入时按钮保持原位</string>
+    <string name="top_row_suggestions_own_line_note">有词语建议时显示在工具上方的单独一行，输入时按钮保持原位</string>
     <string name="smart_quotes">智能引号</string>
     <string name="smart_quotes_detail">用 ’ ‘ “ ” 代替 \' 和 \"</string>
     <string name="swipe_delete_letters">逐个字母删除滑行输入的单词</string>

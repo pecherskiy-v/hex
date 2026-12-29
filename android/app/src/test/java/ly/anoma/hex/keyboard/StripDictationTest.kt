@@ -41,8 +41,8 @@ class StripDictationTest {
     /** The strip's recording well, told by the dot waveform it holds. */
     private fun well(): FrameLayout = scope().parent as FrameLayout
     private fun scope(): DotScopeView = views(strip).filterIsInstance<DotScopeView>().first()
-    /** The strip's idle row, its only line child. */
-    private fun idleRow(): LinearLayout = strip.children.filterIsInstance<LinearLayout>().first()
+    /** The strip's idle row, in the tools' line under the suggestions' own. */
+    private fun idleRow(): LinearLayout = strip.children.filterIsInstance<FrameLayout>().first().children.filterIsInstance<LinearLayout>().first()
     /** The Hex key, named by what the strip calls it while it dictates. */
     private fun hexKey(): View =
         views(strip).first { it.contentDescription == context.getString(R.string.keyboard_finish_dictation) }

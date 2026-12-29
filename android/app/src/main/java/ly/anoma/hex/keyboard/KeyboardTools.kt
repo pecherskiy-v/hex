@@ -170,11 +170,12 @@ internal object KeyboardTools {
         !ownLine && ((tools && showsInEmptyField(before, after)) || showsAfterSentence(between, before))
 }
 
-/** Settings › Keyboard › Top row › Suggestions on their own line: whether the strip is built with a line above its own
- * for the word suggestions. [setting] is that choice; [tools] Keyboard tools on, for the line is what keeps its buttons
+/** Settings › Keyboard › Top row › Suggestions on their own line: whether the strip is built able to put a line above its
+ * own for the word suggestions. [setting] is that choice; [tools] Keyboard tools on, for the line is what keeps its buttons
  * in sight while a word is typed, so with them off there is nothing it is for; [words] Word suggestions on in a field
  * that may show them ([WordSuggestions.allowed]). Never turned ([landscape]), whose screen is short enough already, nor
  * in the strip without keys ([compact]), which has the one line. Decided as a field starts or a setting changes, never
- * while a word is typed: the keyboard's height stays. */
+ * while a word is typed; whether the line is up at any moment is then the strip's own, by whether it has anything to
+ * show there ([StripView]). */
 internal fun suggestionsOwnLine(setting: Boolean, tools: Boolean, words: Boolean, landscape: Boolean, compact: Boolean): Boolean =
     setting && tools && words && !landscape && !compact

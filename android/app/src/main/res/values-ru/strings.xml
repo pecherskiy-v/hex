@@ -207,7 +207,7 @@
     <!-- Настройки › Клавиатура › Верхняя строка › Подсказки отдельной строкой: вторая строка полосы и слова страницы, пока она включена. -->
     <string name="top_row_note_own_line">Кнопки занимают собственную строку под подсказками и остаются на ней, пока вы печатаете</string>
     <string name="top_row_suggestions_own_line">Подсказки отдельной строкой</string>
-    <string name="top_row_suggestions_own_line_note">Подсказки слов показываются строкой над инструментами, и кнопки остаются на месте, пока вы печатаете</string>
+    <string name="top_row_suggestions_own_line_note">Подсказки слов показываются строкой над инструментами, пока им есть что показать, и кнопки остаются на месте, пока вы печатаете</string>
     <string name="top_row_menu_key">Кнопка «Меню Hex»</string>
     <string name="top_row_menu_key_note">Кнопка «Меню Hex ›» в верхней строке. Если она скрыта, меню открывается удержанием Enter</string>
     <string name="top_row_menu_icon">Только значок</string>
