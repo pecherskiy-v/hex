@@ -238,8 +238,9 @@ final class HexInputCenter {
     private func handle(_ message: HexMessage) {
         switch message.type {
         case "begin":
-            // Nothing to show yet; HexInput is selected and listening.
-            break
+            // Nothing to show yet; HexInput is selected and listening. What
+            // an earlier dictation showed is no longer this one's to replace.
+            shown = nil
         case "preedit":
             guard let field else { return }
             let range = replace(message.text)
