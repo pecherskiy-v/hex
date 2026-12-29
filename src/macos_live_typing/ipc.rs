@@ -19,13 +19,31 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-/// The input method's TIS input source ID: the shipping bundle's, or the
-/// test build's.
+/// HexInput's bundle identifier, which is also its TIS component ID and the
+/// identity its code is signed with. macOS lists an input method under System
+/// Settings › Keyboard › Input Sources only under an ID with an
+/// `.inputmethod.` component: under the earlier `anomaly.hex.input` it
+/// registered (TISRegisterInputSource returned noErr) yet never appeared in
+/// any language. `app/HexInput/Info.plist` carries the same ID, and the test
+/// `the_identities_match_the_plist_and_the_build_script` keeps them equal.
+const BUNDLE_ID: &str = "anomaly.inputmethod.Hex";
+/// The test build's bundle, installed beside the released one.
+const TEST_BUNDLE_ID: &str = "anomaly.inputmethod.HexTest";
+/// The one input mode inside each bundle: the component ID plus `.dictation`,
+/// so it keeps the `.inputmethod.` component macOS lists it under. The input
+/// source list is built from a bundle's modes, never from the component
+/// itself, so these, not the bundle IDs, are what the person adds and what
+/// Hex finds and selects.
+const MODE_ID: &str = "anomaly.inputmethod.Hex.dictation";
+const TEST_MODE_ID: &str = "anomaly.inputmethod.HexTest.dictation";
+
+/// HexInput's input mode as a TIS input source ID: the shipping bundle's, or
+/// the test build's.
 pub(super) fn input_source_id() -> &'static str {
     if crate::app_paths::is_macos_test_build() {
-        "anomaly.hex.test.input"
+        TEST_MODE_ID
     } else {
-        "anomaly.hex.input"
+        MODE_ID
     }
 }
 
@@ -130,9 +148,18 @@ impl Drop for Server {
 
 /// The executable path, inside its bundle, a genuine HexInput runs from.
 const HEX_INPUT_EXECUTABLE: &str = "HexInput.app/Contents/MacOS/HexInput";
-/// The bundle identifiers a genuine HexInput signs itself with: the
-/// shipping bundle's, or the test build's.
-const HEX_INPUT_IDENTIFIERS: [&str; 2] = ["anomaly.hex.input", "anomaly.hex.test.input"];
+/// The bundle identifiers a genuine HexInput signs itself with: the shipping
+/// bundle's and the test build's, then the IDs HexInput shipped under before
+/// the `.inputmethod.` rename. A person may still have that HexInput
+/// installed and running, so its connection is still HexInput's own, never a
+/// stranger's; it is only accepted, never looked up or selected, since macOS
+/// never listed it.
+const HEX_INPUT_IDENTIFIERS: [&str; 4] = [
+    BUNDLE_ID,
+    TEST_BUNDLE_ID,
+    "anomaly.hex.input",
+    "anomaly.hex.test.input",
+];
 
 /// Whether `executable` is where HexInput runs from, inside its bundle.
 fn is_hex_input_executable(executable: &Path) -> bool {
@@ -556,8 +583,10 @@ unsafe impl Send for InputSource {}
 unsafe impl Sync for InputSource {}
 
 impl InputSource {
-    /// Finds enabled, selectable HexInput. `None` until the person adds it
-    /// in System Settings, or when TIS itself fails.
+    /// Finds enabled, selectable HexInput by its input mode's ID
+    /// ([`input_source_id`]), never by the bundle's component ID, which the
+    /// input source list never shows. `None` until the person adds Hex under
+    /// System Settings › Keyboard › Input Sources, or when TIS itself fails.
     pub(super) fn find() -> Option<Self> {
         // SAFETY: TIS calls run on the main thread under the shared layout
         // lock; the array retains its source objects and is released here.
@@ -738,10 +767,115 @@ mod tests {
         assert!(!is_hex_input_executable(Path::new(
             "/usr/local/bin/HexInput"
         )));
-        assert!(is_hex_input_identifier(input_source_id()));
+        // Both bundles sign as their component ID, and an earlier HexInput is
+        // still Hex's own; the mode IDs and look-alikes are not identities.
+        assert!(is_hex_input_identifier(BUNDLE_ID));
+        assert!(is_hex_input_identifier(TEST_BUNDLE_ID));
+        assert!(is_hex_input_identifier("anomaly.hex.input"));
         assert!(is_hex_input_identifier("anomaly.hex.test.input"));
+        assert!(!is_hex_input_identifier(MODE_ID));
         assert!(!is_hex_input_identifier("anomaly.hex"));
-        assert!(!is_hex_input_identifier("anomaly.hex.input.evil"));
+        assert!(!is_hex_input_identifier("anomaly.inputmethod.Hex.evil"));
+    }
+
+    /// The identities the code carries are the ones the bundle, its localized
+    /// names, and its build script name, and every one of them keeps the
+    /// `.inputmethod.` component macOS lists an input method under.
+    #[test]
+    fn the_identities_match_the_plist_and_the_build_script() {
+        const PLIST: &str = include_str!("../../app/HexInput/Info.plist");
+        const SCRIPT: &str = include_str!("../../scripts/build-hex-input.sh");
+        const SWIFT: &str = include_str!("../../app/HexInput/main.swift");
+        const NAMES: [&str; 2] = [
+            include_str!("../../app/HexInput/en.lproj/InfoPlist.strings"),
+            include_str!("../../app/HexInput/ru.lproj/InfoPlist.strings"),
+        ];
+
+        /// The `<string>` that follows the first `<key>{key}</key>`.
+        fn plist_string<'a>(key: &str, text: &'a str) -> &'a str {
+            text.split_once(&format!("<key>{key}</key>"))
+                .and_then(|(_, rest)| rest.split_once("<string>"))
+                .and_then(|(_, rest)| rest.split_once("</string>"))
+                .map(|(value, _)| value)
+                .unwrap_or_else(|| panic!("no <string> follows <key>{key}</key>"))
+        }
+
+        /// The first `<string>` in `text`.
+        fn first_string(text: &str) -> &str {
+            text.split_once("<string>")
+                .and_then(|(_, rest)| rest.split_once("</string>"))
+                .map(|(value, _)| value)
+                .expect("a <string>")
+        }
+
+        for id in [
+            BUNDLE_ID,
+            TEST_BUNDLE_ID,
+            MODE_ID,
+            TEST_MODE_ID,
+            input_source_id(),
+        ] {
+            assert!(
+                id.contains(".inputmethod."),
+                "{id} lacks the .inputmethod. component macOS lists an input method under"
+            );
+        }
+        assert_eq!(MODE_ID, format!("{BUNDLE_ID}.dictation"));
+        assert_eq!(TEST_MODE_ID, format!("{TEST_BUNDLE_ID}.dictation"));
+        assert_eq!(
+            input_source_id(),
+            if crate::app_paths::is_macos_test_build() {
+                TEST_MODE_ID
+            } else {
+                MODE_ID
+            }
+        );
+
+        // The shipping plist: the component, the mode, and the connection.
+        assert_eq!(plist_string("CFBundleIdentifier", PLIST), BUNDLE_ID);
+        assert_eq!(plist_string("tsInputSourceID", PLIST), BUNDLE_ID);
+        assert_eq!(plist_string("TISIntendedLanguage", PLIST), "ru");
+        assert_eq!(
+            plist_string("InputMethodConnectionName", PLIST),
+            format!("{BUNDLE_ID}_Connection")
+        );
+        let (_, mode) = PLIST
+            .split_once(&format!("<key>{MODE_ID}</key>"))
+            .expect("the mode's entry in tsInputModeListKey");
+        let (mode, visible) = mode
+            .split_once("<key>tsVisibleInputModeOrderedArrayKey</key>")
+            .expect("the mode ends before the visible-mode list");
+        assert_eq!(plist_string("TISInputSourceID", mode), MODE_ID);
+        assert_eq!(plist_string("TISIntendedLanguage", mode), "ru");
+        for script in ["Cyrl", "Latn"] {
+            assert!(
+                mode.contains(&format!("<string>{script}</string>")),
+                "the mode does not type {script}"
+            );
+        }
+        assert_eq!(
+            first_string(visible),
+            MODE_ID,
+            "the mode is the visible one"
+        );
+
+        // Both languages name the component, the mode, and the bundle "Hex".
+        for (language, names) in ["en", "ru"].into_iter().zip(NAMES) {
+            for key in [BUNDLE_ID, MODE_ID, "CFBundleName", "CFBundleDisplayName"] {
+                assert!(
+                    names.contains(&format!("\"{key}\" = \"Hex\";")),
+                    "{language}.lproj does not name {key} Hex"
+                );
+            }
+        }
+
+        // The test build: the script renames the shipping component once and
+        // derives the mode and the connection from it, and HexInput picks its
+        // socket folder by the same ID.
+        assert!(SCRIPT.contains(&format!("bundle_id={TEST_BUNDLE_ID}")));
+        assert!(SCRIPT.contains("mode_id=\"$bundle_id.dictation\""));
+        assert!(SCRIPT.contains("connection=\"${bundle_id}_Connection\""));
+        assert!(SWIFT.contains(&format!("\"{TEST_BUNDLE_ID}\"")));
     }
 
     #[test]

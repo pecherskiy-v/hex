@@ -690,7 +690,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
             rows.push(Row {
                 locked: unsupported && !on,
                 note: unsupported.then(|| {
-                    tr("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex under System Settings › Keyboard › Input Sources. Until then dictations paste normally")
+                    tr("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally")
                         .to_owned()
                 }),
                 ..live_typing

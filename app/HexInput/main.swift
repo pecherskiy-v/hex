@@ -115,7 +115,9 @@ final class HexLink {
             .first
             .map(\.path)
             ?? NSHomeDirectory() + "/Library/Application Support"
-        let test = Bundle.main.bundleIdentifier == "anomaly.hex.test.input"
+        // The test build's bundle ID, which scripts/build-hex-input.sh writes
+        // into the plist; the same ID as TEST_BUNDLE_ID in ipc.rs.
+        let test = Bundle.main.bundleIdentifier == "anomaly.inputmethod.HexTest"
         return ((support as NSString).appendingPathComponent(test ? "hex-test" : "hex")
             as NSString).appendingPathComponent("live-typing.sock")
     }

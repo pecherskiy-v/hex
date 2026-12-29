@@ -222,7 +222,7 @@ instead of the Wayland protocol, so the field sees ordinary marked text:
 
 ```ts
 Labs › Live typing on (labs.live_typing, off by default)  // labs.live-typing
-HexInput.app in ~/Library/Input Methods, added as "Hex" in Input Sources
+HexInput.app in ~/Library/Input Methods, "Hex" added from the Russian list in Input Sources (no logout)
 Capture becomes intentional (hold threshold, or the Toggle press)
   -> Takes a dictation::live_text::TypingDemand, then Begin over Hex's Unix socket
   -> Remembers the current keyboard input source, selects Hex, and switches back at the end
@@ -238,9 +238,18 @@ Release -> Process the final text -> Finish
 ```
 
 The input method is `HexInput.app`, bundled in Hex.app's
-`Contents/Library/Input Methods` and copied to `~/Library/Input Methods`; a
-logout once lets the input-method launcher pick it up, then **Hex** is added
-under System Settings › Keyboard › Input Sources. Without it the lab is inert
+`Contents/Library/Input Methods` and copied to `~/Library/Input Methods`;
+**Hex** is then added at once from the Russian list under System Settings ›
+Keyboard › Input Sources, with no logout. Its bundle ID is
+`anomaly.inputmethod.Hex` and its one input mode — the TIS input source Hex
+looks up and selects — is `anomaly.inputmethod.Hex.dictation` (the test
+build's: `anomaly.inputmethod.HexTest` and `.dictation`); macOS lists an input
+method only under an ID with an `.inputmethod.` component, so the earlier
+`anomaly.hex.input` registered (TISRegisterInputSource returned noErr) yet
+never appeared in any language. `ru.lproj` and `en.lproj` `InfoPlist.strings`
+name the component and the mode "Hex", which is what every list shows. An
+earlier HexInput is still accepted on the socket as Hex's own, never looked
+up or selected. Without the input method the lab is inert
 and every dictation pastes as before. The commit claim is the same shared
 atomic state as Linux's, so a Finish that has already claimed a commit is
 never pasted over even if its ack is late. A newer capture's Begin takes over
@@ -257,6 +266,10 @@ from an older job, which then pastes. Checks:
 `a_full_control_queue_stops_new_sessions_but_not_old_ones`, and
 `a_stopped_owner_still_finishes_and_cancels_a_session_that_began` in
 [macos_live_typing/session.rs](../src/macos_live_typing/session.rs);
+`only_hex_inputs_own_executable_and_identity_verify` and
+`the_identities_match_the_plist_and_the_build_script` (the Rust IDs equal the
+plist's, the localized names', and the build script's, and all carry
+`.inputmethod.`) in [macos_live_typing/ipc.rs](../src/macos_live_typing/ipc.rs);
 `live_typing_says_when_the_input_method_is_missing` in
 [rune_ui/tests/panes.rs](../src/rune_ui/tests/panes.rs). **Not verified
 end to end**: no run against a real `IMKServer` or a focused field.
@@ -264,8 +277,9 @@ end to end**: no run against a real `IMKServer` or a focused field.
 - Live typing on macOS: the same lab through an InputMethodKit input method
   instead of the Wayland protocol. Hex.app bundles `HexInput.app` under
   `Contents/Library/Input Methods`; copying it to `~/Library/Input Methods`
-  (logging out once so the input-method launcher finds it) and adding **Hex**
-  under System Settings › Keyboard › Input Sources makes
+  and adding **Hex** from the Russian list under System Settings › Keyboard ›
+  Input Sources (no logout: the input method shows up in that list as soon as
+  it is copied) makes
   `macos_live_typing::input_method_enabled()` true, which is what the card
   gates on: missing, the card stays listed, disabled while off, with a line
   under its description saying how to add it and that dictations paste

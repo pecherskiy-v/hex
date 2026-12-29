@@ -6,14 +6,24 @@
   <string>en</string>
   <key>CFBundleExecutable</key>
   <string>HexInput</string>
+  <!-- The bundle identifier is also the TIS component ID and the identity
+       the code is signed with. macOS lists an input method under System
+       Settings › Keyboard › Input Sources only under an identifier with an
+       ".inputmethod." component: under any other (anomaly.hex.input, the ID
+       this bundle used to carry) it registers (TISRegisterInputSource
+       returns noErr) yet never appears in any language.
+       scripts/build-hex-input.sh rewrites every occurrence for a test build
+       (anomaly.inputmethod.HexTest), which is why the connection name and
+       the mode ID below derive from this one. -->
   <key>CFBundleIdentifier</key>
-  <string>anomaly.hex.input</string>
+  <string>anomaly.inputmethod.Hex</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
+  <!-- What every list shows. ru.lproj and en.lproj InfoPlist.strings carry
+       the same names keyed by the component ID and the mode ID, which is
+       what TIS looks up: without them the mode is listed by its identifier. -->
   <key>CFBundleName</key>
-  <string>HexInput</string>
-  <!-- What the input source list and the input menu show (the mode carries
-       no localized name of its own). -->
+  <string>Hex</string>
   <key>CFBundleDisplayName</key>
   <string>Hex</string>
   <key>CFBundlePackageType</key>
@@ -22,46 +32,56 @@
   <string>0.0.0</string>
   <key>CFBundleVersion</key>
   <string>0</string>
-  <!-- The Mach name IMKServer listens on; the input method's controller
-       class is named by InputMethodServerControllerClass, the key IMKServer
-       itself reads. -->
+  <!-- The Mach name IMKServer listens on: the bundle ID plus _Connection.
+       The input method's controller class is named by
+       InputMethodServerControllerClass, the key IMKServer itself reads. -->
   <key>InputMethodConnectionName</key>
-  <string>HexInput_Connection</string>
+  <string>anomaly.inputmethod.Hex_Connection</string>
   <key>InputMethodServerControllerClass</key>
   <string>HexInputController</string>
   <key>LSBackgroundOnly</key>
   <true/>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
-  <!-- The languages the input source list groups this method under. -->
+  <!-- The language the input source list groups this method under: Hex is
+       added from the "Russian" list. The mode carries the same language. -->
   <key>TISIntendedLanguage</key>
-  <string>en</string>
-  <!-- The input source the person adds under System Settings › Keyboard ›
-       Input Sources, listed as "Hex". That list is built from the input
-       modes in ComponentInputModeDict, never from the component itself, so
-       a component without modes registers (TISRegisterInputSource returns
-       noErr) yet never appears anywhere. The mode's TISInputSourceID is the
-       input source ID Hex looks up and selects. -->
+  <string>ru</string>
+  <!-- The component's own ID, repeated for TIS. The person adds the mode
+       below, never the component: that list is built from the input modes
+       in ComponentInputModeDict, so a component without modes registers yet
+       never appears anywhere. -->
   <key>tsInputSourceID</key>
-  <string>anomaly.hex.input</string>
+  <string>anomaly.inputmethod.Hex</string>
   <key>tsInputSourceLocalizedName</key>
   <string>Hex</string>
   <key>tsInputSourceType</key>
   <string>Input Method</string>
+  <!-- Cyrillic and Latin, so Russian text and the English inside it both
+       type through the method. -->
   <key>tsInputMethodCharacterRepertoireKey</key>
   <array>
+    <string>Cyrl</string>
     <string>Latn</string>
   </array>
   <key>ComponentInputModeDict</key>
   <dict>
     <key>tsInputModeListKey</key>
     <dict>
-      <key>anomaly.hex.input</key>
+      <!-- The one mode, listed as "Hex". Its TISInputSourceID is the input
+           source ID Hex looks up and selects
+           (src/macos_live_typing/ipc.rs): the bundle ID plus .dictation,
+           so it keeps the ".inputmethod." component macOS lists it under,
+           and the build script's single rewrite renames it with the bundle. -->
+      <key>anomaly.inputmethod.Hex.dictation</key>
       <dict>
         <key>TISInputSourceID</key>
-        <string>anomaly.hex.input</string>
+        <string>anomaly.inputmethod.Hex.dictation</string>
+        <key>TISIntendedLanguage</key>
+        <string>ru</string>
         <key>tsInputModeCharacterRepertoireKey</key>
         <array>
+          <string>Cyrl</string>
           <string>Latn</string>
         </array>
         <key>tsInputModeDefaultStateKey</key>
@@ -76,7 +96,7 @@
     </dict>
     <key>tsVisibleInputModeOrderedArrayKey</key>
     <array>
-      <string>anomaly.hex.input</string>
+      <string>anomaly.inputmethod.Hex.dictation</string>
     </array>
   </dict>
 </dict>
