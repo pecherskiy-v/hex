@@ -260,7 +260,10 @@ Release Radar (one #abattoir thread per stable release)
 
 The Anomaly-signed macOS bundle uses `anomaly.hex` (SDK helper
 `anomaly.hex.service`, virtual microphone driver `anomaly.hex.microphone.driver`,
-test build `anomaly.hex.test`). Compared to 2.3.1 (`com.kitlangton.hex2`),
+Live typing's input method `anomaly.inputmethod.Hex`, and test build
+`anomaly.hex.test`, whose input method is `anomaly.inputmethod.HexTest`; macOS
+lists an input method only under an ID with an `.inputmethod.` component).
+Compared to 2.3.1 (`com.kitlangton.hex2`),
 macOS treats `anomaly.hex` as a new app (fresh Microphone, Accessibility,
 Screen & System Audio Recording, Launch at login, and `DisableUpdates`
 managed-preference domain), while settings, history, and models live in `hex`

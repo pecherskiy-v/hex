@@ -134,6 +134,14 @@ rustPlatform.buildRustPackage (finalAttrs: {
       # compile time by src/updater/macos.rs and src/audio/hex_microphone.rs.
       ../app/driver-requirement.txt
       ../app/update-requirement.txt
+      # HexInput's identities: a test in src/macos_live_typing/ipc.rs compares
+      # the plist, its localized names, the input method, and its build script
+      # to the IDs Hex selects.
+      ../app/HexInput/Info.plist
+      ../app/HexInput/en.lproj/InfoPlist.strings
+      ../app/HexInput/ru.lproj/InfoPlist.strings
+      ../app/HexInput/main.swift
+      ../scripts/build-hex-input.sh
       # Built in: a 2.3.1 install moves itself into this installer's layout.
       ../.github/release/install-linux.sh
     ];
