@@ -3,8 +3,8 @@
 //! replaced by the HexInput socket ([`super::ipc`]).
 //!
 //! The owner accepts HexInput's connection lazily, selects it as a capture
-//! begins (restoring the previous input source when the capture ends), and
-//! forwards preedits and the final commit. A Finish uses one shared claim so
+//! begins (holding it, and restoring the person's real layout when the
+//! capture ends), and forwards preedits and the final commit. A Finish uses one shared claim so
 //! a caller that gives up never pastes over a commit the owner already owns;
 //! control commands are capped at [`CONTROL_QUEUE_LIMIT`] outstanding, past
 //! which the owner is treated as inert. Any failure is inert and silent
@@ -377,8 +377,9 @@ struct Owner {
     /// HexInput's connection, taken lazily as commands arrive.
     client: Option<Connection>,
     session: Option<Bound>,
-    /// What was selected before HexInput, restored when the capture ends.
-    selected: Option<ipc::Selected>,
+    /// The session's hold on HexInput, which restores the person's layout
+    /// when the capture ends.
+    hold: Option<ipc::Hold>,
     /// Whether the "input method unreachable" log line has been said since
     /// the last connection.
     logged_missing: bool,
@@ -390,7 +391,7 @@ impl Owner {
             server: ipc::Server::bind()?,
             client: None,
             session: None,
-            selected: None,
+            hold: None,
             logged_missing: false,
         })
     }
@@ -445,8 +446,8 @@ impl Owner {
             return;
         };
         match source.select() {
-            Some(selected) => {
-                self.selected = Some(selected);
+            Some(hold) => {
+                self.hold = Some(hold);
                 self.session = Some(Bound { id, shown: false });
                 self.send(message("begin", id, None));
             }
@@ -550,12 +551,14 @@ impl Owner {
         }
     }
 
-    /// Releases the keyboard: restores what was selected before HexInput,
-    /// but never over a source the person chose themselves meanwhile.
+    /// Releases the keyboard: ends the hold, which restores the real layout
+    /// from before the dictation (the last one used when HexInput was
+    /// selected already, or wherever the Quick layout switch chord moved it
+    /// meanwhile), never over a source the person chose themselves.
     fn end(&mut self) {
         self.session = None;
-        if let Some(selected) = self.selected.take() {
-            selected.restore();
+        if let Some(hold) = self.hold.take() {
+            hold.restore();
         }
     }
 

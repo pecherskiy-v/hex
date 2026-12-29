@@ -1,12 +1,13 @@
 //! Live typing's channel to the HexInput input method: a user-only Unix
 //! socket in Hex's data folder plus the TIS calls that select HexInput while
-//! a capture records. A connection counts only after its peer proves it is
-//! HexInput — the executable it runs and the code signature it carries both
-//! match — so nothing else receives text or answers for it. Everything here
-//! runs on the live-typing owner thread — with the Text Input Sources calls
-//! dispatched onto the main thread macOS requires them on ([`on_main_thread`])
-//! — and is bounded: reads and writes carry deadlines, and a peer that breaks
-//! the protocol drops the connection, so the next dictation pastes normally.
+//! a capture records and put the person's layout back around it. A
+//! connection counts only after its peer proves it is HexInput — the
+//! executable it runs and the code signature it carries both match — so
+//! nothing else receives text or answers for it. Everything here runs on the
+//! live-typing owner thread — with the Text Input Sources calls dispatched
+//! onto the main thread macOS requires them on ([`on_main_thread`]) — and is
+//! bounded: reads and writes carry deadlines, and a peer that breaks the
+//! protocol drops the connection, so the next dictation pastes normally.
 
 use std::ffi::c_void;
 use std::io::{self, BufRead, BufReader, Write};
@@ -15,6 +16,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::MutexGuard;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -45,6 +47,20 @@ pub(super) fn input_source_id() -> &'static str {
     } else {
         MODE_ID
     }
+}
+
+/// Whether `id` names Hex's own input method: either build's component, one
+/// of its modes (the component ID plus `.` and the mode), or the IDs it
+/// shipped under before the rename. Such a source is enabled and selectable,
+/// since Live typing selects it while a dictation types, yet it is no
+/// layout to switch to, remember for an app, or restore — a real layout is
+/// any enabled source this leaves alone.
+pub(crate) fn is_hex_input(id: &str) -> bool {
+    is_hex_input_identifier(id)
+        || [BUNDLE_ID, TEST_BUNDLE_ID].iter().any(|bundle| {
+            id.strip_prefix(bundle)
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
 }
 
 /// The socket Hex listens on and HexInput connects to, both under the same
@@ -451,6 +467,7 @@ type Ref = *const c_void;
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
     fn TISCopyCurrentKeyboardInputSource() -> Ref;
+    fn TISCopyCurrentKeyboardLayoutInputSource() -> Ref;
     fn TISCreateInputSourceList(properties: Ref, include_all_installed: u8) -> Ref;
     fn TISGetInputSourceProperty(source: Ref, key: Ref) -> Ref;
     fn TISSelectInputSource(source: Ref) -> i32;
@@ -619,66 +636,144 @@ impl InputSource {
         }
     }
 
-    /// Selects HexInput, returning what was selected before so it can be
-    /// restored. `None` when macOS refuses the switch.
-    pub(super) fn select(&self) -> Option<Selected> {
+    /// Selects HexInput for a session, which holds it until [`Hold::restore`].
+    /// What that end puts back is decided now, from the selection being
+    /// displaced: the real layout selected, or the last one used when
+    /// HexInput is selected already. The hold is set before the switch, so
+    /// the pump's bounce never takes it back. `None` when macOS refuses.
+    pub(super) fn select(&self) -> Option<Hold> {
         // SAFETY: TIS calls run on the main thread under the shared layout
-        // lock; both refs are +1.
+        // lock; the real layouts are read there too.
         unsafe {
             on_main_thread(|| {
                 let _access = layout_access();
-                let previous = TISCopyCurrentKeyboardInputSource();
-                if previous.is_null() || TISSelectInputSource(self.0) != 0 {
-                    if !previous.is_null() {
-                        CFRelease(previous);
-                    }
+                let mut plan = super::plan();
+                with_selection(|current, keyboard_layout, real| {
+                    plan.begin(current, keyboard_layout, real);
+                });
+                if TISSelectInputSource(self.0) != 0 {
+                    plan.released();
                     return None;
                 }
-                Some(Selected(previous))
+                Some(Hold)
             })
         }
     }
 }
 
-/// The input source selected before HexInput, restored when the capture
-/// ends. It stays retained until then, so it outlives any TIS cache.
-pub(super) struct Selected(Ref);
+/// The selection as TIS reports it, read on the main thread under the layout
+/// lock.
+struct Selection {
+    /// The input source selected now.
+    current: Option<String>,
+    /// The keyboard layout under it: the real layout an input method types
+    /// with, so the one in use before HexInput.
+    keyboard_layout: Option<String>,
+}
 
-// SAFETY: a TISInputSourceRef is an immutable CoreFoundation object, safe to
-// move between threads and to share behind a reference; the owner thread
-// holds it while every TIS call on it goes back through [`on_main_thread`].
-unsafe impl Send for Selected {}
-unsafe impl Sync for Selected {}
-
-impl Selected {
-    /// Puts this source back, but only when HexInput is still selected: a
-    /// person who switched keyboards mid-dictation keeps their choice.
-    pub(super) fn restore(&self) {
-        // SAFETY: TIS calls run on the main thread under the shared layout
-        // lock; the copy is +1.
-        unsafe {
-            on_main_thread(|| {
-                let _access = layout_access();
-                let current = Owned(TISCopyCurrentKeyboardInputSource());
-                if current.0.is_null() {
-                    return;
-                }
-                let still_hex_input = string_property(current.0, kTISPropertyInputSourceID)
-                    .as_deref()
-                    .is_some_and(|id| id == input_source_id());
-                if still_hex_input {
-                    let _ = TISSelectInputSource(self.0);
-                }
-            });
+/// Reads the selection; the caller holds the layout lock on the main thread.
+fn selection() -> Selection {
+    // SAFETY: each copy is +1 and released here by `Owned`.
+    unsafe {
+        let current = Owned(TISCopyCurrentKeyboardInputSource());
+        let keyboard_layout = Owned(TISCopyCurrentKeyboardLayoutInputSource());
+        let id = |source: &Owned| {
+            (!source.0.is_null())
+                .then(|| string_property(source.0, kTISPropertyInputSourceID))
+                .flatten()
+        };
+        Selection {
+            current: id(&current),
+            keyboard_layout: id(&keyboard_layout),
         }
     }
 }
 
-impl Drop for Selected {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: the +1 reference taken by `select`.
-            unsafe { CFRelease(self.0) };
+/// Hands `decide` the selection and the enabled real layouts, on the main
+/// thread under the layout lock. The real layouts come along only while
+/// HexInput is selected — the one case a decision needs them — so an
+/// ordinary layout change costs no list of sources.
+fn with_selection(decide: impl FnOnce(Option<&str>, Option<&str>, &[String])) {
+    let selection = selection();
+    let real = if selection.current.as_deref().is_some_and(is_hex_input) {
+        // The hop guarantees the main thread; the marker only states it.
+        objc2::MainThreadMarker::new()
+            .map(crate::layout_switch::real_ids)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    decide(
+        selection.current.as_deref(),
+        selection.keyboard_layout.as_deref(),
+        &real,
+    );
+}
+
+/// Selects the enabled keyboard source `id`
+/// ([`crate::keyboard_input_sources::select`]), here on the main thread the
+/// caller is on.
+fn select_layout(id: &str) -> bool {
+    objc2::MainThreadMarker::new().is_some_and(|mtm| crate::keyboard_input_sources::select(mtm, id))
+}
+
+/// The pump's read on the main thread: a real layout becomes the last one
+/// used, and HexInput selected outside a session gives way to the fallback
+/// ([`Plan::selected`]). A bounce that could not select its layout asks the
+/// pump to read again.
+pub(super) fn bounce() {
+    // SAFETY: TIS calls run on the main thread under the shared layout lock;
+    // the pump calls this on the main thread, so the hop runs inline.
+    unsafe {
+        on_main_thread(|| {
+            let _access = layout_access();
+            let mut plan = super::plan();
+            with_selection(|current, keyboard_layout, real| {
+                if let Some(layout) = plan.selected(current, keyboard_layout, real)
+                    && !select_layout(&layout)
+                {
+                    super::RECHECK.store(true, Ordering::Release);
+                }
+            });
+        })
+    }
+}
+
+/// A session's hold on HexInput, taken by [`InputSource::select`] and ended
+/// by [`Hold::restore`], which puts the real layout back.
+pub(super) struct Hold;
+
+impl Hold {
+    /// Ends the hold: with HexInput still selected, the session's layout goes
+    /// back — the one from before the dictation, or wherever the Quick
+    /// layout switch chord moved it — never over a source the person chose
+    /// meanwhile. The hold ends only after that, so the pump, which the
+    /// restore's own change wakes, never fights it.
+    pub(super) fn restore(&self) {
+        // SAFETY: TIS calls run on the main thread under the shared layout
+        // lock; the real layouts are read there too.
+        let recheck = unsafe {
+            on_main_thread(|| {
+                let _access = layout_access();
+                let mut plan = super::plan();
+                let mut recheck = false;
+                with_selection(|current, keyboard_layout, real| {
+                    if let Some(layout) = plan.restoring(current, keyboard_layout, real)
+                        && !select_layout(&layout)
+                    {
+                        // The layout is gone: the pump's next read bounces
+                        // whatever HexInput left selected.
+                        recheck = true;
+                    }
+                });
+                plan.released();
+                recheck
+            })
+        };
+        if recheck {
+            super::RECHECK.store(true, Ordering::Release);
+            // No change announces a restore that selected nothing.
+            crate::macos_rune::wake_pump();
         }
     }
 }

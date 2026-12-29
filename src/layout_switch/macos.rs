@@ -3,14 +3,17 @@
 //! hands over, the frontmost application the runtime thread observes, and
 //! the TIS reads and selection, which run on the main thread's pump
 //! (`pump`) the moment any of them asks ([`crate::macos_rune::wake_pump`]),
-//! so a switch has no polling delay.
+//! so a switch has no polling delay. Only real layouts are switched among,
+//! remembered, and restored ([`super::real_sources`]); while a Live typing
+//! session holds HexInput, the chord moves what that session restores
+//! instead of selecting anything.
 
 use std::collections::VecDeque;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use objc2::MainThreadMarker;
 
-use super::{AppMemory, ModifierKey, Tap, next_source};
+use super::{AppMemory, ModifierKey, Tap, real_sources};
 
 /// What the tap, the Caps Lock machinery, and the runtime thread ask the
 /// main thread's pump to do.
@@ -174,42 +177,46 @@ fn switch_next(mtm: MainThreadMarker) {
         // and the pump's turn.
         return;
     }
-    let enabled = enabled_ids(mtm);
+    let real = real_ids(mtm);
     let current = crate::keyboard_input_sources::current(mtm);
-    if let Some(next) = next_source(&enabled, current.as_deref()) {
+    // None while a Live typing session holds HexInput: the live text goes
+    // on, and the chord moved the layout that session restores instead.
+    if let Some(next) = crate::macos_live_typing::switched(current.as_deref(), &real) {
         crate::keyboard_input_sources::select(mtm, &next);
     }
 }
 
 fn frontmost(mtm: MainThreadMarker, app: Option<String>) {
     let current = crate::keyboard_input_sources::current(mtm);
+    let real = real_ids(mtm);
     {
         let mut last = LAST_APP.lock().unwrap_or_else(|error| error.into_inner());
         if let (Some(left), Some(source)) = (last.as_deref(), current.as_deref()) {
             MEMORY
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .remember(left, source);
+                .remember(left, source, &real);
         }
         *last = app.clone();
     }
     let Some(app) = app else {
         return;
     };
-    let enabled = enabled_ids(mtm);
     if let Some(source) = MEMORY
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .restore(&app, &enabled)
+        .restore(&app, &real)
     {
         crate::keyboard_input_sources::select(mtm, source);
     }
 }
 
-/// The ids of the enabled, select-capable keyboard input sources.
-fn enabled_ids(mtm: MainThreadMarker) -> Vec<String> {
-    crate::keyboard_input_sources::enabled(mtm)
+/// The ids of the enabled, select-capable keyboard input sources that are
+/// real layouts, in the list's order: Hex's own input method is left out.
+pub(crate) fn real_ids(mtm: MainThreadMarker) -> Vec<String> {
+    let enabled = crate::keyboard_input_sources::enabled(mtm)
         .into_iter()
         .map(|source| source.id)
-        .collect()
+        .collect::<Vec<_>>();
+    real_sources(&enabled, crate::macos_live_typing::is_hex_input)
 }
