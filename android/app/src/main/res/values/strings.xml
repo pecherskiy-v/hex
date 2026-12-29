@@ -160,6 +160,14 @@
         <item quantity="one">%1$d minute</item>
         <item quantity="other">%1$d minutes</item>
     </plurals>
+    <!-- Settings › Dictation › Microphone: which microphone a dictation listens with, the page's three choices with
+         a line each. The headset's says a Bluetooth one switches to call quality, as HFP's microphone is narrower. -->
+    <string name="microphone">Microphone</string>
+    <string name="microphone_phone">Phone microphone</string>
+    <string name="microphone_phone_detail">Always the phone’s own microphone, whatever headset is connected</string>
+    <string name="microphone_automatic_detail">A Bluetooth headset when one is connected, else whatever Android chooses; a Bluetooth headset switches to call quality</string>
+    <string name="microphone_headset">Headset</string>
+    <string name="microphone_headset_detail">Bluetooth, wired or USB; the phone’s microphone when none is connected. A Bluetooth headset switches to call quality</string>
     <string name="settings_clean">Clean up what I say</string>
     <string name="settings_clean_detail">Drops ums, repeats and corrected words</string>
     <string name="settings_clean_unavailable">Available for English, Spanish, German and Norwegian</string>

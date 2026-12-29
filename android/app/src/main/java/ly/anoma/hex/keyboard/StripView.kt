@@ -150,6 +150,21 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         visibility = GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
+    /** The headset mark: a small icon in the well's top end corner while the recording really comes from a headset
+     * (Settings › Диктовка › Микрофон's headset or Automatic's, as MicCapture reads AudioRecord's route), saying so for
+     * TalkBack; nothing for the phone's own microphone. Over the wave, where its faintest dots are: it moves no
+     * button and the wave keeps its place. */
+    private val headsetMark = ImageView(context).apply {
+        setImageResource(R.drawable.ic_headset)
+        imageTintList = ColorStateList.valueOf(ink)
+        alpha = .75f
+        contentDescription = context.getString(R.string.keyboard_headset_microphone)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        visibility = GONE
+    }
+    /** MicCapture's last word on the route, shown while the phase is Listening and hidden otherwise. */
+    private var headset = false
+    private var listening = false
     private val cancelKey = FrameLayout(context)
     private val hexKey = FrameLayout(context)
     private val hexFace = View(context)
@@ -305,8 +320,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         well.clipToOutline = true
         well.addView(scope, LayoutParams(-1, -1).apply { marginStart = dp(10); marginEnd = dp(10) })
         well.addView(countdown, LayoutParams(-2, -1, Gravity.CENTER))
-        // TalkBack says "Recording" as the bar appears and "Transcribing" when it changes (a live region:
-        // a pane title would stay behind as the keyboard window's name).
+        well.addView(headsetMark, LayoutParams(dp(11), dp(11), Gravity.TOP or Gravity.END).apply { topMargin = dp(3); marginEnd = dp(6) })
+        // TalkBack says "Recording" once the bar is really listening and "Transcribing" when it changes (a live
+        // region: a pane title would stay behind as the keyboard window's name).
         scope.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         scope.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         addView(well, lower(LayoutParams(-1, pill, Gravity.CENTER_VERTICAL)))
@@ -743,9 +759,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             processing -> R.string.keyboard_transcribing
             else -> R.string.keyboard_finish_dictation
         })
-        // Set just after the bar shows, so the live region announces it.
+        // Set just after the bar shows, so the live region announces it — from Listening, when the microphone is
+        // really on: through a Bluetooth headset the bar waits in Opening for the link (MicCapture.record).
+        listening = phase == SpeechPhase.Listening
+        headsetMark.visibility = if (headset && listening) VISIBLE else GONE
         val state = context.getString(if (processing) R.string.keyboard_transcribing else R.string.keyboard_recording)
-        if (idle) scope.contentDescription = null else scope.postDelayed({ if (!this.idle) scope.contentDescription = state }, 200)
+        if (idle || phase == SpeechPhase.Opening) scope.contentDescription = null
+        else scope.postDelayed({ if (!this.idle && this.listening) scope.contentDescription = state }, 200)
         if (idle || phase == SpeechPhase.Opening) scope.clear()
         // The countdown ticks while the bar records, and only then.
         removeCallbacks(countRemaining)
@@ -774,6 +794,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     /** Before [status]: this phase's hint and whether it is idle, so the caller can close the menu first. */
     fun prepare(phase: SpeechPhase, hint: String) { this.hint = hint; idle = phase == SpeechPhase.Idle }
     fun setLevel(value: Float) = scope.push(value)
+    /** Whether the recording really comes from a headset: its mark shows while it records, and goes otherwise. */
+    fun setHeadset(on: Boolean) { headset = on; headsetMark.visibility = if (on && listening) VISIBLE else GONE }
 
     /** Idle: suggestions and the Hex mark. Dictating: the mark is ✓ and the well grows out of it, leftwards
      * (or rightwards with the Hex key at the left end, from the middle when it sits between the arrows); a

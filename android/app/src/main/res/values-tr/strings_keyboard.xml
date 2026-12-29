@@ -36,6 +36,7 @@
     <string name="keyboard_space_dictate_action">Dikte et</string>
     <string name="keyboard_transcribing">Yazıya dökülüyor</string>
     <string name="keyboard_recording">Kaydediliyor</string>
+    <string name="keyboard_headset_microphone">Kulaklık mikrofonu</string>
     <string name="keyboard_keep">Koru: %1$s</string>
     <string name="keyboard_suggest">Öner: %1$s</string>
     <string name="keyboard_suggest_emoji">Emoji öner: %1$s</string>

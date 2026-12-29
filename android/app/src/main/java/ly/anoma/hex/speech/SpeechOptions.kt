@@ -314,6 +314,12 @@ internal class SpeechPreferences(private val context: Context) {
     var dictationLimitMinutes: Int
         get() = LIMIT_MINUTES.firstOrNull { it == prefs.getInt("dictationLimit", DEFAULT_LIMIT_MINUTES) } ?: DEFAULT_LIMIT_MINUTES
         set(value) { prefs.edit().putInt("dictationLimit", value).apply() }
+    // Settings › Dictation › Microphone: the phone's own (the default, and what an older install's silence means),
+    // Automatic as every dictation was, or a headset's. Read as each dictation starts, so the choice applies to
+    // the next one without restarting the keyboard (MicCapture.record).
+    var microphone: Microphone
+        get() = Microphone.entries.firstOrNull { it.name == prefs.getString("microphone", null) } ?: Microphone.Phone
+        set(value) { prefs.edit().putString("microphone", value.name).apply() }
     // Labs › Signature: the line added to each keyboard dictation, off by default.
     var signature: Boolean
         get() = prefs.getBoolean("signature", false)

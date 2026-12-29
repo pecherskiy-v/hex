@@ -91,6 +91,13 @@
     <string name="settings_translate_detail">İspanyolca konuşun, Hex İngilizce yazsın</string>
     <string name="settings_translate_heard">Hex\'in duyduğu İspanyolca İngilizce yazılır; diğer diller söylendiği gibi</string>
     <string name="settings_translate_needs_spanish">Yalnızca İspanyolcadan İngilizceye. Kullanmak için dikte dilini Español yapın</string>
+    <!-- Ayarlar › Dikte › Mikrofon: her birine bir satır düşen üç seçim. -->
+    <string name="microphone">Mikrofon</string>
+    <string name="microphone_phone">Telefon mikrofonu</string>
+    <string name="microphone_phone_detail">Ne bağlı olursa olsun her zaman telefonun kendi mikrofonu</string>
+    <string name="microphone_automatic_detail">Bağlıysa bir Bluetooth kulaklık, yoksa Android’in seçtiği; bir Bluetooth kulaklık çağrı kalitesine geçer</string>
+    <string name="microphone_headset">Kulaklık</string>
+    <string name="microphone_headset_detail">Bluetooth, kablolu veya USB; hiçbiri bağlı değilse telefonun mikrofonu. Bir Bluetooth kulaklık çağrı kalitesine geçer</string>
     <string name="settings_clean">Söylediklerimi düzelt</string>
     <string name="settings_clean_detail">Eee\'leri, tekrarları ve düzeltilen kelimeleri atar</string>
     <string name="settings_clean_unavailable">İngilizce, İspanyolca, Almanca ve Norveççe için kullanılabilir</string>

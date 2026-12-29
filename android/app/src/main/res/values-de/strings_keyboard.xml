@@ -35,6 +35,7 @@
     <string name="keyboard_space_dictate_action">Diktieren</string>
     <string name="keyboard_transcribing">Wird transkribiert</string>
     <string name="keyboard_recording">Aufnahme läuft</string>
+    <string name="keyboard_headset_microphone">Headset-Mikrofon</string>
     <string name="keyboard_keep">%1$s behalten</string>
     <string name="keyboard_suggest">%1$s vorschlagen</string>
     <string name="keyboard_suggest_emoji">Emoji %1$s vorschlagen</string>

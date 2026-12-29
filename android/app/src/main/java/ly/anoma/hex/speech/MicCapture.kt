@@ -156,6 +156,10 @@ internal class MicCapture(
     /** The final of a dictation that showed its words: as [insert], by its job number — the keyboard replaces the
      * composing text with it. Null: [insert] takes it, as for any other dictation. */
     private val insertLive: ((Long, String, String, SpeechOptions, Int) -> Unit)? = null,
+    /** Whether the recording really comes from a headset — a Bluetooth, USB or wired one, as AudioRecord's own route
+     * says and says again whenever it changes — or from the phone's microphone: on the main thread, for the keyboard's
+     * recording bar to show its mark. Null where nothing shows it. */
+    private val headset: ((Boolean) -> Unit)? = null,
 ) {
     /** One dictation from ✓ to its text going in. Internal for the tests, which walk one through its live session's finish
      * and its text's way in ([LiveTicketTest]) without a microphone. */
@@ -469,9 +473,21 @@ internal class MicCapture(
         if (ticket.live === feed && !ticket.cancelled) ticket.livePosts.offer(text)
     }
 
+    /** Settings › Диктовка › Микрофон as this dictation starts, so the choice applies to the next one; the phone's own
+     * microphone when the preferences can't be read. */
+    private fun microphone() = runCatching { SpeechPreferences(context).microphone }.getOrDefault(Microphone.Phone)
+
+    /** The headset mark's word, as AudioRecord's route says it: the recording comes from a headset or not. */
+    private fun fromHeadset(device: AudioDeviceInfo?) {
+        val say = headset ?: return
+        val on = device != null && headsetKind(device.type) != HeadsetKind.None
+        main.post { say(on) }
+    }
+
     // Transient exclusive audio focus pauses/ducks media while listening, VOICE_RECOGNITION selects Android's
-    // speech input path, and API 31 setCommunicationDevice routes connected Bluetooth HFP/BLE headsets.
-    // Capture dies before inference starts. No audio or transcript is written to storage.
+    // speech input path, and API 31 setCommunicationDevice routes connected Bluetooth HFP/BLE headsets when the
+    // microphone setting asks for one (MicRoute). Capture dies before inference starts. No audio or transcript is
+    // written to storage.
     @SuppressLint("MissingPermission")
     private fun record(ticket: Ticket) {
         if (ticket.cancelled) return
@@ -492,7 +508,6 @@ internal class MicCapture(
             .setOnAudioFocusChangeListener {}
             .build()
         var hasFocus = false
-        var routedBt = false
         val record = AudioRecord.Builder()
             .apply { ticket.audio?.let { setContext(it) } }
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
@@ -500,6 +515,14 @@ internal class MicCapture(
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             // Two seconds, so the reader can fall behind while an earlier dictation transcribes.
             .setBufferSizeInBytes(maxOf(minBuffer, rate * 2 * 2)).build()
+        // Which microphone, asked of Android for this dictation, and the Bluetooth link's wait; the communication
+        // device is taken back in the finally, exactly when it was set, however the recording ends.
+        val route = MicRoute(PhoneRoute(audioManager, record), LinkWait(now = SystemClock::uptimeMillis, sleep = { ms ->
+            // close() interrupts the recorder once the dictation is cancelled: the wait sees that at its next poll.
+            try { Thread.sleep(ms) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }))
+        // The recording's real route, followed: the headset mark comes from where the audio actually is.
+        val routing = AudioRecord.OnRoutingChangedListener { recorder -> fromHeadset(runCatching { recorder.routedDevice }.getOrNull()) }
         var count = 0
         var voiced = 0
         // Live typing: the voiced blocks' positions, for the coverage rule at the stop.
@@ -517,22 +540,24 @@ internal class MicCapture(
                 hasFocus = runCatching {
                     audioManager?.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 }.getOrDefault(false)
-                val btComm = runCatching {
-                    audioManager?.availableCommunicationDevices?.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                    }
-                }.getOrNull()
-                if (btComm != null) {
-                    routedBt = runCatching { audioManager?.setCommunicationDevice(btComm) == true }.getOrDefault(false)
-                    runCatching {
-                        audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull {
-                            it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                        }?.let(record::setPreferredDevice)
-                    }
-                }
+                val setting = microphone()
+                val plan = route.apply(setting)
                 record.startRecording()
-                recordingStarted = SystemClock.uptimeMillis()
                 check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                runCatching { record.addOnRoutingChangedListener(routing, main) }
+                fromHeadset(runCatching { record.routedDevice }.getOrNull())
+                // Through a Bluetooth headset the link takes a moment to come up, and the recording was counted as
+                // started before it did — the first word could go unheard. So it counts as started (Listening, the
+                // start sound, the clock) only once the headset really is the microphone, at most LINK_WAIT_MS and then
+                // with what there is; what the wrong microphone read meanwhile is dropped. ✓ and ✕ end the wait as
+                // they end a recording: nothing waits on the main thread, [stopped] is simply asked at every poll.
+                val waitedAt = SystemClock.uptimeMillis()
+                val link = route.awaitLink(plan, stopped = { ticket.finish || ticket.cancelled }, each = {
+                    runCatching { record.read(pcm, 0, block, AudioRecord.READ_NON_BLOCKING) }
+                })
+                if (plan.waitsLink) Log.i(LOG_TAG, "microphone $setting: link $link after ${SystemClock.uptimeMillis() - waitedAt} ms, " +
+                    "routed ${runCatching { record.routedDevice?.type }.getOrNull()}")
+                recordingStarted = SystemClock.uptimeMillis()
                 main.post {
                     if (active === ticket && !ticket.finish) {
                         publish(SpeechPhase.Listening)
@@ -547,7 +572,9 @@ internal class MicCapture(
             var emptyReads = 0
             while (!ticket.finish && !ticket.cancelled && !silenced && count < limit) {
                 if (count == pcm.size) pcm = pcm.copyOf(minOf(pcm.size + rate * 60, limit))
-                val n = record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING)
+                // A record that died (its headset gone, the phone taking the microphone back) keeps what was heard.
+                val n = runCatching { record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING) }
+                    .getOrDefault(Int.MIN_VALUE)
                 if (n == 0) {
                     if (++emptyReads <= 10) continue
                     if (count > 0) break
@@ -591,11 +618,12 @@ internal class MicCapture(
                 }
             }
         } finally {
+            runCatching { record.removeOnRoutingChangedListener(routing) }
             try {
-                if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
+                runCatching { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() }
             } finally {
-                try { record.release() } finally {
-                    if (routedBt) runCatching { audioManager?.clearCommunicationDevice() }
+                try { runCatching { record.release() } } finally {
+                    route.close()
                     if (hasFocus) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
                 }
             }
@@ -634,4 +662,24 @@ internal class MicCapture(
         val stopped = if (count >= limit) "Stopped at $minutes ${if (minutes == 1) "minute" else "minutes"}" else null
         transcribe(ticket, pcm, padded, stopped)
     }
+}
+
+/** [RouteAudio] over the phone's AudioManager and the recording's own AudioRecord: the devices as Android lists them
+ * when each is asked for, found again by type and id when one is to be set or preferred. Nothing here throws to the
+ * recorder: what Android refuses answers false or null, and the recording goes on with what there is. */
+private class PhoneRoute(private val audio: AudioManager?, private val record: AudioRecord) : RouteAudio {
+    private fun inputInfos(): List<AudioDeviceInfo> =
+        runCatching { audio?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.toList().orEmpty() }.getOrDefault(emptyList())
+    private fun communicationInfos(): List<AudioDeviceInfo> =
+        runCatching { audio?.availableCommunicationDevices.orEmpty() }.getOrDefault(emptyList())
+    override fun inputs() = inputInfos().map { MicDevice(it.type, it.id) }
+    override fun communication() = communicationInfos().map { MicDevice(it.type, it.id) }
+    private fun List<AudioDeviceInfo>.named(device: MicDevice) = firstOrNull { it.id == device.id && it.type == device.type }
+    override fun setCommunication(device: MicDevice) = runCatching {
+        communicationInfos().named(device)?.let { audio?.setCommunicationDevice(it) == true } == true
+    }.getOrDefault(false)
+    override fun clearCommunication() { audio?.clearCommunicationDevice() }
+    override fun communicationNow() = runCatching { audio?.communicationDevice }.getOrNull()?.let { MicDevice(it.type, it.id) }
+    override fun prefer(device: MicDevice) { runCatching { inputInfos().named(device)?.let(record::setPreferredDevice) } }
+    override fun routed() = runCatching { record.routedDevice }.getOrNull()?.let { MicDevice(it.type, it.id) }
 }

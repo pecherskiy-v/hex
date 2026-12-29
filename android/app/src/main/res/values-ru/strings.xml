@@ -150,6 +150,13 @@
         <item quantity="many">%1$d минут</item>
         <item quantity="other">%1$d минуты</item>
     </plurals>
+    <!-- Настройки › Диктовка › Микрофон: каким микрофоном слушает диктовка; три выбора страницы, строка пояснения у каждого. Про гарнитуру сказано, что Bluetooth переходит в качество звонка. -->
+    <string name="microphone">Микрофон</string>
+    <string name="microphone_phone">Микрофон телефона</string>
+    <string name="microphone_phone_detail">Всегда микрофон самого телефона, что бы ни было подключено</string>
+    <string name="microphone_automatic_detail">Гарнитура Bluetooth, если она подключена, иначе — как решит Android; гарнитура Bluetooth переходит в качество звонка</string>
+    <string name="microphone_headset">Гарнитура</string>
+    <string name="microphone_headset_detail">Bluetooth, проводная или USB; если ничего не подключено — микрофон телефона. Гарнитура Bluetooth переходит в качество звонка</string>
     <string name="settings_clean">Убирать лишнее из речи</string>
     <string name="settings_clean_detail">Убирает слова-паразиты, повторы и исправленные слова</string>
     <string name="settings_clean_unavailable">Доступно для английского, испанского, немецкого и норвежского</string>

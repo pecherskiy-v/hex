@@ -332,9 +332,11 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     }
     /** iPhone Hex's light tap as dictation starts; as the microphone closes (done, cancelled or failed), a
      * lighter tick that iPhone Hex doesn't have, so someone using TalkBack, which is quiet while Hex records,
-     * feels both ends: a click and a tick, as Android's own pair for a gesture's start and end. */
+     * feels both ends: a click and a tick, as Android's own pair for a gesture's start and end. The start is
+     * Listening, not Opening: through a Bluetooth headset the bar waits there for the link (MicCapture.record), and
+     * the microphone is not on yet. */
     private fun cue(from: SpeechPhase, to: SpeechPhase) {
-        fun recording(p: SpeechPhase) = p == SpeechPhase.Opening || p == SpeechPhase.Listening
+        fun recording(p: SpeechPhase) = p == SpeechPhase.Listening
         val cue = when {
             !recording(from) && recording(to) -> Tap.Start
             recording(from) && !recording(to) -> Tap.End
@@ -345,6 +347,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     /** Labs › Keyboard › Hex key on the left changed: the strip moves its Hex key to that end. */
     fun hexKeySideChanged() = strip.placeHexKey()
     fun setLevel(value: Float) = strip.setLevel(value)
+    /** The recording comes from a headset (MicCapture follows AudioRecord's route): the strip's mark while it records. */
+    fun setHeadset(on: Boolean) = strip.setHeadset(on)
     fun flushRollover() = keys.flushRollover()
     fun cancelGestures() { strip.cancelGestures(); keys.cancelGestures() }
     /** The editor went away: the next one starts on the letters. */

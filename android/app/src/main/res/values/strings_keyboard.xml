@@ -82,6 +82,7 @@
     <string name="keyboard_arrow_down">Cursor down</string>
     <string name="keyboard_transcribing">Transcribing</string>
     <string name="keyboard_recording">Recording</string>
+    <string name="keyboard_headset_microphone">Headset microphone</string>
     <string name="keyboard_literal" translatable="false">“%1$s”</string>
     <string name="keyboard_keep">Keep %1$s</string>
     <string name="keyboard_suggest">Suggest %1$s</string>

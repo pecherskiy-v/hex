@@ -3,6 +3,7 @@ package ly.anoma.hex.keyboard
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.view.children
 import ly.anoma.hex.R
@@ -104,4 +105,59 @@ class StripDictationTest {
         strip.setLevel(.25f)
         assertEquals(View.VISIBLE, well().visibility)
     }
+
+    /** The headset mark: the one image in the well named for TalkBack as the headset's microphone. */
+    private fun headsetMark(): ImageView = views(strip).filterIsInstance<ImageView>()
+        .first { it.contentDescription == context.getString(R.string.keyboard_headset_microphone) }
+
+    private fun opening() {
+        strip.prepare(SpeechPhase.Opening, context.getString(R.string.keyboard_recording))
+        strip.status(SpeechPhase.Opening, context.getString(R.string.keyboard_recording), menuVisible = false)
+        strip.update()
+    }
+
+    @Test fun theHeadsetMarkIsThereOnlyWhileARecordingReallyComesFromAHeadset() {
+        layOut()
+        // The phone's own microphone: nothing, idle or recording, whatever the route said before.
+        assertEquals(View.GONE, headsetMark().visibility)
+        opening()
+        strip.setHeadset(true)
+        // Opening is the wait for the microphone: nothing is heard from a headset yet.
+        assertEquals(View.GONE, headsetMark().visibility)
+        dictate()
+        assertEquals(View.VISIBLE, headsetMark().visibility)
+        assertEquals(context.getString(R.string.keyboard_headset_microphone), headsetMark().contentDescription)
+        // The headset goes away mid-recording: the mark goes with it.
+        strip.setHeadset(false)
+        assertEquals(View.GONE, headsetMark().visibility)
+        strip.setHeadset(true)
+        assertEquals(View.VISIBLE, headsetMark().visibility)
+        finish()
+        assertEquals(View.GONE, headsetMark().visibility)
+        // A recording ended by ✓ keeps the bar with its spinner: the mark has gone with the microphone.
+        dictate(); strip.setHeadset(true)
+        strip.prepare(SpeechPhase.Transcribing, context.getString(R.string.keyboard_transcribing))
+        strip.status(SpeechPhase.Transcribing, context.getString(R.string.keyboard_transcribing), menuVisible = false)
+        assertEquals(View.GONE, headsetMark().visibility)
+        finish()
+    }
+
+    @Test fun theHeadsetMarkMovesNoButtonAndTheWave() {
+        layOut(); dictate(); layOut()
+        val mark = headsetMark()
+        val before = views(strip).filter { it !== mark }.associateBy({ it }, { listOf(it.left, it.top, it.right, it.bottom) })
+        assertEquals(View.GONE, mark.visibility)
+        strip.setHeadset(true); layOut()
+        assertEquals(View.VISIBLE, mark.visibility)
+        // Every other view, the well, the wave and both keys among them, lies where it did.
+        for ((view, at) in before) assertEquals(view.javaClass.simpleName, at, listOf(view.left, view.top, view.right, view.bottom))
+        // The mark is inside the well, small, at its top end corner — over the wave, never beyond the well.
+        assertTrue(mark.width <= px(12) && mark.height <= px(12))
+        assertEquals(well(), mark.parent)
+        assertTrue(mark.top >= 0 && mark.bottom <= well().height && mark.right <= well().width && mark.left >= well().width / 2)
+        strip.setHeadset(false)
+        assertEquals(View.GONE, mark.visibility)
+    }
+
+    private fun px(dp: Int) = (dp * context.resources.displayMetrics.density).toInt()
 }

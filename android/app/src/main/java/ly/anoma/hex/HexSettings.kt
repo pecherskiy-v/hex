@@ -147,7 +147,7 @@ private enum class Page(val title: Int) {
     Appearance(R.string.settings_appearance), Privacy(R.string.settings_privacy), Labs(R.string.settings_labs),
     Language(R.string.settings_dictation_language), Layout(R.string.settings_keyboard_layout),
     TopRow(R.string.settings_top_row), EmojiPlace(R.string.settings_emoji_key), OneHand(R.string.one_handed),
-    Styles(R.string.settings_style),
+    Styles(R.string.settings_style), Microphone(R.string.microphone),
     Policy(R.string.settings_privacy_policy), Licences(R.string.settings_licences), Licence(R.string.settings_licences),
     TranslateTerms(R.string.translator_terms_title),
     Report(R.string.report_problem), Diagnostics(R.string.diagnostics),
@@ -160,7 +160,7 @@ private enum class Page(val title: Int) {
     HoldDelays(R.string.hold_delay), Sounds(R.string.dictation_sound), Holds(R.string.hold_space);
     val parent get() = when (this) {
         Diagnostics, HoldDelays, Sounds, Holds, SoundSet -> Labs
-        Language, Styles, Replacements, WordsFile, DictationLength, NetworkServer -> Dictation
+        Language, Styles, Replacements, WordsFile, DictationLength, NetworkServer, Microphone -> Dictation
         Dictionary, TranslateLanguages -> Keyboard
         HistoryRetention -> History
         TopRow, OneHand, KeyColors, Themes, Background, KeyForge, OwnHolds -> Appearance
@@ -336,6 +336,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val spokenPunctuation = kept.spokenPunctuation
     // Settings › Dictation › Maximum recording length, as the page and its choices page read it.
     val dictationLimit = kept.dictationLimit
+    // Settings › Dictation › Микрофон: the phone's own, Automatic, or a headset's (MicrophonePage).
+    val microphone = kept.microphone
     val customVocabulary = kept.customVocabulary
     // Settings › Dictation › Network server: the switch on the Dictation page, the choice on its own.
     val networkServer = kept.networkServer
@@ -760,6 +762,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.settings_dictation_language),
                                 if (listening) languageList else null,
                                 selectedLanguage?.label ?: stringResource(R.string.settings_automatic), { open(Page.Language) })
+                            Rule(); Entry(stringResource(R.string.microphone), value = stringResource(microphone.label),
+                                action = { open(Page.Microphone) })
                             Rule(); Entry(stringResource(R.string.dictation_limit), stringResource(R.string.dictation_limit_detail),
                                 value = pluralStringResource(R.plurals.dictation_limit_minutes, dictationLimit, dictationLimit),
                                 action = { open(Page.DictationLength) })
@@ -1783,6 +1787,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Entry(stringResource(it.label), value = if (it == style) "✓" else "", action = { speech.style = it; open(Page.Dictation) })
                         }
                     } }
+                    // Settings › Dictation › Микрофон: which microphone listens — the phone's own, Automatic, or a headset's.
+                    Page.Microphone -> MicrophonePage(microphone) { speech.microphone = it; open(Page.Dictation) }
                     Page.Language, Page.Layout -> PagePart { Card {
                         val layout = page == Page.Layout
                         // Layouts and dictation languages are separate lists that happen to match today. Русский is
@@ -1867,6 +1873,7 @@ private class KeptSettings(speech: SpeechPreferences, typing: TypingPreferences)
     val formatLists = speech.formatLists
     val spokenPunctuation = speech.spokenPunctuation
     val dictationLimit = speech.dictationLimitMinutes
+    val microphone = speech.microphone
     val customVocabulary = speech.customVocabulary
     val networkServer = speech.networkServer
     val networkChoice = speech.networkChoice

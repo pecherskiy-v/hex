@@ -66,6 +66,7 @@
     <string name="keyboard_arrow_down">Курсор вниз</string>
     <string name="keyboard_transcribing">Распознавание</string>
     <string name="keyboard_recording">Запись</string>
+    <string name="keyboard_headset_microphone">Микрофон гарнитуры</string>
     <string name="keyboard_keep">Оставить %1$s</string>
     <string name="keyboard_suggest">Предложить %1$s</string>
     <string name="keyboard_suggest_emoji">Предложить эмодзи %1$s</string>

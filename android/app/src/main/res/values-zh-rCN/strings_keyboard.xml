@@ -44,6 +44,7 @@
     <string name="keyboard_type_held">输入 %1$s</string>
     <string name="keyboard_transcribing">正在转录</string>
     <string name="keyboard_recording">正在录音</string>
+    <string name="keyboard_headset_microphone">耳机麦克风</string>
     <string name="keyboard_keep">保留 %1$s</string>
     <string name="keyboard_suggest">建议 %1$s</string>
     <string name="keyboard_suggest_emoji">建议表情符号 %1$s</string>

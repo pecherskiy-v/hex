@@ -65,6 +65,13 @@
     <string name="dictation_spoken_punctuation_detail">说“comma”或“question mark”即可输入标点</string>
     <string name="dictation_end_with_period">句末加句号</string>
     <string name="dictation_end_with_period_detail">关闭后去掉末尾的句号，保留问号和感叹号</string>
+    <!-- 设置 › 听写 › 麦克风：三个选项，各带一行说明。 -->
+    <string name="microphone">麦克风</string>
+    <string name="microphone_phone">手机麦克风</string>
+    <string name="microphone_phone_detail">始终使用手机自身的麦克风，无论连接了什么耳机</string>
+    <string name="microphone_automatic_detail">连接了蓝牙耳机时使用它，否则由系统决定；蓝牙耳机会切换到通话音质</string>
+    <string name="microphone_headset">耳机</string>
+    <string name="microphone_headset_detail">蓝牙、有线或 USB 耳机；未连接时用手机麦克风。蓝牙耳机会切换到通话音质</string>
     <string name="settings_clean">整理我说的话</string>
     <string name="settings_clean_detail">去掉“嗯”、重复和改口的词</string>
     <string name="settings_clean_unavailable">适用于英语、西班牙语、德语和挪威语</string>

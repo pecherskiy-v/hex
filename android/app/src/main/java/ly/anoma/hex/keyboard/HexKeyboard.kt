@@ -344,7 +344,9 @@ class HexKeyboard : InputMethodService() {
             // Settings › Dictation › Live typing: TinyASR's words show in the field while the person speaks, in a field
             // that can show them, with the voice translator off (its translation, not these words, is what goes in).
             liveTyping = { preferences.liveTyping && !translator.on && engine.canShowLiveDictation && field.open },
-            liveText = ::showLive, insertLive = ::commitSpeechLive)
+            liveText = ::showLive, insertLive = ::commitSpeechLive,
+            // The strip's headset mark: the recording really comes from a headset, as AudioRecord's route says.
+            headset = ::showHeadset)
         // The strip's model line follows the download while it is the one showing.
         FluidModelDownload.listen(modelOfferWatcher)
         // The lab off is the keyboard it always was: never touch the system's subtype list for it.
@@ -911,6 +913,8 @@ class HexKeyboard : InputMethodService() {
     private fun showLevel(level: Float) {
         bar?.setLevel(level); view?.setLevel(level)
     }
+    /** Settings › Диктовка › Микрофон's headset, when the recording really comes from one: the strip's mark. */
+    private fun showHeadset(on: Boolean) { view?.setHeadset(on) }
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
      * dropped when that field is gone. */
     private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) =

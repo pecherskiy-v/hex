@@ -99,6 +99,13 @@
     <string name="settings_translate_detail">Du sprichst Spanisch, Hex schreibt Englisch</string>
     <string name="settings_translate_heard">Spanisch, das Hex hört, wird auf Englisch geschrieben; andere Sprachen wie gesprochen</string>
     <string name="settings_translate_needs_spanish">Nur Spanisch nach Englisch. Stell die Diktiersprache auf Español, um es zu verwenden</string>
+    <!-- Einstellungen › Diktat › Mikrofon: die drei Wahlmöglichkeiten mit je einer Zeile. -->
+    <string name="microphone">Mikrofon</string>
+    <string name="microphone_phone">Telefonmikrofon</string>
+    <string name="microphone_phone_detail">Immer das Mikrofon des Telefons, egal welches Headset verbunden ist</string>
+    <string name="microphone_automatic_detail">Ein Bluetooth-Headset, wenn eines verbunden ist, sonst was Android wählt; ein Bluetooth-Headset wechselt in die Telefonqualität</string>
+    <string name="microphone_headset">Headset</string>
+    <string name="microphone_headset_detail">Bluetooth, Kabel oder USB; ohne verbundenes Headset das Mikrofon des Telefons. Ein Bluetooth-Headset wechselt in die Telefonqualität</string>
     <string name="settings_clean">Gesprochenes bereinigen</string>
     <string name="settings_clean_detail">Entfernt Ähs, Wiederholungen und korrigierte Wörter</string>
     <string name="settings_clean_unavailable">Verfügbar für Englisch, Spanisch, Deutsch und Norwegisch</string>
