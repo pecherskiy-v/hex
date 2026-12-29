@@ -35,11 +35,12 @@ internal object NoLocalModel : LocalRecognizer, Recognizer {
 }
 
 /** The model that wrote a dictation, for Labs › Diagnostics' last dictation: the network server, one of the models on
- * the phone, Labs › Faster English dictation's own ([Parakeet], when it is the chosen model), or — after the faster
- * model couldn't run or failed and the chosen model wrote it instead — why ([NoFile], [LowMemory], [LoadFailed],
+ * the phone (TinyASR too, whether its live session wrote it while the person spoke or its file API decoded the
+ * recording after), Labs › Faster English dictation's own ([Parakeet], when it is the chosen model), or — after the
+ * faster model couldn't run or failed and the chosen model wrote it instead — why ([NoFile], [LowMemory], [LoadFailed],
  * [FasterFailed]). */
 internal enum class RanOn {
-    Server, Fluid, GigaAmV4, GigaAmDev, GigaAmDev10K, Whisper, Parakeet,
+    Server, Fluid, GigaAmV4, GigaAmDev, GigaAmDev10K, Whisper, Parakeet, TinyAsr,
     /** Faster English dictation's model is missing or failed its check: the chosen model wrote it. */
     NoFile,
     /** The phone was short of memory for the faster model: the chosen model wrote it. */
@@ -52,7 +53,7 @@ internal enum class RanOn {
     /** Whether the chosen model (standard dictation) wrote this one — the models Labs › Pick the English model for
      * this phone times, and what a fallback's words name. */
     val standard get() = this == Fluid || this == GigaAmV4 || this == GigaAmDev || this == GigaAmDev10K || this == Whisper ||
-        this == NoFile || this == LowMemory || this == LoadFailed || this == FasterFailed
+        this == TinyAsr || this == NoFile || this == LowMemory || this == LoadFailed || this == FasterFailed
     /** A fallback: the chosen model wrote it, after the faster one couldn't. */
     val fallback get() = this == NoFile || this == LowMemory || this == LoadFailed || this == FasterFailed
 }

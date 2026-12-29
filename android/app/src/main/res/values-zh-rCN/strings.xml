@@ -386,4 +386,9 @@
     <string name="quick_hint">请说话，然后点按“完成听写”</string>
     <string name="quick_copied">已复制。请粘贴到你刚才输入的位置。</string>
     <string name="quick_close">关闭</string>
+    <!-- This Hex: TinyASR in the model list, and Settings › Dictation › Live typing. -->
+    <string name="dictation_model_failed_unpack">无法解压归档文件</string>
+    <string name="dictation_local_tinyasr_detail">俄语和英语，边说边实时输入</string>
+    <string name="dictation_live_typing">实时输入</string>
+    <string name="dictation_live_typing_detail">说话时文字实时出现在输入框中，最后替换为最终文本</string>
 </resources>

@@ -116,11 +116,15 @@ internal fun modelAtTick(tick: Long, prepared: Long, prepareLoaded: Boolean, dec
  * when no text went in. [cpuMs] is the process's processor time during the decode (-1: unreadable), [timings] are
  * whisper.cpp's (Whisper.timings; null when Whisper didn't run, as the other models give no split), [ran] the model
  * that wrote the text, [threads] the threads it ran on (0: not known) and [choice] the language Labs › Automatic
- * listens for the language chose (null with the lab off). */
+ * listens for the language chose (null with the lab off). [live]: the text came from the live session while the
+ * recording ran, not from a decode after it. */
 internal class DictationTimes(val place: DictationPlace, val recordedMs: Long, val keptMs: Long, val model: ModelAtTick,
                               val modelReadyMs: Long, val tick: Boolean, val stoppedMs: Long, val decodeStartedMs: Long,
                               val decodeEndedMs: Long, val insertedMs: Long?, val cpuMs: Long, val timings: LongArray?,
-                              val ran: RanOn = RanOn.Fluid, val threads: Int = 0, val choice: LanguageChoice? = null)
+                              val ran: RanOn = RanOn.Fluid, val threads: Int = 0, val choice: LanguageChoice? = null,
+                              /** The text came from the live session's words while the recording ran (Settings › Dictation ›
+                               * Live typing), not from a decode of the whole recording; the decode's times are its finish's. */
+                              val live: Boolean = false)
 
 /** Held in memory only, so it goes when Hex's process ends; Home and the keyboard share the process. */
 internal val lastDictation = MutableStateFlow<DictationTimes?>(null)
@@ -140,8 +144,21 @@ internal class MicCapture(
     private val insert: (String, String, SpeechOptions, Int) -> Unit,
     /** Speech began in a recording started with a [SpeechEnd] (Labs › Dictation › Speech recognizer for apps). */
     private val speaking: () -> Unit = {},
+    /** Settings › Dictation › Live typing (the keyboard only): read as each dictation starts, so the switch applies to
+     * the next one; on, the recognizer's live session hears the recording as it comes ([Recognizer.live]) and its words
+     * reach [liveText]; its final goes through [insertLive]. Null anywhere: exactly the dictation it always was. */
+    private val liveTyping: (() -> Boolean)? = null,
+    /** The dictation [job]'s words so far, spoken in field [field] ([DictationField]'s number, as [insert] gets it),
+     * on the main thread; null: it shows none from now on (✕, a failure, no speech, the field going away, or its final
+     * going in through [insertLive]). */
+    private val liveText: ((Long, Int, String?) -> Unit)? = null,
+    /** The final of a dictation that showed its words: as [insert], by its job number — the keyboard replaces the
+     * composing text with it. Null: [insert] takes it, as for any other dictation. */
+    private val insertLive: ((Long, String, String, SpeechOptions, Int) -> Unit)? = null,
 ) {
-    private class Ticket(val options: SpeechOptions, val field: Int, val end: SpeechEnd?, val audio: Context?) {
+    private class Ticket(val options: SpeechOptions, val field: Int, val end: SpeechEnd?, val audio: Context?,
+                         /** How its live text reaches the main thread and the field. */
+                         post: (Runnable) -> Unit, show: (Long, Int, String) -> Unit) {
         val job = jobs.incrementAndGet()
         @Volatile var finish = false
         @Volatile var cancelled = false
@@ -173,10 +190,23 @@ internal class MicCapture(
         @Volatile var startSounded = false
         var stopSoundAt = 0L
         var failed = false
+        /** Live typing: the session hearing the recording as it comes (on the live thread; null once it is over, and
+         * [liveWanted] says whether one was ever made), its words on their way to the main thread, and its answer for the
+         * transcription once it finished — or null, once the dictation was discarded first. */
+        @Volatile var live: LiveDictation? = null
+        @Volatile var liveWanted = false
+        val liveOutcome = LiveOutcome()
+        val livePosts = LivePosts(post) { text -> show(job, field, text) }
+        /** The voiced 40 ms blocks' sample positions, for the coverage rule at the stop; whether the live words were used. */
+        var voiced: IntArray = IntArray(0)
+        var liveUsed = false
     }
     private val main = Handler(Looper.getMainLooper())
     private val recorder = Executors.newSingleThreadExecutor { Thread(it, "Hex dictation") }
     private val transcriber = Executors.newSingleThreadExecutor { Thread(it, "Hex transcription") }
+    /** Live typing's own thread: the recorder hands it each block it reads and never waits for it, and an earlier
+     * dictation's decode on the transcription thread holds nothing back from it. */
+    private val liveThread = Executors.newSingleThreadExecutor { Thread(it, "Hex live typing") }
     /** The dictation holding the microphone. */
     private var active: Ticket? = null
     /** Dictations that stopped recording, oldest first, until their text is inserted. */
@@ -193,8 +223,12 @@ internal class MicCapture(
      * microphone is opened with, so Android counts it for the app that asked (null: Hex's own). */
     fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null) {
         if (active != null) return
-        val ticket = Ticket(options, field, end, audio)
+        val ticket = Ticket(options, field, end, audio, { main.post(it) }) { job, spokenIn, text -> liveText?.invoke(job, spokenIn, text) }
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
+        // Live typing: decided here, for this dictation (the recognizer's answer is cheap and loads nothing); the session
+        // loads the model and hears the first block on the live thread.
+        if (liveTyping?.invoke() == true && liveText != null) ticket.live = recognizer.live(options, ticket.job)
+        ticket.liveWanted = ticket.live != null
         active = ticket
         publish(SpeechPhase.Opening)
         // The model loads while the person speaks, not after they let go.
@@ -232,6 +266,7 @@ internal class MicCapture(
             if (ticket.sounds && ticket.startSounded) DictationSounds.play(SoundCue.Cancel)
             ticket.cancelled = true
             active = null
+            endLive(ticket)
             publish(current())
         } else cancel(sound = true)
     }
@@ -240,7 +275,8 @@ internal class MicCapture(
      * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it. */
     fun leave() {
         queue.forEach { it.left = true }
-        active?.let { it.left = true; finish() }
+        // Its live text is over too: none of this dictation shows in the next field.
+        active?.let { it.left = true; endLive(it); finish() }
     }
 
     /** Nothing recording or transcribing goes in: Next keyboard, Home or the Quick Settings sheet closing. A decode in progress stops too, or the next dictation's load and decode would wait for it. */
@@ -251,14 +287,27 @@ internal class MicCapture(
         val discarded = active?.takeIf { it.startSounded } ?: queue.firstOrNull()
         if (sound && discarded?.sounds == true) DictationSounds.play(SoundCue.Cancel)
         active?.cancelled = true
-        active = null
         queue.forEach { it.cancelled = true }
+        active?.let(::endLive)
+        queue.forEach(::endLive)
+        active = null
         queue.clear()
         decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job) }
         publish(SpeechPhase.Idle)
     }
 
-    fun close() { cancel(); recorder.shutdownNow(); transcriber.shutdownNow() }
+    /** The dictation's live text is over (✕, Cancel, its final going in): the field shows none of it from now, what is
+     * queued to the live thread is skipped, and the session is released there once what it is doing is done — the model
+     * is never freed under it. [LiveDictation.finish] releases it itself when the recording ended. */
+    private fun endLive(ticket: Ticket) {
+        ticket.livePosts.clear()
+        ticket.live?.let { feed -> feed.stop(); ticket.live = null; liveThread.execute(feed::close) }
+        // A transcription waiting on the session's answer gets "none" now rather than after its wait.
+        ticket.liveOutcome.set(null)
+        liveText?.invoke(ticket.job, ticket.field, null)
+    }
+
+    fun close() { cancel(); recorder.shutdownNow(); transcriber.shutdownNow(); liveThread.shutdown() }
 
     private fun current() = when {
         active != null -> phase.takeIf { it == SpeechPhase.Opening || it == SpeechPhase.Listening } ?: SpeechPhase.Listening
@@ -283,7 +332,13 @@ internal class MicCapture(
         while (queue.firstOrNull()?.done == true) {
             val next = queue.removeFirst()
             if (!next.left) shown = next.note ?: shown
-            next.text?.let { insert(it, next.heard ?: it, next.written ?: next.options, next.field) }
+            // A dictation that showed its words has its own way in: the keyboard replaces the composing text with the final.
+            next.text?.let { text ->
+                val live = next.live
+                if (live != null && insertLive != null) insertLive.invoke(next.job, text, next.heard ?: text, next.written ?: next.options, next.field)
+                else insert(text, next.heard ?: text, next.written ?: next.options, next.field)
+            }
+            endLive(next)
             sound(next)
             next.spent?.let {
                 val times = durations(next, it, if (next.text != null) System.nanoTime() else 0L)
@@ -322,7 +377,8 @@ internal class MicCapture(
             modelAtTick(ticket.tickAt, ticket.preparedAt, ticket.prepareLoaded, spent.loaded),
             if (ticket.preparedAt != 0L) ms(ticket.preparedAt) else 0,
             ticket.tickAt != 0L, ms(ticket.stoppedAt), ms(spent.startedAt), ms(spent.endedAt),
-            if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.timings, spent.ran, spent.threads, spent.choice)
+            if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.timings, spent.ran, spent.threads, spent.choice,
+            ticket.liveUsed)
     }
 
     /** Recording stopped with audio to transcribe: queue it behind earlier dictations. [note] goes with its text. */
@@ -336,8 +392,7 @@ internal class MicCapture(
             decoding = ticket
             try {
                 if (ticket.cancelled) return@execute
-                val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
-                ticket.spent = recognizer.spent(ticket.job)
+                val heard = heard(ticket, pcm, count)
                 if (ticket.cancelled) return@execute
                 // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
                 val options = heard.spoken?.let(ticket.options::writtenIn) ?: ticket.options
@@ -355,6 +410,42 @@ internal class MicCapture(
                 decoding = null
             }
         }
+    }
+
+    /** The dictation's raw text: the live session's words when they cover the recording (Settings › Dictation › Live
+     * typing) — finished now on the live thread, after every block it was given — else the recognizer's decode of the whole
+     * recording. Either way the same formatting follows, and a session that failed, wrote nothing or left speech outside
+     * its words (a sentence it never committed, [liveCovers]) sends the recording to the decode as if nothing showed. The
+     * HexSpeech log says which, with numbers only. */
+    private fun heard(ticket: Ticket, pcm: ShortArray, count: Int): Heard {
+        val live = if (ticket.liveWanted) ticket.liveOutcome.await() else null
+        val covers = liveCovers(live?.firstStart, live?.lastEnd, ticket.voiced, 16_000 / 25)
+        val usable = live != null && live.text.isNotBlank() && covers
+        ticket.liveUsed = usable
+        // Which way the text came, with numbers only — never the words: the path, the audio, the words' count and span.
+        if (ticket.liveWanted) Log.i(LOG_TAG, "live typing: ${if (live == null) "no session text, decoded whole" else if (usable) "session text" else "session text uncovered, decoded whole"}; " +
+            "$count samples, ${ticket.voiced.size} voiced blocks, ${live?.words ?: 0} words" +
+            (live?.let { r -> " from ${r.firstStart} to ${r.lastEnd} s" } ?: ""))
+        if (usable) return Heard(live.text)
+        val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
+        ticket.spent = recognizer.spent(ticket.job)
+        return heard
+    }
+
+    /** The live thread's work for one block: the session hears it, and the shown text, if it changed, goes to the main thread
+     * — the newest only ([LivePosts]). Nothing here waits on the recorder: it posted and moved on. */
+    private fun feedLive(ticket: Ticket, feed: LiveDictation, block: ShortArray, count: Int) {
+        if (ticket.live !== feed) return
+        val text = try { feed.push(block, count) } catch (t: Throwable) { Log.w(LOG_TAG, "live typing failed: ${t.javaClass.simpleName}"); null } ?: return
+        if (ticket.live === feed && !ticket.cancelled) ticket.livePosts.offer(text)
+    }
+
+    /** The live thread's work at the stop: everything pushed is final now, the session is released, and the transcription
+     * thread, which waits on [LiveOutcome], gets its answer. */
+    private fun finishLive(ticket: Ticket, feed: LiveDictation) {
+        val result = try { feed.finish() } catch (t: Throwable) { Log.w(LOG_TAG, "live typing failed: ${t.javaClass.simpleName}"); null }
+        ticket.live = null
+        ticket.liveOutcome.set(result)
     }
 
     // Transient exclusive audio focus pauses/ducks media while listening, VOICE_RECOGNITION selects Android's
@@ -390,6 +481,9 @@ internal class MicCapture(
             .setBufferSizeInBytes(maxOf(minBuffer, rate * 2 * 2)).build()
         var count = 0
         var voiced = 0
+        // Live typing: the voiced blocks' positions, for the coverage rule at the stop.
+        var voicedAt = IntArray(1024)
+        var voicedCount = 0
         val edges = SpeechEdges(rate)
         var lastUpdate = 0L
         var recordingStarted = 0L
@@ -451,8 +545,14 @@ internal class MicCapture(
                 var energy = 0.0
                 for (i in count until count + n) energy += pcm[i].toDouble() * pcm[i]
                 val rms = sqrt(energy / n) / 32768.0
-                if (rms > VOICED_RMS) voiced += n
+                if (rms > VOICED_RMS) {
+                    voiced += n
+                    if (voicedCount == voicedAt.size) voicedAt = voicedAt.copyOf(voicedAt.size * 2)
+                    voicedAt[voicedCount++] = count
+                }
                 edges.block(count, n, rms > VOICED_RMS)
+                // Live typing: this block, as it is now that the start sound is zeroed, to the live thread; the recorder goes on.
+                ticket.live?.let { feed -> val block = pcm.copyOfRange(count, count + n); liveThread.execute { feedLive(ticket, feed, block, n) } }
                 count += n
                 val end = ticket.end
                 if (end != null) {
@@ -486,6 +586,9 @@ internal class MicCapture(
             if (ticket.startSounded && !ticket.cancelled) { ticket.stopSoundAt = SystemClock.uptimeMillis(); DictationSounds.play(SoundCue.Stop) }
         }
         ticket.recorded = count
+        ticket.voiced = voicedAt.copyOf(voicedCount)
+        // Live typing: the recording ended, so the session finishes after the last block it was given.
+        ticket.live?.let { feed -> liveThread.execute { finishLive(ticket, feed) } }
         val span = speechSpan(edges.first, edges.last, count, rate)
         // Only with "setprop log.tag.HexSpeech DEBUG": how much audio arrived, never the audio or its words.
         if (Log.isLoggable(LOG_TAG, Log.DEBUG)) Log.d(LOG_TAG, "captured $count samples, $voiced voiced, kept ${span.first}..${span.last + 1}")

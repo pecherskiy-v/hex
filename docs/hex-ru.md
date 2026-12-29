@@ -76,6 +76,26 @@ or measured in Hex: no speed figure and no error rate in the picker.
 `hex model install tinyasr` downloads it; Delete removes the archive, its
 receipt and any partial download, as for every model.
 
+The Android keyboard lists **TinyASR** under Settings › Dictation › Model on
+the phone too (Russian and English): the same archive from the same revision,
+downloaded through the model list and checked against the same SHA-256,
+unpacked in place on the phone; the same engine sources, built by cargo as a
+static library for arm64 (`libhextiny.so`, from `crates/tinyasr` with its C
+API; the build needs the `aarch64-linux-android` Rust target installed and
+installs nothing itself); and the Silero VAD packaged in the APK from
+`resources/tinyasr`. With **Ввод в реальном времени** (Live typing, on by
+default, shown only while TinyASR is chosen) a keyboard dictation shows its
+words in the focused field as the model hears them — the editor's composing
+text, replaced by the final text in one commit when the recording ends — in
+Russian or English, one language fixed, translation off, the voice translator
+off, and only when no network server is asked first. Any key, cursor move or
+selection ends the live text (the composing text is removed first, and the
+final goes in as before); a cancel, a failure or the field going away never
+leaves half-finished words behind. When the live session fails or leaves
+speech outside its words, the recording is decoded whole through the file
+API as before, and the HexSpeech log says which way the text came (numbers
+only). Nothing was tried on a device or emulator; see the Android section.
+
 ## Labs › Quick layout switch (macOS)
 
 Quick layout switch (`quick-layout-switch`, macOS): while on, the one

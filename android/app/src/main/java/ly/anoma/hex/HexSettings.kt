@@ -341,6 +341,9 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val networkChoice = remember(revision) { speech.networkChoice }
     // Settings › Dictation › Fluid Speech Pro › Download over Wi-Fi only, on by default.
     val modelWifiOnly = remember(revision) { speech.modelWifiOnly }
+    // Settings › Dictation › Live typing (TinyASR's words in the field while you speak), on by default: shown only while
+    // TinyASR is the model chosen, kept whichever model is.
+    val liveTyping = remember(revision) { speech.liveTyping }
     // Fluid Speech Pro's files on this phone: present with their size, or missing with the line that says where
     // they go. Re-read when the page is revisited, when a download ends, and after the card's own Delete
     // (modelCheck), so all three show up without a restart.
@@ -807,8 +810,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // Which model a dictation on the phone runs on (and, with the network server on, the one that
                         // answers when the server can't be reached): Fluid Speech Pro by default, GigaAM v4 or one of
                         // its two fine-tunes (Russian), Whisper small or tiny (all languages), Parakeet (English only,
-                        // upstream Hex's faster English model), a model of the person's own — or none, dictation then
-                        // only while the server answers.
+                        // upstream Hex's faster English model), TinyASR (Russian and English, the one that types live),
+                        // a model of the person's own — or none, dictation then only while the server answers.
                         Card {
                             var localModel by remember { mutableStateOf(LocalModel.read(context)) }
                             val gigaV4 = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmV4.status(context) else null }
@@ -816,6 +819,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             val gigaDev10K = remember(page, modelState, modelCheck) { if (page == Page.Dictation) GigaAmDev10K.status(context) else null }
                             val whisper = remember(page, modelState, modelCheck) { if (page == Page.Dictation) WhisperSmall.status(context) else null }
                             val tiny = remember(page, modelState, modelCheck) { if (page == Page.Dictation) WhisperTiny.status(context) else null }
+                            val tinyasr = remember(page, modelState, modelCheck) { if (page == Page.Dictation) TinyAsrModel.status(context) else null }
                             var customUrl by remember { mutableStateOf(LocalModel.customUrl(context)) }
                             // The person's own model is either a NeMo Conformer TDT manifest or a direct link to a
                             // Whisper ggml file, and its row's readiness and buttons follow whichever the link names.
@@ -834,6 +838,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 LocalModel.Whisper -> whisper
                                 LocalModel.WhisperTiny -> tiny
                                 LocalModel.Parakeet -> parakeet
+                                LocalModel.TinyAsr -> tinyasr
                                 LocalModel.Custom -> custom
                                 LocalModel.None -> null
                             }
@@ -861,12 +866,14 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         LocalModel.Whisper -> R.string.dictation_local_whisper_detail
                                         LocalModel.WhisperTiny -> R.string.dictation_local_whisper_tiny_detail
                                         LocalModel.Parakeet -> R.string.dictation_local_parakeet_detail
+                                        LocalModel.TinyAsr -> R.string.dictation_local_tinyasr_detail
                                         LocalModel.Custom -> R.string.dictation_local_custom_detail
                                         LocalModel.None -> R.string.dictation_local_none_detail
                                     }) + note,
                                     value = if (m == localModel) "✓" else if (!ready && m.let {
                                             it == LocalModel.GigaAmV4 || it == LocalModel.GigaAmDev || it == LocalModel.GigaAmDev10K ||
-                                                it == LocalModel.Whisper || it == LocalModel.WhisperTiny || it == LocalModel.Parakeet
+                                                it == LocalModel.Whisper || it == LocalModel.WhisperTiny || it == LocalModel.Parakeet ||
+                                            it == LocalModel.TinyAsr
                                         }) "↓" else "",
                                     action = {
                                         // A model that isn't on the phone yet starts its download (its progress shows
@@ -875,6 +882,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         if (!ready && dir != null && !modelState.active) FluidModelDownload.start(context, model = dir)
                                         LocalModel.write(context, m); localModel = m
                                     })
+                            }
+                            // Settings › Dictation › Live typing, beside the model it belongs to: TinyASR's words appear in
+                            // the field while you speak and are replaced by the final text. Only while TinyASR is chosen.
+                            if (localModel == LocalModel.TinyAsr) {
+                                Rule()
+                                Toggle(stringResource(R.string.dictation_live_typing), stringResource(R.string.dictation_live_typing_detail),
+                                    liveTyping) { speech.liveTyping = it }
                             }
                             // A downloaded GigaAM, Whisper or own model can go again, its files freed — after the one
                             // question every model's deletion asks; Fluid's own Delete is in its card below.
@@ -951,6 +965,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                                 WhisperSmall.DIR -> WhisperSmall.label
                                                 WhisperTiny.DIR -> WhisperTiny.label
                                                 ParakeetModel.DIR -> ParakeetModel.label
+                                                TinyAsrModel.DIR -> TinyAsrModel.label
                                                 OwnWhisper.DIR -> LocalModel.customWhisperFile(LocalModel.customUrl(context))
                                                     ?.let { OwnWhisper.model(it).label } ?: CustomTdt.label
                                                 else -> CustomTdt.label

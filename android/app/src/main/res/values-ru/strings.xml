@@ -81,6 +81,7 @@
     <string name="dictation_model_failed_connection">соединение потеряно</string>
     <string name="dictation_model_failed_storage">на этом телефоне нет хранилища для записи</string>
     <string name="dictation_model_failed_move">не удалось переместить файлы на место</string>
+    <string name="dictation_model_failed_unpack">не удалось распаковать архив</string>
     <string name="dictation_model_failed_private">простой http — только на частный адрес</string>
     <string name="dictation_model_delete">Удалить модель</string>
     <string name="dictation_model_delete_title">Удалить модель?</string>
@@ -848,6 +849,9 @@
     <string name="model_try_again">Повторить</string>
     <string name="dictation_local_parakeet_name">Parakeet (только английский)</string>
     <string name="dictation_local_parakeet_detail">Только английский, быстрая модель исходного Hex</string>
+    <string name="dictation_local_tinyasr_detail">Русский и английский, ввод в реальном времени по мере речи</string>
+    <string name="dictation_live_typing">Ввод в реальном времени</string>
+    <string name="dictation_live_typing_detail">Слова появляются в поле, пока вы говорите, и заменяются итоговым текстом</string>
     <string name="key_click_volume_sound_off">Выключен «Звук нажатия» в Оформлении, поэтому на любой громкости ничего не звучит.</string>
     <string name="key_vibration_haptics_off">Выключена «Вибрация» в Оформлении, поэтому клавиши не вибрируют на любой силе.</string>
 </resources>

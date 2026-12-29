@@ -261,6 +261,11 @@ internal class SpeechPreferences(private val context: Context) {
     var fastEnglish: Boolean
         get() = prefs.getBoolean("fastEnglish", false)
         set(value) { prefs.edit().putBoolean("fastEnglish", value).apply() }
+    // Settings › Dictation › Live typing, on by default and shown only while TinyASR is the chosen model: its words
+    // appear in the field while you speak, replaced by the final text. Kept while another model is chosen.
+    var liveTyping: Boolean
+        get() = prefs.getBoolean("liveTyping", true)
+        set(value) { prefs.edit().putBoolean("liveTyping", value).apply() }
     // Faster English dictation turned off by hand (its switch or Delete download): Labs › Pick the English model for this
     // phone never turns it on again. Kept when that lab goes off.
     var fastEnglishOffByHand: Boolean

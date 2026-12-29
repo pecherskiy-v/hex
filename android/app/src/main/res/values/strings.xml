@@ -92,6 +92,7 @@
     <string name="dictation_model_failed_connection">the connection was lost</string>
     <string name="dictation_model_failed_storage">this phone has no storage to write to</string>
     <string name="dictation_model_failed_move">the files couldn’t be moved into place</string>
+    <string name="dictation_model_failed_unpack">the archive couldn’t be unpacked</string>
     <string name="dictation_model_failed_private">plain http only to a private address</string>
     <string name="dictation_model_delete">Delete model</string>
     <string name="dictation_model_delete_title">Delete model?</string>
@@ -866,6 +867,11 @@
          notes Labs › Key click volume and Keypress vibration strength give when Оформление's switches are off. -->
     <string name="dictation_local_parakeet_name">Parakeet (English only)</string>
     <string name="dictation_local_parakeet_detail">English only, upstream Hex’s faster model</string>
+    <!-- This Hex: TinyASR in the model list (Telegram’s streaming model), and Settings › Dictation › Live typing, its words
+         in the field while you speak (shown only while TinyASR is chosen). -->
+    <string name="dictation_local_tinyasr_detail">Russian and English, typing live as you speak</string>
+    <string name="dictation_live_typing">Live typing</string>
+    <string name="dictation_live_typing_detail">Words appear in the field while you speak, replaced by the final text</string>
     <string name="key_click_volume_sound_off">Оформление’s Sound switch is off, so nothing plays at any level.</string>
     <string name="key_vibration_haptics_off">Оформление’s Haptics switch is off, so the keys don’t vibrate at any strength.</string>
 </resources>

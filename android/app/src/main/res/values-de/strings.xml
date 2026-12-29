@@ -452,4 +452,9 @@
     <string name="quick_hint">Sprich und tippe dann auf „Diktat beenden“</string>
     <string name="quick_copied">Kopiert. Füge es dort ein, wo du getippt hast.</string>
     <string name="quick_close">Schließen</string>
+    <!-- This Hex: TinyASR in the model list, and Settings › Dictation › Live typing. -->
+    <string name="dictation_model_failed_unpack">das Archiv ließ sich nicht entpacken</string>
+    <string name="dictation_local_tinyasr_detail">Russisch und Englisch, tippt live beim Sprechen</string>
+    <string name="dictation_live_typing">Live-Eingabe</string>
+    <string name="dictation_live_typing_detail">Wörter erscheinen beim Sprechen im Feld und werden durch den endgültigen Text ersetzt</string>
 </resources>

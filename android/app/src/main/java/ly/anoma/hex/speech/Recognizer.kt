@@ -10,6 +10,10 @@ internal interface Recognizer {
     /** Loads the model [options] dictate with ahead of a dictation, while it records (on the transcription thread).
      * Returns whether it read a model, false when the one it needs was already loaded. */
     fun prepare(options: SpeechOptions): Boolean = false
+    /** Settings › Dictation › Live typing: the session whose words show in the field while a dictation with [options]
+     * records ([LiveDictation]), or null — nothing shows, and the dictation decodes as it always did. [job] names the
+     * dictation. Asked as each one starts, on the main thread: cheap, with nothing loaded. */
+    fun live(options: SpeechOptions, job: Long): LiveDictation? = null
     /** [job] names this decode, so [abort] can stop it. */
     fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long = 0): Heard
     /** Stops [job]'s decode, from any thread, if it is running: the person discarded it. */
@@ -27,7 +31,8 @@ internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 /** One decode's times for Labs › Diagnostics' last dictation: its start and end (System.nanoTime), the process's
  * processor time over it (-1: unreadable), whisper.cpp's own timings when Whisper ran (null for the other models),
  * whether it had to read the model itself ([loaded]), what ran it, the threads it ran on (0: not known) and the
- * language Labs › Automatic listens for the language chose (null with the lab off). */
+ * language Labs › Automatic listens for the language chose (null with the lab off). A live session's ([LiveResult.spent])
+ * times its finish alone, the session having run for as long as the recording. */
 internal class Spent(val job: Long, val startedAt: Long, val endedAt: Long, val cpuMs: Long,
                      val timings: LongArray? = null, val loaded: Boolean,
                      val ran: RanOn = RanOn.Fluid, val threads: Int = 0, val choice: LanguageChoice? = null)

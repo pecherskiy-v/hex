@@ -63,6 +63,11 @@ internal class NetworkSpeech(private val app: Context, private val local: Recogn
         return local.prepare(options)
     }
 
+    /** Live typing only where the phone's model answers from the start: with the server asked first, its words are the
+     * dictation's, and none can show before they come. */
+    override fun live(options: SpeechOptions, job: Long): LiveDictation? =
+        if (serverChoice() != null) null else local.live(options, job)
+
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val choice = serverChoice()
         val now = SystemClock.elapsedRealtime()

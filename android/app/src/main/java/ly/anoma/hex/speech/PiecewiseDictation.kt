@@ -67,6 +67,9 @@ internal class PiecewiseDictation(private val model: Recognizer) : Recognizer {
 
     override fun prepare(options: SpeechOptions) = model.prepare(options)
 
+    /** Live typing passes through: the session hears the whole recording as it comes, whatever pieces a decode of it takes. */
+    override fun live(options: SpeechOptions, job: Long) = model.live(options, job)
+
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val pieces = speechPieces(count, voicedAt(pcm, count))
         if (pieces.size <= 1) return model.decode(pcm, count, options, job)
