@@ -303,8 +303,6 @@ define_features! {
     MeetingAudioSource => labs(meeting_audio_source), "meeting-audio-source", Meetings, Everyone, EVERY, 20261124, extra: ["labs.meeting_audio_source_choice"];
     MeetingApiStatus => labs(meeting_api_status), "meeting-api-status", Meetings, Everyone, EVERY, 20261204;
     MiddleMouseDictation => labs(middle_mouse_dictation), "middle-mouse-dictation", Shortcuts, Everyone, MACOS, 20261125;
-    QuickLayoutSwitch => labs(quick_layout_switch), "quick-layout-switch", Shortcuts, Everyone, MACOS, 20261130,
-        extra: ["labs.layout_switch_chord", "labs.layout_switch_remember_per_app"];
     HomeAssistantCommands => labs(home_assistant_commands), "home-assistant-commands", Dictation, Everyone, MACOS, 20261126, extra: ["home_assistant.url", "home_assistant.short_phrase_words", "home_assistant.device_id"];
     RecordingShiftInk => labs(recording_shift_ink), "recording-shift-ink", Annotate, Everyone, MACOS, 20261223;
     HideMeetingMenuBarTimer => labs(hide_meeting_menu_bar_timer), "hide-meeting-menu-bar-timer", Meetings, Everyone, MACOS, 20261130;

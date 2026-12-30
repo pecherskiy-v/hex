@@ -12,7 +12,7 @@ Start with the document for your task.
 - [`../site/public/docs/admin.md`](../site/public/docs/admin.md): feature locks for managed Macs (`anomaly.hex` managed preferences) and Windows PCs (`HKLM\SOFTWARE\Policies\Anomaly\Hex`).
 - [`../ios/README.md`](../ios/README.md) & [`../android/README.md`](../android/README.md): build and test Hex Mobile on iOS and Android.
 - [`../sdk/typescript/README.md`](../sdk/typescript/README.md): public `@kitlangton/hex` TypeScript transcription SDK.
-- [`hex-ru.md`](hex-ru.md): what the Hex RU fork adds on top of Hex (GigaAM-Dev models, the TinyASR streaming model, Quick layout switch, Home Assistant commands, Live typing on macOS), with links to its Android pages.
+- [`hex-ru.md`](hex-ru.md): what the Hex RU fork adds on top of Hex (GigaAM-Dev models, the TinyASR streaming model, Home Assistant commands, Live typing on macOS), with links to its Android pages.
 - [`network-server.md`](network-server.md): the fork's optional network ASR engine (Labs › Network server): settings, streaming, HTTP fallback, and the installed-local fallback.
 
 ## Engineering Reference & Contracts

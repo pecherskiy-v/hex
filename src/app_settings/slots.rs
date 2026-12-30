@@ -36,8 +36,6 @@ pub enum HotkeySlot {
     Screenshot,
     /// Labs › Capture's record shortcut (capture builds).
     ScreenshotRecord,
-    /// Labs › Quick layout switch's chord (macOS).
-    LayoutSwitch,
     /// Labs › Capture's text shortcut (macOS).
     ScreenshotText,
     /// Labs › Capture's direct area shortcut (macOS).
@@ -245,17 +243,6 @@ impl HotkeySlot {
             // reserves against every other active shortcut, including
             // Annotate's active capture shortcuts.
             reserved_against: |s, _| s.screen_recording_on(),
-        },
-        SlotDescriptor {
-            slot: Self::LayoutSwitch,
-            key: "labs.layout_switch_chord",
-            get: |s| s.labs.layout_switch_chord.as_ref(),
-            set: |s, b| s.labs.layout_switch_chord = Some(b),
-            reset: |s| s.labs.layout_switch_chord = None,
-            clear: Some(|s| s.labs.layout_switch_chord = None),
-            // The chord takes its keys only while the lab runs on it; the
-            // other shortcuts read an unbound chord as free.
-            reserved_against: |s, _| cfg!(target_os = "macos") && s.labs.quick_layout_switch,
         },
         SlotDescriptor {
             slot: Self::ScreenshotText,

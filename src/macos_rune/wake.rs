@@ -135,9 +135,6 @@ pub(super) fn pump_now() {
             if let Some(source) = crate::keyboard_input_sources::take_change(mtm) {
                 let _ = state.pump.runtime.send(Request::InputSourceChanged(source));
             }
-            // Labs › Quick layout switch: its switches and frontmost changes
-            // select input sources here, on the thread TIS requires.
-            crate::layout_switch::pump(mtm);
         }
         state.pump.tick(&mut state.indicator);
         let pace = state.pump.pace(&state.indicator);

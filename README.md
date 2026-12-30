@@ -282,8 +282,6 @@ Hex RU is a Russian-first fork of Hex. What it adds:
 **macOS (build it yourself, no binaries published)**
 - Home Assistant voice commands: say "Алёша, …" or a short command-shaped phrase;
   ordinary short phrases are typed as text.
-- Fast keyboard layout switch on a shortcut you record (e.g. Shift+Caps Lock),
-  remembering the layout per app (Labs).
 - Network ASR on a home PC (Fluid Speech Pro), local fallback when away.
 - TinyASR speech model: very small (33 MB), Russian, English and Ukrainian,
   writes while you talk on the CPU, no GPU needed.

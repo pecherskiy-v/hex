@@ -233,9 +233,7 @@ impl ChordWatch {
                         flags,
                     )
                 }
-                NSEventType::FlagsChanged => events
-                    .borrow_mut()
-                    .flags_changed(event_ref.keyCode(), flags),
+                NSEventType::FlagsChanged => events.borrow_mut().flags_changed(flags),
                 // Mouse buttons record only with Labs › Mouse shortcuts on;
                 // otherwise the click reaches the window as usual.
                 NSEventType::LeftMouseDown
@@ -401,23 +399,7 @@ impl ChordCapture {
     }
 
     /// While modifiers are down, reports the ones their release would record.
-    /// A Caps Lock press records it as the key; only the layout switch may use it.
-    fn flags_changed(&mut self, code: u16, flags: u64) -> Option<Chord> {
-        if code == crate::app_settings::CAPS_LOCK_KEY_CODE
-            && flags & crate::caps_lock_dictation::ALPHA_SHIFT_MASK != 0
-        {
-            let mut modifiers = modifiers_from_flags(flags).without_side_constraints();
-            modifiers.function = false; // a chord never binds Fn
-            self.keyed = !modifiers.is_empty();
-            self.peak = HotkeyModifiers::default();
-            return Some(Chord::Captured(Ok(HotkeyBinding {
-                modifiers,
-                key: Some(HotkeyKey {
-                    code: crate::app_settings::CAPS_LOCK_KEY_CODE,
-                    label: "Caps Lock".into(),
-                }),
-            })));
-        }
+    fn flags_changed(&mut self, flags: u64) -> Option<Chord> {
         let held = modifiers_from_flags(flags);
         let current = if self.sided {
             held
@@ -455,8 +437,7 @@ fn is_navigation_key(code: u16) -> bool {
 /// macOS accepts every binding the capture can produce, except that Paste
 /// Last and the screenshot shortcut fire only on a key press
 /// (`suppression::paste_action`), and the capture shortcut, pressed once to start and again to finish, and the
-/// send-to list's need a key. Caps Lock is for the layout switch alone: no key
-/// tap reports it, so nothing else could fire on it.
+/// send-to list's need a key.
 pub(super) fn validate_hotkey(
     target: ShortcutTarget,
     binding: &HotkeyBinding,
@@ -477,9 +458,6 @@ pub(super) fn validate_hotkey(
     ) && binding.key.is_none()
     {
         return Err(tr("Add a key"));
-    }
-    if binding.uses_caps_lock_key() && !matches!(target, ShortcutTarget::LayoutSwitch) {
-        return Err(tr("Caps Lock can only switch layouts"));
     }
     #[cfg(hex_capture)]
     if matches!(
@@ -1579,14 +1557,14 @@ mod tests {
         for button in 0..32 {
             for flags in [0, LEFT_OPTION, RIGHT_OPTION | LEFT_COMMAND] {
                 let mut capture = ChordCapture::default();
-                capture.flags_changed(0, flags);
+                capture.flags_changed(flags);
                 let binding = captured(capture.mouse_down(button, flags)).unwrap();
                 assert_eq!(binding.key, HotkeyKey::mouse(button as u16));
                 assert_eq!(
                     binding.modifiers,
                     modifiers_from_flags(flags).without_side_constraints()
                 );
-                assert!(capture.flags_changed(0, 0).is_none());
+                assert!(capture.flags_changed(0).is_none());
                 let text = crate::control::settings::format_hotkey(&binding);
                 let parsed = crate::control::settings::parse_hotkey(&text, |name| {
                     hotkey_key_named(name).map_err(str::to_owned)
@@ -1630,29 +1608,29 @@ mod tests {
     #[test]
     fn releasing_modifiers_records_the_most_held_with_their_side() {
         let mut capture = ChordCapture::default();
-        assert_eq!(held(capture.flags_changed(0, LEFT_OPTION)), ["L⌥"]);
+        assert_eq!(held(capture.flags_changed(LEFT_OPTION)), ["L⌥"]);
         assert_eq!(
-            held(capture.flags_changed(0, LEFT_OPTION | LEFT_COMMAND)),
+            held(capture.flags_changed(LEFT_OPTION | LEFT_COMMAND)),
             ["⌥", "⌘"],
             "two modifiers record from either side"
         );
         assert_eq!(
-            held(capture.flags_changed(0, LEFT_OPTION)),
+            held(capture.flags_changed(LEFT_OPTION)),
             ["⌥", "⌘"],
             "letting one go still shows what releasing records"
         );
-        let binding = captured(capture.flags_changed(0, 0)).unwrap();
+        let binding = captured(capture.flags_changed(0)).unwrap();
         assert_eq!(binding.key, None);
         assert_eq!(binding.modifiers.option, Some(ModifierSide::Either));
         assert_eq!(binding.modifiers.command, Some(ModifierSide::Either));
         let binding = {
-            assert_eq!(held(capture.flags_changed(0, RIGHT_OPTION)), ["R⌥"]);
-            captured(capture.flags_changed(0, 0)).unwrap()
+            assert_eq!(held(capture.flags_changed(RIGHT_OPTION)), ["R⌥"]);
+            captured(capture.flags_changed(0)).unwrap()
         };
         assert_eq!(binding.modifiers.option, Some(ModifierSide::Right));
-        assert_eq!(held(capture.flags_changed(0, FUNCTION)), ["fn"]);
+        assert_eq!(held(capture.flags_changed(FUNCTION)), ["fn"]);
         assert!(
-            captured(capture.flags_changed(0, 0))
+            captured(capture.flags_changed(0))
                 .unwrap()
                 .modifiers
                 .function
@@ -1664,12 +1642,12 @@ mod tests {
     #[test]
     fn with_sided_chords_each_modifier_keeps_its_side() {
         let mut capture = ChordCapture::with_sides(true);
-        assert_eq!(held(capture.flags_changed(0, RIGHT_COMMAND)), ["R⌘"]);
+        assert_eq!(held(capture.flags_changed(RIGHT_COMMAND)), ["R⌘"]);
         assert_eq!(
-            held(capture.flags_changed(0, RIGHT_COMMAND | RIGHT_OPTION)),
+            held(capture.flags_changed(RIGHT_COMMAND | RIGHT_OPTION)),
             ["R⌥", "R⌘"]
         );
-        let binding = captured(capture.flags_changed(0, 0)).unwrap();
+        let binding = captured(capture.flags_changed(0)).unwrap();
         assert_eq!(binding.key, None);
         assert_eq!(binding.modifiers.option, Some(ModifierSide::Right));
         assert_eq!(binding.modifiers.command, Some(ModifierSide::Right));
@@ -1702,12 +1680,12 @@ mod tests {
     #[test]
     fn without_sided_chords_two_modifiers_record_from_either_side() {
         let mut capture = ChordCapture::with_sides(false);
-        capture.flags_changed(0, RIGHT_COMMAND);
+        capture.flags_changed(RIGHT_COMMAND);
         assert_eq!(
-            held(capture.flags_changed(0, RIGHT_COMMAND | RIGHT_OPTION)),
+            held(capture.flags_changed(RIGHT_COMMAND | RIGHT_OPTION)),
             ["⌥", "⌘"]
         );
-        let binding = captured(capture.flags_changed(0, 0)).unwrap();
+        let binding = captured(capture.flags_changed(0)).unwrap();
         assert_eq!(binding.modifiers, HotkeyModifiers::option_command());
         assert!(
             binding
@@ -1719,17 +1697,17 @@ mod tests {
     #[test]
     fn both_options_record_as_one_chord_of_two_keys() {
         let mut capture = ChordCapture::default();
-        assert_eq!(held(capture.flags_changed(0, RIGHT_OPTION)), ["R⌥"]);
+        assert_eq!(held(capture.flags_changed(RIGHT_OPTION)), ["R⌥"]);
         assert_eq!(
-            held(capture.flags_changed(0, LEFT_OPTION | RIGHT_OPTION)),
+            held(capture.flags_changed(LEFT_OPTION | RIGHT_OPTION)),
             ["L⌥", "R⌥"]
         );
         assert_eq!(
-            held(capture.flags_changed(0, LEFT_OPTION)),
+            held(capture.flags_changed(LEFT_OPTION)),
             ["L⌥", "R⌥"],
             "the peak stays"
         );
-        let binding = captured(capture.flags_changed(0, 0)).unwrap();
+        let binding = captured(capture.flags_changed(0)).unwrap();
         assert_eq!(binding.modifiers.option, Some(ModifierSide::Both));
         assert_eq!(binding.modifiers.count(), 2);
         assert_eq!(binding.standalone_side(), None, "no side picker");
@@ -1749,7 +1727,7 @@ mod tests {
             "⌥ takes both too"
         );
         assert_eq!(
-            held(capture.flags_changed(0, LEFT_OPTION | RIGHT_OPTION | LEFT_COMMAND)),
+            held(capture.flags_changed(LEFT_OPTION | RIGHT_OPTION | LEFT_COMMAND)),
             ["L⌥", "R⌥", "⌘"],
             "an extra key shows while held"
         );
@@ -1758,7 +1736,7 @@ mod tests {
     #[test]
     fn a_key_records_its_modifiers_on_either_side_and_their_release_nothing() {
         let mut capture = ChordCapture::default();
-        assert_eq!(held(capture.flags_changed(0, LEFT_OPTION)), ["L⌥"]);
+        assert_eq!(held(capture.flags_changed(LEFT_OPTION)), ["L⌥"]);
         let binding = captured(capture.key_down(9, false, Some("v"), LEFT_OPTION)).unwrap();
         assert_eq!(binding.modifiers.option, Some(ModifierSide::Either));
         assert_eq!(
@@ -1768,7 +1746,7 @@ mod tests {
                 label: "V".into()
             })
         );
-        assert!(capture.flags_changed(0, 0).is_none());
+        assert!(capture.flags_changed(0).is_none());
         assert!(capture.key_down(9, true, Some("v"), LEFT_OPTION).is_none());
     }
 
@@ -1780,11 +1758,11 @@ mod tests {
             Err(tr("Add a modifier"))
         );
         assert_eq!(
-            held(capture.flags_changed(0, LEFT_OPTION)),
+            held(capture.flags_changed(LEFT_OPTION)),
             ["L⌥"],
             "a rejected bare key spends no modifiers"
         );
-        assert!(captured(capture.flags_changed(0, 0)).is_ok());
+        assert!(captured(capture.flags_changed(0)).is_ok());
         let f12 = captured(capture.key_down(111, false, None, FUNCTION)).unwrap();
         assert!(f12.modifiers.is_empty());
         assert_eq!(f12.key.unwrap().label, "F12");
@@ -1888,7 +1866,7 @@ mod tests {
         let mut capture = ChordCapture::default();
         assert!(recorded_microphone_key(&mut capture, press).is_some());
         assert!(
-            capture.flags_changed(0, 0).is_none(),
+            capture.flags_changed(0).is_none(),
             "the release is not a modifier-only chord"
         );
     }

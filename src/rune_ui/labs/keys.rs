@@ -113,7 +113,6 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::MeetingMicrophoneMute => "lab-meeting-microphone-mute",
         Feature::MeetingAudioSource => "lab-meeting-audio-source",
         Feature::MiddleMouseDictation => "lab-middle-mouse-dictation",
-        Feature::QuickLayoutSwitch => "lab-quick-layout-switch",
         Feature::HomeAssistantCommands => "lab-home-assistant-commands",
         Feature::RecordingShiftInk => "lab-recording-shift-ink",
         Feature::HideMeetingMenuBarTimer => "lab-hide-meeting-menu-bar-timer",

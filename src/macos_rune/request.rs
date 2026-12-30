@@ -75,8 +75,6 @@ pub(crate) enum ShortcutTarget {
     ScreenshotHistory,
     /// Labs › Screenshots' record shortcut.
     ScreenshotRecord,
-    /// Labs › Quick layout switch's chord.
-    LayoutSwitch,
     /// Labs › Screenshots' text shortcut (dev builds).
     ScreenshotText,
 }

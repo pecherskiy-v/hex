@@ -19,7 +19,7 @@ use std::sync::{LazyLock, Mutex, RwLock};
 
 use crate::app_settings::{
     AppSettings, AppearanceTheme, CapsLockLight, DictationStyle, HUD_BOTTOM_GAP_DEFAULT,
-    HUD_BOTTOM_GAP_MAX, HotkeyBinding, LabsSettings,
+    HUD_BOTTOM_GAP_MAX, LabsSettings,
 };
 
 mod card;
@@ -178,16 +178,6 @@ static HUD_BOTTOM_GAP: AtomicU64 = AtomicU64::new(HUD_BOTTOM_GAP_DEFAULT as u64)
 /// Whether Caps Lock dictation's recording light blinks slowly instead of
 /// staying solid.
 static CAPS_LOCK_SLOW_BLINK: AtomicBool = AtomicBool::new(false);
-
-/// The one recorded chord Labs › Quick layout switch switches on, paired
-/// with `Feature::QuickLayoutSwitch` in [`BANK`]: `None` while nothing is
-/// recorded, which switches nothing even with the lab on.
-static LAYOUT_SWITCH_CHORD: LazyLock<RwLock<Option<HotkeyBinding>>> =
-    LazyLock::new(|| RwLock::new(None));
-
-/// Whether each app keeps the input source it had, while Labs › Quick layout
-/// switch is on.
-static LAYOUT_SWITCH_REMEMBER: AtomicBool = AtomicBool::new(true);
 
 /// None while YOLO mode is off; an empty app list sends everywhere.
 static YOLO_MODE_APPS: RwLock<Option<Vec<String>>> = RwLock::new(None);
@@ -371,13 +361,6 @@ fn store_all(settings: &LabsSettings) {
     );
     CAPS_LOCK_SLOW_BLINK.store(
         settings.caps_lock_light == CapsLockLight::SlowBlink && reaches(Feature::CapsLockDictation),
-        Ordering::Release,
-    );
-    *LAYOUT_SWITCH_CHORD
-        .write()
-        .unwrap_or_else(|error| error.into_inner()) = settings.layout_switch_chord.clone();
-    LAYOUT_SWITCH_REMEMBER.store(
-        settings.layout_switch_remember_per_app && reaches(Feature::QuickLayoutSwitch),
         Ordering::Release,
     );
     *YOLO_MODE_APPS
@@ -825,19 +808,6 @@ mod tests {
         assert!(!feature.on(&AppSettings::default()));
         assert_eq!(feature.on_this_os(), cfg!(target_os = "macos"));
         assert_eq!(Feature::from_name("middle-mouse-dictation"), Some(feature));
-    }
-
-    #[test]
-    fn the_quick_layout_switch_lab_is_a_macos_shortcuts_lab_off_by_default() {
-        let feature = Feature::QuickLayoutSwitch;
-        assert_eq!(feature.name(), "quick-layout-switch");
-        assert_eq!(feature.group(), Group::Shortcuts);
-        assert_eq!(feature.audience(), Audience::Everyone);
-        assert_eq!(feature.oses(), &[Os::Macos]);
-        assert_eq!(feature.added(), 20261130);
-        assert!(!feature.on(&AppSettings::default()));
-        assert_eq!(feature.on_this_os(), cfg!(target_os = "macos"));
-        assert_eq!(Feature::from_name("quick-layout-switch"), Some(feature));
     }
 
     #[test]

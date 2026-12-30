@@ -223,6 +223,8 @@ mod tests {
         assert_eq!(picked.len(), 1);
         assert!(!picked[0].cancelled);
         assert_eq!(picked[0].preview, "entry 99");
-        std::fs::remove_dir_all(root).unwrap();
+        // The history may still be writing here; a leftover temporary folder
+        // is no failure of what this test checks.
+        let _ = std::fs::remove_dir_all(root);
     }
 }

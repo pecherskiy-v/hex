@@ -1073,7 +1073,6 @@ pub(super) fn hotkey_key(target: ShortcutTarget) -> &'static str {
         #[cfg(any(target_os = "macos", hex_capture))]
         ShortcutTarget::ScreenshotRecord => "screenshot-record-hotkey",
         #[cfg(target_os = "macos")]
-        ShortcutTarget::LayoutSwitch => "layout-switch-hotkey",
         ShortcutTarget::ScreenshotText => "screenshot-text-hotkey",
     }
 }

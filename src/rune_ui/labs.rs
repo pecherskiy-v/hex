@@ -14,7 +14,6 @@ mod header;
 mod hud_height;
 mod keys;
 #[cfg(target_os = "macos")]
-mod layout_switch;
 mod live_text;
 #[cfg(target_os = "macos")]
 mod live_typing;
@@ -1307,7 +1306,6 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
         #[cfg(hex_capture)]
         Lab::Feature(Feature::Capture) => Some(super::capture::lab_body(p)),
         #[cfg(target_os = "macos")]
-        Lab::Feature(Feature::QuickLayoutSwitch) => Some(layout_switch::body(ui, p)),
         #[cfg(all(target_os = "macos", hex_capture))]
         Lab::Feature(Feature::LocalOcr) => {
             super::screen_recording::row(ui, p, "local-ocr-screen-recording")

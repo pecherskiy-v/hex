@@ -22,9 +22,8 @@
 //! nothing, it just talks to HexInput — a Hex mode is one of the person's
 //! keyboards, wherever it was picked; with a real layout selected and Hex's
 //! modes enabled, the session selects the mode of that layout's language and
-//! the end puts the layout back. The Quick layout switch chord
-//! ([`crate::layout_switch`]) cycles Hex's modes when one is selected and
-//! the real layouts otherwise.
+//! the end puts the layout back.
+//! Switching between the layouts is macOS's own (Caps Lock, the input menu).
 //!
 //! Nothing here waits on the capture thread: every entry is a channel send
 //! or a lock held for an instant, and any failure is inert and silent apart
@@ -41,7 +40,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use crate::dictation::audio::DictationAudio;
 
-pub(crate) use ipc::{is_hex_input, mode_ids};
+use ipc::is_hex_input;
 pub(crate) use session::Session;
 pub(crate) use setup::{
     Outcome, Report, State as SetupState, refresh_installed, setup, setup_async,
@@ -68,13 +67,6 @@ pub(crate) fn input_method_enabled() -> bool {
     ipc::any_mode_enabled()
 }
 
-/// Whether a session holds one of Hex's modes now, so the per-app layout
-/// memory leaves the app's entry alone rather than remember the session's
-/// own selection.
-pub(crate) fn holding_hex_mode() -> bool {
-    plan().holding
-}
-
 /// What happens to the person's selection around a session, decided purely
 /// from what TIS reports. [`ipc`] applies each answer on the main thread
 /// under the layout lock, taking this only for the instant of the decision,
@@ -82,8 +74,8 @@ pub(crate) fn holding_hex_mode() -> bool {
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Plan {
     /// A session holds a Hex mode: set before it is selected and cleared only
-    /// after the restore, so the chord and the per-app memory know the
-    /// selection is the session's.
+    /// after the restore, so the
+    /// restore knows the selection is the session's.
     holding: bool,
     /// The real layout the session's end restores: the one from before the
     /// dictation, or `None` when a Hex mode was selected already — the

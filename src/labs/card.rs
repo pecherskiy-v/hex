@@ -108,7 +108,6 @@ impl Feature {
             Self::MeetingMicrophoneMute => "Mute the microphone while recording",
             Self::MeetingAudioSource => "Choose meeting audio",
             Self::MiddleMouseDictation => "Middle mouse dictation",
-            Self::QuickLayoutSwitch => "Quick layout switch",
             Self::HomeAssistantCommands => "Home Assistant commands",
             Self::RecordingShiftInk => "Draw with Shift alone",
             Self::HideMeetingMenuBarTimer => "Hide meeting timer in menu bar",
@@ -451,9 +450,6 @@ impl Feature {
             }
             Self::MiddleMouseDictation => {
                 "Hold the middle mouse button for half a second to start dictating hands-free, and again to finish. Escape cancels"
-            }
-            Self::QuickLayoutSwitch => {
-                "Record a shortcut that switches to the next keyboard layout, and each app remembers its own"
             }
             Self::HomeAssistantCommands => {
                 "Say \"Алёша\" and a command, or a short phrase that sounds like one, and Hex sends it to Home Assistant instead of pasting"

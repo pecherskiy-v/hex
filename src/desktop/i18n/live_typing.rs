@@ -2,7 +2,7 @@
 //! Hex's keyboards, what it found, where macOS's own Caps Lock switching is
 //! turned on, and the card's note while the keyboards are missing. Kept
 //! beside the main table so it and the one-language tables stay under the
-//! source cap, like `layout_switch`. The macOS checkbox is named as macOS
+//! source cap. The macOS checkbox is named as macOS
 //! names it in each language.
 //!
 //! Not yet reviewed by native speakers, like their neighbouring tables.

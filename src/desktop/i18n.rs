@@ -45,7 +45,6 @@ mod hungarian;
 mod italian;
 mod labs;
 mod last_session;
-mod layout_switch;
 mod live_typing;
 mod local_ocr;
 mod local_rewrite;
@@ -468,7 +467,6 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         recording_hud::TRANSLATIONS,
         remote_transcription::TRANSLATIONS,
         models_dev::TRANSLATIONS,
-        layout_switch::TRANSLATIONS,
         live_typing::TRANSLATIONS,
         home_commands::TRANSLATIONS,
         network_asr::TRANSLATIONS,
@@ -843,7 +841,6 @@ mod tests {
         include_str!("../rune_ui/picker/remote/model_rows.rs"),
         include_str!("../rune_ui/picker/remote/search_picker.rs"),
         include_str!("../rune_ui/labs/hud_height.rs"),
-        include_str!("../rune_ui/labs/layout_switch.rs"),
         include_str!("../rune_ui/labs/live_text.rs"),
         include_str!("../rune_ui/labs/screenshots.rs"),
         include_str!("../rune_ui/labs/recording.rs"),

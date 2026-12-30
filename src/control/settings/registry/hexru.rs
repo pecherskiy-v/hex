@@ -1,8 +1,7 @@
-//! The settings only this fork has: the network server, quick layout switch,
+//! The settings only this fork has: the network server,
 //! Home Assistant commands, and the local rewrite provider.
 
 use super::{Key, Kind, key, local_rewrite, optional};
-use crate::app_settings::HotkeySlot;
 
 pub(in crate::control::settings) const HEXRU_KEYS: &[Key] = &[
     key(
@@ -37,21 +36,6 @@ pub(in crate::control::settings) const HEXRU_KEYS: &[Key] = &[
         "network_asr.fallback_model",
         Kind::Text,
         "Installed local GGUF model ID used after a network failure; none disables fallback",
-    ),
-    key(
-        "labs.quick_layout_switch",
-        Kind::Bool,
-        "Labs: the chord recorded into labs.layout_switch_chord switches at once to the next enabled keyboard input source, cycling around, and each app remembers the input source it had (macOS)",
-    ),
-    optional(
-        "labs.layout_switch_chord",
-        Kind::Shortcut(HotkeySlot::LayoutSwitch),
-        "Labs: the one recorded chord that switches the keyboard input source while labs.quick_layout_switch is on; Caps Lock may be its key, matched with its modifiers. None (the default, and Clear) switches nothing, even with the lab on (macOS)",
-    ),
-    key(
-        "labs.layout_switch_remember_per_app",
-        Kind::Bool,
-        "Labs: each application keeps the keyboard input source it had and gets it back as it comes forward, while labs.quick_layout_switch is on",
     ),
     key(
         "labs.home_assistant_commands",

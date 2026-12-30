@@ -62,8 +62,6 @@ pub(super) fn slot_of(target: ShortcutTarget) -> HotkeySlot {
         #[cfg(any(target_os = "macos", hex_capture))]
         ShortcutTarget::ScreenshotRecord => HotkeySlot::ScreenshotRecord,
         #[cfg(target_os = "macos")]
-        ShortcutTarget::LayoutSwitch => HotkeySlot::LayoutSwitch,
-        #[cfg(target_os = "macos")]
         ShortcutTarget::ScreenshotText => HotkeySlot::ScreenshotText,
     }
 }
@@ -114,13 +112,6 @@ pub(crate) fn shortcut_rule(slot: HotkeySlot, binding: &HotkeyBinding) -> Result
         HotkeySlot::ScreenshotHistory => ShortcutTarget::ScreenshotHistory,
         #[cfg(any(target_os = "macos", hex_capture))]
         HotkeySlot::ScreenshotRecord => ShortcutTarget::ScreenshotRecord,
-        // Labs › Quick layout switch's chord: its own recorder's rules where
-        // the lab is, and the dictation shortcut's everywhere else, where the
-        // chord is never recorded.
-        #[cfg(target_os = "macos")]
-        HotkeySlot::LayoutSwitch => ShortcutTarget::LayoutSwitch,
-        #[cfg(not(target_os = "macos"))]
-        HotkeySlot::LayoutSwitch => ShortcutTarget::Dictation,
         #[cfg(target_os = "macos")]
         HotkeySlot::ScreenshotText => ShortcutTarget::ScreenshotText,
         // Transform typed text is Linux-only. A saved binding meets the
