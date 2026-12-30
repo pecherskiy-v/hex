@@ -91,6 +91,17 @@
     <string name="settings_translate_detail">İspanyolca konuşun, Hex İngilizce yazsın</string>
     <string name="settings_translate_heard">Hex\'in duyduğu İspanyolca İngilizce yazılır; diğer diller söylendiği gibi</string>
     <string name="settings_translate_needs_spanish">Yalnızca İspanyolcadan İngilizceye. Kullanmak için dikte dilini Español yapın</string>
+    <!-- Ayarlar › Dikte › Mikrofon: her birine bir satır düşen üç seçim. -->
+    <string name="microphone">Mikrofon</string>
+    <string name="microphone_phone">Telefon mikrofonu</string>
+    <string name="microphone_phone_detail">Ne bağlı olursa olsun her zaman telefonun kendi mikrofonu</string>
+    <string name="microphone_automatic_detail">Bağlıysa bir Bluetooth kulaklık, yoksa Android’in seçtiği; bir Bluetooth kulaklık çağrı kalitesine geçer</string>
+    <string name="microphone_headset">Kulaklık</string>
+    <string name="microphone_headset_detail">Bluetooth, kablolu veya USB; hiçbiri bağlı değilse telefonun mikrofonu. Bir Bluetooth kulaklık çağrı kalitesine geçer</string>
+    <!-- Klavye menüsündeki Mikrofon sayfası, şu an bağlı olanlara göre aynı seçenekler: kulaklık takılı değilken, Otomatik’in alacağı Bluetooth kulaklık yokken ve Android’in adını vermediği Bluetooth kulaklık. -->
+    <string name="microphone_headset_none">bağlı değil</string>
+    <string name="microphone_android_choice">Android’in seçtiği</string>
+    <string name="microphone_kind_bluetooth">Bluetooth kulaklık</string>
     <string name="settings_clean">Söylediklerimi düzelt</string>
     <string name="settings_clean_detail">Eee\'leri, tekrarları ve düzeltilen kelimeleri atar</string>
     <string name="settings_clean_unavailable">İngilizce, İspanyolca, Almanca ve Norveççe için kullanılabilir</string>
@@ -188,6 +199,10 @@
     <string name="keyboard_tools_detail">Öneri şeridinde emoji, yapıştırma, ayarlar ve geri alma</string>
     <string name="tools_between_words">Kelimeler arasında klavye araçları</string>
     <string name="tools_between_words_detail">Klavye araçları açıkken, bir cümle bittiğinde sonraki cümleyi başlatacak kelimeler yerine araçlar görünür ve şeridin başındaki bir tuş sonraki kelimeleri araçlarla değiştirir. Yazmaya başlayınca kelimeler geri gelir.</string>
+    <string name="tools_between_words_own_line">“Öneriler ayrı bir satırda” (Üst satır) açıkken araçların her zaman önerilerin altında kendi satırı vardır; bu ayarın yapacağı bir şey kalmaz</string>
+    <string name="top_row_note_own_line">Düğmelerin önerilerin altında kendi satırı vardır ve yazarken yerinde kalır</string>
+    <string name="top_row_suggestions_own_line">Öneriler ayrı bir satırda</string>
+    <string name="top_row_suggestions_own_line_note">Sözcük önerileri, öneri olduğu sürece araçların üstündeki bir satırda görünür, düğmeler yazarken yerlerinde kalır</string>
     <string name="smart_quotes">Akıllı tırnaklar</string>
     <string name="smart_quotes_detail">\' ve \" yerine ’ ‘ “ ” yazar</string>
     <string name="swipe_delete_letters">Kaydırarak yazılan kelimeleri harf harf sil</string>
@@ -446,4 +461,9 @@
     <string name="quick_hint">Konuşun, sonra Dikteyi bitir\'e dokunun</string>
     <string name="quick_copied">Kopyalandı. Yazdığınız yere yapıştırın.</string>
     <string name="quick_close">Kapat</string>
+    <!-- This Hex: TinyASR in the model list, and Settings › Dictation › Live typing. -->
+    <string name="dictation_model_failed_unpack">arşiv açılamadı</string>
+    <string name="dictation_local_tinyasr_detail">Rusça ve İngilizce, konuşurken canlı yazar</string>
+    <string name="dictation_live_typing">Canlı yazma</string>
+    <string name="dictation_live_typing_detail">Sözcükler konuşurken alanda görünür, son metinle değiştirilir</string>
 </resources>

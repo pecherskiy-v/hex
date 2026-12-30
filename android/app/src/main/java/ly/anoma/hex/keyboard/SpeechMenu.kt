@@ -1,7 +1,11 @@
 package ly.anoma.hex.keyboard
 
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -9,9 +13,13 @@ import android.widget.ScrollView
 import android.widget.TextView
 import ly.anoma.hex.R
 import ly.anoma.hex.label
+import ly.anoma.hex.speech.ConnectedDevices
 import ly.anoma.hex.speech.DictationLanguage
+import ly.anoma.hex.speech.Microphone
 import ly.anoma.hex.speech.SpokenCleanup
 import ly.anoma.hex.speech.Style
+import ly.anoma.hex.speech.automaticNow
+import ly.anoma.hex.speech.headsetNow
 import ly.anoma.hex.useInter
 import kotlin.math.roundToInt
 
@@ -20,7 +28,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
                           private val title: (String) -> Unit, private val close: () -> Unit) : ScrollView(context) {
     private enum class Page(val title: Int) {
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
-        Feedback(R.string.keyboard_menu_feedback), Accents(R.string.keyboard_menu_accents),
+        Microphone(R.string.microphone), Feedback(R.string.keyboard_menu_feedback), Accents(R.string.keyboard_menu_accents),
         Clipboard(R.string.keyboard_menu_clipboard), More(R.string.keyboard_menu_extras),
         NextDictation(R.string.keyboard_menu_next_dictation),
     }
@@ -30,6 +38,20 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     private val clipboard = ClipboardPage(context, body, paints, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
     private var direct = false
     private val prefs get() = ime.preferences
+    /** Android's audio service: the connected devices, read for the Microphone page's labels and followed while it shows. */
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    /** The connected devices, for the Microphone page's labels: what each choice would listen with now. */
+    private val devices = ConnectedDevices(audioManager)
+    /** The Microphone page's labels as last drawn: a device coming or going draws it again only when one of them moved. */
+    private var microphonePage: List<String>? = null
+    /** Whether [deviceChange] is registered: only while the Microphone page is shown and the menu is on screen. */
+    private var following = false
+    /** The keyboard's window is hidden (the keyboard dismissed): nothing is followed meanwhile. */
+    private var windowHidden = false
+    private val deviceChange = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = devicesChanged()
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = devicesChanged()
+    }
     init { addView(body); isFillViewport = true }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).roundToInt()
     private fun s(id: Int) = context.getString(id)
@@ -53,15 +75,72 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
     /** More characters came from a key, so going back leaves the menu. */
     fun back() {
         if (page == Page.Home || page == Page.More || page == Page.Accents || page == Page.Clipboard && direct) close()
-        else if (page == Page.Language && fromMore) show(Page.More) else home()
+        else if ((page == Page.Language || page == Page.Microphone) && fromMore) show(Page.More) else home()
+    }
+    /** The menu closed (KeyboardView.closeMenu): the Microphone page's device callback goes with it. */
+    fun closed() = followDevices()
+    /** The Microphone page says what is connected now, so while it is shown the connected devices are followed and the
+     * page is drawn again when a name on it moved. The callback is registered as the page shows and taken back as the
+     * page is left ([show]), the menu closes ([closed]), the keyboard's window hides or the view goes: never left
+     * behind to draw a page that is not on screen. */
+    private fun followDevices() {
+        val want = page == Page.Microphone && visibility == VISIBLE && !windowHidden
+        if (want == following) return
+        if (want) {
+            following = true
+            runCatching { audioManager?.registerAudioDeviceCallback(deviceChange, Handler(Looper.getMainLooper())) }
+        } else stopFollowing()
+    }
+    private fun stopFollowing() {
+        if (!following) return
+        following = false
+        runCatching { audioManager?.unregisterAudioDeviceCallback(deviceChange) }
+    }
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility); windowHidden = visibility != VISIBLE; followDevices()
+    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); followDevices() }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); stopFollowing() }
+    /** A device came or went while the Microphone page is shown. Android's first call at the registration lists what is
+     * already there: the labels are the page's own, so nothing is drawn again. */
+    private fun devicesChanged() {
+        if (page != Page.Microphone) return
+        if (microphones() != microphonePage) show(Page.Microphone)
     }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
 
+    /** The Microphone page's labels, in the page's order, from the devices connected now. The Headset's carries the
+     * connected headset's own name where Android gives it without a permission (AudioDeviceInfo.productName), the
+     * choice alone where it gives none, and "not connected" when there is none — the choice stays, and the phone's
+     * microphone is used until one connects. Automatic says which microphone it would take now, as the automatic
+     * language says its language: the Bluetooth headset's name, else Android's own choice. */
+    private fun microphones(): List<String> {
+        val headset = headsetNow(devices.inputs()); val automatic = automaticNow(devices.communication())
+        return Microphone.entries.map { choice ->
+            when (choice) {
+                Microphone.Phone -> s(R.string.microphone_phone)
+                Microphone.Automatic -> s(R.string.settings_automatic) + " · " + when {
+                    automatic == null -> s(R.string.microphone_android_choice)
+                    automatic.name.isEmpty() -> s(R.string.microphone_kind_bluetooth)
+                    else -> automatic.name
+                }
+                Microphone.Headset -> when {
+                    headset == null -> s(R.string.microphone_headset) + " · " + s(R.string.microphone_headset_none)
+                    headset.name.isEmpty() -> s(R.string.microphone_headset)
+                    else -> s(R.string.microphone_headset) + " · " + headset.name
+                }
+            }
+        }
+    }
+    /** Settings › Диктовка › Микрофон's choice as the menus' row shows it. */
+    private fun microphone() = microphones()[prefs.microphone.ordinal]
+
     private fun show(next: Page) {
-        // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
-        val again = next == Page.Clipboard && page == Page.Clipboard
+        // The Clipboard page redraws in place after a hold, Pin or Clear, and the Microphone page as a device comes or
+        // goes: they keep their scroll.
+        val again = next == page && (next == Page.Clipboard || next == Page.Microphone)
         page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
         when (next) {
             Page.Home -> {
@@ -70,6 +149,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
                 row(s(R.string.keyboard_menu_style), more(s(prefs.style.label))) { show(Page.Style) }
                 row(s(R.string.keyboard_menu_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
+                // Settings › Диктовка › Микрофон: the choice as the devices stand now.
+                row(s(R.string.microphone), more(microphone())) { show(Page.Microphone) }
                 row(s(R.string.keyboard_menu_feedback), s(R.string.keyboard_menu_arrow)) { show(Page.Feedback) }
                 // Cleanup repairs English, Spanish, German and Norwegian: another language says so rather
                 // than an On that would never run (SpokenCleanup.supports).
@@ -122,16 +203,30 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard, privat
                     ime.nextEnglish = english; close()
                 }
             }
+            // Settings › Диктовка › Микрофон: the same three choices as its page in Settings, the current one marked,
+            // each as the devices stand now; a tap keeps the choice for the next dictation and closes the menu, as the
+            // Language page does. A dictation already recording goes on with the microphone it opened.
+            Page.Microphone -> {
+                val labels = microphones(); microphonePage = labels
+                Microphone.entries.forEach { choice ->
+                    row(labels[choice.ordinal], if (prefs.microphone == choice) chosen else "") {
+                        prefs.microphone = choice; close()
+                    }
+                }
+            }
             Page.Accents -> Unit
             Page.Clipboard -> clipboard.fill()
             // A held Enter's menu: what the keys themselves can reach without the strip.
             Page.More -> {
                 row(s(R.string.keyboard_tool_settings), s(R.string.keyboard_menu_arrow)) { close(); ime.openKeyboardSettings() }
                 row(s(R.string.keyboard_menu_dictation_language), more(prefs.language?.label ?: automatic())) { show(Page.Language) }
+                // Settings › Диктовка › Микрофон, under the language: the choice as the devices stand now.
+                row(s(R.string.microphone), more(microphone())) { show(Page.Microphone) }
                 // The system's own switcher sits in the navigation bar; this reaches the next keyboard without it.
                 row(s(R.string.keyboard_next), "") { close(); ime.nextIme() }
             }
         }
+        followDevices()
     }
 
     /** Android chooses the stream (media while something plays, else its default), as a volume key would; ADJUST_SAME

@@ -49,6 +49,8 @@ internal object ModelChoice {
      * (debug builds' HexDecodeScale; 1 elsewhere). */
     fun sample(times: DictationTimes, options: SpeechOptions, scale: Double = 1.0): ChoiceSample? {
         if (options.fastEnglish || !times.ran.standard || times.ran.fallback || times.insertedMs == null) return null
+        // A live dictation's decode is its session's finish alone (Settings › Dictation › Live typing): nothing to time.
+        if (times.live) return null
         val retried = times.timings?.let { it.size >= 10 && it[8] > 0 } ?: false
         return ChoiceSample(engineFor(options.copy(fastEnglish = true)) == Engine.English, times.keptMs,
             ((times.decodeEndedMs - times.decodeStartedMs) * scale).toLong(), times.model, retried)

@@ -128,7 +128,8 @@ internal fun topRowFit(buttons: Int, free: Float, button: Float, menuWords: Floa
 internal class TopRowFit(internal val menuWords: Boolean, internal val scrolls: Boolean)
 
 /** Which tools the strip shows: none with Keyboard tools off ([enabled], the master switch of Settings › Keyboard ›
- * Top row), in a password field, while it has suggestions, Undo dictation, a
+ * Top row), in a password field, while its own line has suggestions (one line only: with their own, [busy] leaves
+ * them out), Undo dictation, a
  * notice, the menu or a dictation to show instead. Emoji needs the letters page, where the keys' own
  * emoji key is; Paste needs a clip, Clipboard Labs › Keyboard › Clipboard history, and Undo an
  * autocorrection still to revert. The arrows ask for nothing. The buttons come in [order], which Settings ›
@@ -160,4 +161,21 @@ internal object KeyboardTools {
      * [enabled] is that lab, on; an empty field is [showsInEmptyField]'s, with no lab of its own. */
     fun showsAfterSentence(enabled: Boolean, before: String): Boolean =
         enabled && before.isNotEmpty() && TypingWord.startsSentence(before)
+
+    /** Whether the next words give way to the tools: an empty field's with Keyboard tools on ([tools]), a sentence's end
+     * with Keyboard tools between words on ([between]) — only while the suggestions and the tools share the strip's one
+     * line. With the suggestions on their own ([ownLine]) they never do: the next words show above, the tools keep
+     * their line, whatever the field holds. The text after the cursor is read only for an empty field. */
+    fun nextWordsYield(ownLine: Boolean, tools: Boolean, between: Boolean, before: String, after: () -> String?): Boolean =
+        !ownLine && ((tools && showsInEmptyField(before, after)) || showsAfterSentence(between, before))
 }
+
+/** Settings › Keyboard › Top row › Suggestions on their own line: whether the strip is built able to put a line above its
+ * own for the word suggestions. [setting] is that choice; [tools] Keyboard tools on, for the line is what keeps its buttons
+ * in sight while a word is typed, so with them off there is nothing it is for; [words] Word suggestions on in a field
+ * that may show them ([WordSuggestions.allowed]). Never turned ([landscape]), whose screen is short enough already, nor
+ * in the strip without keys ([compact]), which has the one line. Decided as a field starts or a setting changes, never
+ * while a word is typed; whether the line is up at any moment is then the strip's own, by whether it has anything to
+ * show there ([StripView]). */
+internal fun suggestionsOwnLine(setting: Boolean, tools: Boolean, words: Boolean, landscape: Boolean, compact: Boolean): Boolean =
+    setting && tools && words && !landscape && !compact

@@ -139,7 +139,7 @@ fn live_typing_note() -> Option<&'static str> {
 #[cfg(target_os = "macos")]
 fn live_typing_note() -> Option<&'static str> {
     (!crate::macos_live_typing::input_method_enabled()).then_some(
-        "Hex's input method isn't added, so dictations paste normally; copy Hex.app's HexInput to ~/Library/Input Methods, then add Hex in System Settings › Keyboard › Input Sources",
+        "Hex's input method isn't added, so dictations paste normally; copy Hex.app's HexInput to ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed)",
     )
 }
 

@@ -678,6 +678,14 @@ fn correct_texts<'a>(
 /// slot, preventing long screen-term lists from triggering prompt echoes.
 pub(crate) const MAX_QWEN_TERMS: usize = 48;
 pub(crate) const QWEN_VOCABULARY_CHARS: usize = 1_000;
+/// Most terms a TinyASR run biases its beam toward, and their total length:
+/// its context graph keeps the first 64 phrases (`MAX_PHRASES * 2` in
+/// `crates/tinyasr/src/context.rs`), each as a case-folded token sequence.
+pub(crate) const MAX_TINYASR_TERMS: usize = 64;
+pub(crate) const TINYASR_VOCABULARY_CHARS: usize = 1_000;
+/// The key TinyASR's term budget is filed under in [`terms_read`], as an
+/// architecture names the GGUF models' budgets.
+pub(crate) const TINYASR_ARCHITECTURE: &str = "tinyasr";
 
 pub(crate) fn prompt_chars(architecture: &str) -> Option<usize> {
     match architecture {
@@ -687,12 +695,15 @@ pub(crate) fn prompt_chars(architecture: &str) -> Option<usize> {
 }
 
 /// How many of `entries`, first in list order, a model of this
-/// architecture reads: Parakeet's bias cap, Qwen3-ASR's term/character cap,
-/// or the terms that fit Whisper's prompt.
+/// architecture reads: Parakeet's bias cap, Qwen3-ASR's and TinyASR's
+/// term/character caps, or the terms that fit Whisper's prompt.
 pub(crate) fn terms_read(entries: &[VocabularyEntry], architecture: &str) -> usize {
     match architecture {
         "parakeet" => entries.len().min(MAX_BIASED_TERMS),
         "qwen3_asr" => vocabulary_terms_count(entries, MAX_QWEN_TERMS, QWEN_VOCABULARY_CHARS),
+        TINYASR_ARCHITECTURE => {
+            vocabulary_terms_count(entries, MAX_TINYASR_TERMS, TINYASR_VOCABULARY_CHARS)
+        }
         _ => prompt_chars(architecture).map_or(0, |max_chars| prompt_terms(entries, max_chars)),
     }
 }
@@ -1479,10 +1490,13 @@ mod tests {
             let biased =
                 bias_for(list, VocabularyBoost::Normal).map_or(0, |(terms, _)| terms.len());
             assert_eq!(terms_read(list, "parakeet"), biased);
+            let tinyasr_taken = terms_for(list, MAX_TINYASR_TERMS, TINYASR_VOCABULARY_CHARS).len();
+            assert_eq!(terms_read(list, TINYASR_ARCHITECTURE), tinyasr_taken);
             assert_eq!(terms_read(list, "sense_voice"), 0);
         }
         assert_eq!(terms_read(&many, "parakeet"), MAX_BIASED_TERMS);
         assert_eq!(terms_read(&many, "qwen3_asr"), MAX_QWEN_TERMS);
+        assert_eq!(terms_read(&many, TINYASR_ARCHITECTURE), MAX_TINYASR_TERMS);
         assert!(terms_read(&many, "whisper") < many.len());
     }
 

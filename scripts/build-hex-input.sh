@@ -2,7 +2,8 @@
 # Builds HexInput, Hex's Live typing input method, as a signed .app bundle
 # into the directory named by the first argument (Hex.app's
 # Contents/Library/Input Methods). Copy it to ~/Library/Input Methods and add
-# it under System Settings › Keyboard › Input Sources to use it.
+# "Hex" from the Russian list under System Settings › Keyboard › Input
+# Sources: it appears there at once, without logging out.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,31 +12,68 @@ OUT_DIR="${1:?usage: build-hex-input.sh <output directory>}"
 BUNDLE_DIR="$OUT_DIR/HexInput.app"
 VERSION="${HEX_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -1)}"
 BUILD_NUMBER="${HEX_BUILD_NUMBER:-$(printf '%s\n' "${VERSION%%-*}" | awk -F. '{ print ($1 * 10000) + ($2 * 100) + $3 }')}"
+PLIST="$BUNDLE_DIR/Contents/Info.plist"
+RESOURCES="$BUNDLE_DIR/Contents/Resources"
 
-# The test build installs beside the released one, under its own bundle and
-# input source ID, and talks to the test build's socket folder.
+# The bundle ID is the TIS component ID and the identity the code is signed
+# with. macOS lists an input method only under an ID with an ".inputmethod."
+# component, so the test build keeps that too, under its own name: it
+# installs beside the released HexInput with its own input mode (the bundle
+# ID plus .dictation) and connection name, and talks to the test build's
+# socket folder. src/macos_live_typing/ipc.rs and main.swift carry the same
+# two IDs.
+bundle_id=anomaly.inputmethod.Hex
 if [ "${HEX_TEST_BUILD:-0}" = 1 ]; then
-    bundle_id=anomaly.hex.test.input
-    connection=HexInput_Test_Connection
-else
-    bundle_id=anomaly.hex.input
-    connection=HexInput_Connection
+    bundle_id=anomaly.inputmethod.HexTest
 fi
+mode_id="$bundle_id.dictation"
+connection="${bundle_id}_Connection"
 
 rm -rf "$BUNDLE_DIR"
-mkdir -p "$BUNDLE_DIR/Contents/MacOS"
-cp "$SRC_DIR/Info.plist" "$BUNDLE_DIR/Contents/Info.plist"
-# The test build's input source ID also names the input mode inside
-# ComponentInputModeDict, and a dictionary key cannot be set by PlistBuddy,
-# so every occurrence is rewritten at once.
-if [ "$bundle_id" != anomaly.hex.input ]; then
-    sed -i '' "s/anomaly\.hex\.input/$bundle_id/g" "$BUNDLE_DIR/Contents/Info.plist"
+mkdir -p "$BUNDLE_DIR/Contents/MacOS" "$RESOURCES"
+cp "$SRC_DIR/Info.plist" "$PLIST"
+# The names every list shows ("Hex"), looked up by the component ID and the
+# mode ID. Copied before signing, which seals the resources.
+cp -R "$SRC_DIR/en.lproj" "$SRC_DIR/ru.lproj" "$RESOURCES/"
+if [ "$bundle_id" != anomaly.inputmethod.Hex ]; then
+    # One rewrite of the shipping component ID renames everything derived
+    # from it: the bundle ID, tsInputSourceID, the connection name, and the
+    # input mode, whose dictionary key PlistBuddy cannot set. Each of those
+    # contains the component ID exactly once, and sed never rescans what it
+    # wrote, so this cannot turn HexTest into HexTestTest the way a second,
+    # overlapping pattern would.
+    sed -i '' "s/anomaly\.inputmethod\.Hex/$bundle_id/g" \
+        "$PLIST" \
+        "$RESOURCES/en.lproj/InfoPlist.strings" \
+        "$RESOURCES/ru.lproj/InfoPlist.strings"
 fi
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$BUNDLE_DIR/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$BUNDLE_DIR/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$BUNDLE_DIR/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :tsInputSourceID $bundle_id" "$BUNDLE_DIR/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :InputMethodConnectionName $connection" "$BUNDLE_DIR/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"
+
+# What Hex looks up and selects must be what the bundle carries
+# (src/macos_live_typing/ipc.rs), so the rewrite above is checked, not
+# trusted: the component, the mode's ID, the visible-mode list, and the
+# connection name in the plist, and the mode's name in both languages.
+expect() { # <PlistBuddy path> <value>
+    local actual
+    actual="$(/usr/libexec/PlistBuddy -c "Print :$1" "$PLIST")"
+    if [ "$actual" != "$2" ]; then
+        echo "build-hex-input.sh: Info.plist has $1 = $actual, expected $2" >&2
+        exit 1
+    fi
+}
+expect CFBundleIdentifier "$bundle_id"
+expect tsInputSourceID "$bundle_id"
+expect InputMethodConnectionName "$connection"
+expect "ComponentInputModeDict:tsInputModeListKey:$mode_id:TISInputSourceID" "$mode_id"
+expect "ComponentInputModeDict:tsVisibleInputModeOrderedArrayKey:0" "$mode_id"
+for strings in "$RESOURCES/en.lproj/InfoPlist.strings" "$RESOURCES/ru.lproj/InfoPlist.strings"; do
+    plutil -lint "$strings" >&2
+    grep -qF "\"$mode_id\" = \"Hex\";" "$strings" || {
+        echo "build-hex-input.sh: $strings does not name the mode $mode_id" >&2
+        exit 1
+    }
+done
 
 arch="$(uname -m)"
 case "$arch" in

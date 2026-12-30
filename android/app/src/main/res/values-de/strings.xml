@@ -99,6 +99,17 @@
     <string name="settings_translate_detail">Du sprichst Spanisch, Hex schreibt Englisch</string>
     <string name="settings_translate_heard">Spanisch, das Hex hört, wird auf Englisch geschrieben; andere Sprachen wie gesprochen</string>
     <string name="settings_translate_needs_spanish">Nur Spanisch nach Englisch. Stell die Diktiersprache auf Español, um es zu verwenden</string>
+    <!-- Einstellungen › Diktat › Mikrofon: die drei Wahlmöglichkeiten mit je einer Zeile. -->
+    <string name="microphone">Mikrofon</string>
+    <string name="microphone_phone">Telefonmikrofon</string>
+    <string name="microphone_phone_detail">Immer das Mikrofon des Telefons, egal welches Headset verbunden ist</string>
+    <string name="microphone_automatic_detail">Ein Bluetooth-Headset, wenn eines verbunden ist, sonst was Android wählt; ein Bluetooth-Headset wechselt in die Telefonqualität</string>
+    <string name="microphone_headset">Headset</string>
+    <string name="microphone_headset_detail">Bluetooth, Kabel oder USB; ohne verbundenes Headset das Mikrofon des Telefons. Ein Bluetooth-Headset wechselt in die Telefonqualität</string>
+    <!-- Die Mikrofonseite im Tastaturmenü, dieselben Wahlmöglichkeiten nach dem, was jetzt verbunden ist: das Headset ohne verbundenes, Automatisch ohne ein Bluetooth-Headset und das Bluetooth-Headset, dessen Namen Android nicht nennt. -->
+    <string name="microphone_headset_none">nicht verbunden</string>
+    <string name="microphone_android_choice">was Android wählt</string>
+    <string name="microphone_kind_bluetooth">Bluetooth-Headset</string>
     <string name="settings_clean">Gesprochenes bereinigen</string>
     <string name="settings_clean_detail">Entfernt Ähs, Wiederholungen und korrigierte Wörter</string>
     <string name="settings_clean_unavailable">Verfügbar für Englisch, Spanisch, Deutsch und Norwegisch</string>
@@ -195,6 +206,10 @@
     <string name="keyboard_tools_detail">Emoji, Einfügen, Einstellungen und Rückgängig in der Vorschlagsleiste</string>
     <string name="tools_between_words">Tastaturwerkzeuge zwischen Wörtern</string>
     <string name="tools_between_words_detail">Mit eingeschalteten Tastaturwerkzeugen erscheinen die Werkzeuge nach dem Ende eines Satzes statt Wörtern für den nächsten, und eine Taste am Anfang der Leiste tauscht die nächsten Wörter gegen die Werkzeuge. Beim Tippen kommen die Wörter zurück.</string>
+    <string name="tools_between_words_own_line">Mit „Vorschläge in einer eigenen Zeile“ (Obere Zeile) haben die Werkzeuge immer ihre Zeile unter den Vorschlägen; das hier hat dann nichts mehr zu tun</string>
+    <string name="top_row_note_own_line">Die Tasten haben eine eigene Zeile unter den Vorschlägen und bleiben dort beim Tippen</string>
+    <string name="top_row_suggestions_own_line">Vorschläge in einer eigenen Zeile</string>
+    <string name="top_row_suggestions_own_line_note">Wortvorschläge stehen, solange es welche gibt, in einer Zeile über den Werkzeugen, die beim Tippen an ihrem Platz bleiben</string>
     <string name="smart_quotes">Typografische Anführungszeichen</string>
     <string name="smart_quotes_detail">Tippt ’ ‘ “ ” für \' und \"</string>
     <string name="swipe_delete_letters">Gewischte Wörter buchstabenweise löschen</string>
@@ -452,4 +467,9 @@
     <string name="quick_hint">Sprich und tippe dann auf „Diktat beenden“</string>
     <string name="quick_copied">Kopiert. Füge es dort ein, wo du getippt hast.</string>
     <string name="quick_close">Schließen</string>
+    <!-- This Hex: TinyASR in the model list, and Settings › Dictation › Live typing. -->
+    <string name="dictation_model_failed_unpack">das Archiv ließ sich nicht entpacken</string>
+    <string name="dictation_local_tinyasr_detail">Russisch und Englisch, tippt live beim Sprechen</string>
+    <string name="dictation_live_typing">Live-Eingabe</string>
+    <string name="dictation_live_typing_detail">Wörter erscheinen beim Sprechen im Feld und werden durch den endgültigen Text ersetzt</string>
 </resources>

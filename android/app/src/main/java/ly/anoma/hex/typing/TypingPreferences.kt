@@ -122,6 +122,15 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var toolsBetweenWords: Boolean
         get() = prefs.getBoolean(TOOLS_BETWEEN_WORDS, false)
         set(value) { prefs.edit().putBoolean(TOOLS_BETWEEN_WORDS, value).apply() }
+    /** Settings › Keyboard › Top row › Suggestions on their own line: the word suggestions and Android's inline chips
+     * may take a line above the strip's own, and the tools, the Hex key and the menu key keep the line below while a
+     * word is typed. The line is up only while there is something to show in it; with nothing to suggest the strip is
+     * the one line it always was, and the keyboard that much shorter. On by default; off, the suggestions and the tools
+     * share the one line, as they always did. Nothing comes of it with Keyboard tools off, Word suggestions off, in a
+     * field without suggestions, turned or in the strip without keys ([ly.anoma.hex.keyboard.suggestionsOwnLine]). */
+    var suggestionsOwnLine: Boolean
+        get() = prefs.getBoolean(SUGGESTIONS_OWN_LINE, true)
+        set(value) { prefs.edit().putBoolean(SUGGESTIONS_OWN_LINE, value).apply() }
     /** Labs › Keyboard › Smart quotes: typographic ’ ‘ “ ” for the quote keys, suggestions and
      * dictation, off by default. */
     var smartQuotes: Boolean
@@ -519,9 +528,9 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
     var hardwareKeyboard: Boolean
         get() = prefs.getBoolean(HARDWARE_KEYBOARD, false)
         set(value) { prefs.edit().putBoolean(HARDWARE_KEYBOARD, value).apply() }
-    /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). Off by default. */
+    /** Labs › Keyboard › Test keyboard on Home: the practice field moves from Keyboard to Home (#2801). On by default in Hex RU, so a new phone has somewhere to try the keyboard at once. */
     var testKeyboardOnHome: Boolean
-        get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, false)
+        get() = prefs.getBoolean(TEST_KEYBOARD_ON_HOME, true)
         set(value) { prefs.edit().putBoolean(TEST_KEYBOARD_ON_HOME, value).apply() }
 
     // Remember only explicit rejection of this exact pair in this language; never save typed text.
@@ -553,6 +562,7 @@ internal class TypingPreferences internal constructor(private val prefs: SharedP
         const val EMOJI_FAVOURITES = "emojiFavourites"
         const val PINNED_EMOJI = "pinnedEmoji"
         const val TOOLS_BETWEEN_WORDS = "toolsBetweenWords"
+        const val SUGGESTIONS_OWN_LINE = "suggestionsOwnLine"
         const val SMART_QUOTES = "smartQuotes"
         const val SWIPE_DELETE_LETTERS = "swipeDeleteLetters"
         const val DELETE_WORDS = "deleteWords"

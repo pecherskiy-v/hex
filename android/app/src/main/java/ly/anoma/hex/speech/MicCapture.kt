@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,11 +117,15 @@ internal fun modelAtTick(tick: Long, prepared: Long, prepareLoaded: Boolean, dec
  * when no text went in. [cpuMs] is the process's processor time during the decode (-1: unreadable), [timings] are
  * whisper.cpp's (Whisper.timings; null when Whisper didn't run, as the other models give no split), [ran] the model
  * that wrote the text, [threads] the threads it ran on (0: not known) and [choice] the language Labs › Automatic
- * listens for the language chose (null with the lab off). */
+ * listens for the language chose (null with the lab off). [live]: the text came from the live session while the
+ * recording ran, not from a decode after it. */
 internal class DictationTimes(val place: DictationPlace, val recordedMs: Long, val keptMs: Long, val model: ModelAtTick,
                               val modelReadyMs: Long, val tick: Boolean, val stoppedMs: Long, val decodeStartedMs: Long,
                               val decodeEndedMs: Long, val insertedMs: Long?, val cpuMs: Long, val timings: LongArray?,
-                              val ran: RanOn = RanOn.Fluid, val threads: Int = 0, val choice: LanguageChoice? = null)
+                              val ran: RanOn = RanOn.Fluid, val threads: Int = 0, val choice: LanguageChoice? = null,
+                              /** The text came from the live session's words while the recording ran (Settings › Dictation ›
+                               * Live typing), not from a decode of the whole recording; the decode's times are its finish's. */
+                              val live: Boolean = false)
 
 /** Held in memory only, so it goes when Hex's process ends; Home and the keyboard share the process. */
 internal val lastDictation = MutableStateFlow<DictationTimes?>(null)
@@ -140,8 +145,27 @@ internal class MicCapture(
     private val insert: (String, String, SpeechOptions, Int) -> Unit,
     /** Speech began in a recording started with a [SpeechEnd] (Labs › Dictation › Speech recognizer for apps). */
     private val speaking: () -> Unit = {},
+    /** Settings › Dictation › Live typing (the keyboard only): read as each dictation starts, so the switch applies to
+     * the next one; on, the recognizer's live session hears the recording as it comes ([Recognizer.live]) and its words
+     * reach [liveText]; its final goes through [insertLive]. Null anywhere: exactly the dictation it always was. */
+    private val liveTyping: (() -> Boolean)? = null,
+    /** The dictation [job]'s words so far, spoken in field [field] ([DictationField]'s number, as [insert] gets it),
+     * on the main thread; null: it shows none from now on (✕, a failure, no speech, the field going away, or its final
+     * going in through [insertLive]). */
+    private val liveText: ((Long, Int, String?) -> Unit)? = null,
+    /** The final of a dictation that showed its words: as [insert], by its job number — the keyboard replaces the
+     * composing text with it. Null: [insert] takes it, as for any other dictation. */
+    private val insertLive: ((Long, String, String, SpeechOptions, Int) -> Unit)? = null,
+    /** Whether the recording really comes from a headset — a Bluetooth, USB or wired one, as AudioRecord's own route
+     * says and says again whenever it changes — or from the phone's microphone: on the main thread, for the keyboard's
+     * recording bar to show its mark. Null where nothing shows it. */
+    private val headset: ((Boolean) -> Unit)? = null,
 ) {
-    private class Ticket(val options: SpeechOptions, val field: Int, val end: SpeechEnd?, val audio: Context?) {
+    /** One dictation from ✓ to its text going in. Internal for the tests, which walk one through its live session's finish
+     * and its text's way in ([LiveTicketTest]) without a microphone. */
+    internal class Ticket(val options: SpeechOptions, val field: Int, val end: SpeechEnd?, val audio: Context?,
+                          /** How its live text reaches the main thread and the field. */
+                          post: (Runnable) -> Unit, show: (Long, Int, String) -> Unit) {
         val job = jobs.incrementAndGet()
         @Volatile var finish = false
         @Volatile var cancelled = false
@@ -173,10 +197,68 @@ internal class MicCapture(
         @Volatile var startSounded = false
         var stopSoundAt = 0L
         var failed = false
+        /** Live typing: the session hearing the recording as it comes (on the live thread; null once it is over, and
+         * [liveWanted] says whether one was ever made — the session is gone by the time the text goes in, so that is what
+         * [land] reads), its words on their way to the main thread, and its answer for the transcription once it finished —
+         * or null, once the dictation was discarded first. */
+        @Volatile var live: LiveDictation? = null
+        @Volatile var liveWanted = false
+        val liveOutcome = LiveOutcome()
+        val livePosts = LivePosts(post) { text -> show(job, field, text) }
+        /** The voiced 40 ms blocks' sample positions, for the coverage rule at the stop; whether the live words were used. */
+        var voiced: IntArray = IntArray(0)
+        var liveUsed = false
+
+        /** The live thread's work at the stop: everything pushed is final now, the session is released, and the transcription
+         * thread, which waits on [liveOutcome], gets its answer. [live] is gone after this; [liveWanted] stays and says at the
+         * stop that the dictation once had a session. */
+        fun finishLive(feed: LiveDictation) {
+            val result = try { feed.finish() } catch (t: Throwable) { Log.w(LOG_TAG, "live typing failed: ${t.javaClass.simpleName}"); null }
+            live = null
+            liveOutcome.set(result)
+        }
+
+        /** The dictation's raw text: the live session's words when they cover the recording (Settings › Dictation › Live
+         * typing) — finished now on the live thread, after every block it was given — else the recognizer's decode of the whole
+         * recording. Either way the same formatting follows, and a session that failed, wrote nothing or left speech outside
+         * its words (a sentence it never committed, [liveCovers]) sends the recording to the decode as if nothing showed. The
+         * HexSpeech log says which, with numbers only. [spent] is the decode's times either way: the finish's, for the session. */
+        fun rawText(recognizer: Recognizer, pcm: ShortArray, count: Int): Heard {
+            val result = if (liveWanted) liveOutcome.await() else null
+            val covers = liveCovers(result?.firstStart, result?.lastEnd, voiced, 16_000 / 25)
+            // The session's words are the text when they cover the recording's speech.
+            val session = result?.takeIf { it.text.isNotBlank() && covers }
+            liveUsed = session != null
+            // Which way the text came, with numbers only — never the words: the path, the audio, the words' count and span.
+            if (liveWanted) Log.i(LOG_TAG, "live typing: ${if (result == null) "no session text, decoded whole" else if (session != null) "session text" else "session text uncovered, decoded whole"}; " +
+                "$count samples, ${voiced.size} voiced blocks, ${result?.words ?: 0} words" +
+                (result?.let { r -> " from ${r.firstStart} to ${r.lastEnd} s" } ?: ""))
+            if (session != null) { spent = session.spent; return Heard(session.text) }
+            val decoded = recognizer.decode(pcm, count, options, job)
+            spent = recognizer.spent(job)
+            return decoded
+        }
+
+        /** The dictation's text goes in, as [complete] left it ([text], what the model [heard], the [written] options or the
+         * dictation's own): through [insertLive] with the job number when the dictation once had a live session and the
+         * keyboard takes it that way — it replaces the composing text with the final, or puts the final in as today where
+         * none shows — else through [insert], as any dictation's. [liveWanted], not [live]: the session finished on the live
+         * thread before the transcription read its answer, so [live] is null for exactly the dictation whose words show, and a
+         * final that went in as any dictation's has the keyboard take it for an earlier dictation's: the words would show
+         * again after the final, only for the end that follows to take them away. */
+        fun land(insert: (String, String, SpeechOptions, Int) -> Unit, insertLive: ((Long, String, String, SpeechOptions, Int) -> Unit)?) {
+            val text = text ?: return
+            val raw = heard ?: text
+            val writtenIn = written ?: options
+            if (liveWanted && insertLive != null) insertLive(job, text, raw, writtenIn, field) else insert(text, raw, writtenIn, field)
+        }
     }
     private val main = Handler(Looper.getMainLooper())
     private val recorder = Executors.newSingleThreadExecutor { Thread(it, "Hex dictation") }
     private val transcriber = Executors.newSingleThreadExecutor { Thread(it, "Hex transcription") }
+    /** Live typing's own thread: the recorder hands it each block it reads and never waits for it, and an earlier
+     * dictation's decode on the transcription thread holds nothing back from it. */
+    private val liveThread = Executors.newSingleThreadExecutor { Thread(it, "Hex live typing") }
     /** The dictation holding the microphone. */
     private var active: Ticket? = null
     /** Dictations that stopped recording, oldest first, until their text is inserted. */
@@ -193,8 +275,12 @@ internal class MicCapture(
      * microphone is opened with, so Android counts it for the app that asked (null: Hex's own). */
     fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null) {
         if (active != null) return
-        val ticket = Ticket(options, field, end, audio)
+        val ticket = Ticket(options, field, end, audio, { main.post(it) }) { job, spokenIn, text -> liveText?.invoke(job, spokenIn, text) }
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
+        // Live typing: decided here, for this dictation (the recognizer's answer is cheap and loads nothing); the session
+        // loads the model and hears the first block on the live thread.
+        if (liveTyping?.invoke() == true && liveText != null) ticket.live = recognizer.live(options, ticket.job)
+        ticket.liveWanted = ticket.live != null
         active = ticket
         publish(SpeechPhase.Opening)
         // The model loads while the person speaks, not after they let go.
@@ -232,6 +318,7 @@ internal class MicCapture(
             if (ticket.sounds && ticket.startSounded) DictationSounds.play(SoundCue.Cancel)
             ticket.cancelled = true
             active = null
+            endLive(ticket)
             publish(current())
         } else cancel(sound = true)
     }
@@ -240,7 +327,8 @@ internal class MicCapture(
      * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it. */
     fun leave() {
         queue.forEach { it.left = true }
-        active?.let { it.left = true; finish() }
+        // Its live text is over too: none of this dictation shows in the next field.
+        active?.let { it.left = true; endLive(it); finish() }
     }
 
     /** Nothing recording or transcribing goes in: Next keyboard, Home or the Quick Settings sheet closing. A decode in progress stops too, or the next dictation's load and decode would wait for it. */
@@ -251,14 +339,32 @@ internal class MicCapture(
         val discarded = active?.takeIf { it.startSounded } ?: queue.firstOrNull()
         if (sound && discarded?.sounds == true) DictationSounds.play(SoundCue.Cancel)
         active?.cancelled = true
-        active = null
         queue.forEach { it.cancelled = true }
+        active?.let(::endLive)
+        queue.forEach(::endLive)
+        active = null
         queue.clear()
         decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job) }
         publish(SpeechPhase.Idle)
     }
 
-    fun close() { cancel(); recorder.shutdownNow(); transcriber.shutdownNow() }
+    /** The dictation's live text is over (✕, Cancel, its final going in): the field shows none of it from now, what is
+     * queued to the live thread is skipped, and the session is released there once what it is doing is done — the model
+     * is never freed under it. [LiveDictation.finish] releases it itself when the recording ended. */
+    private fun endLive(ticket: Ticket) {
+        ticket.livePosts.clear()
+        ticket.live?.let { feed -> feed.stop(); ticket.live = null; onLiveThread(feed::close) }
+        // A transcription waiting on the session's answer gets "none" now rather than after its wait.
+        ticket.liveOutcome.set(null)
+        liveText?.invoke(ticket.job, ticket.field, null)
+    }
+
+    /** [work] on the live thread. Once it is shut down ([close]) the executor refuses it: the recorder, still reading its last
+     * block, or the main thread ending a dictation after that must not have the refusal thrown into their own cleanup, which
+     * goes on — the work is dropped with it, as [endLive] asks of what is queued. */
+    private fun onLiveThread(work: Runnable) { try { liveThread.execute(work) } catch (_: RejectedExecutionException) {} }
+
+    fun close() { cancel(); recorder.shutdownNow(); transcriber.shutdownNow(); liveThread.shutdown() }
 
     private fun current() = when {
         active != null -> phase.takeIf { it == SpeechPhase.Opening || it == SpeechPhase.Listening } ?: SpeechPhase.Listening
@@ -283,7 +389,9 @@ internal class MicCapture(
         while (queue.firstOrNull()?.done == true) {
             val next = queue.removeFirst()
             if (!next.left) shown = next.note ?: shown
-            next.text?.let { insert(it, next.heard ?: it, next.written ?: next.options, next.field) }
+            // A dictation that showed its words has its own way in: the keyboard replaces the composing text with the final.
+            next.land(insert, insertLive)
+            endLive(next)
             sound(next)
             next.spent?.let {
                 val times = durations(next, it, if (next.text != null) System.nanoTime() else 0L)
@@ -322,7 +430,8 @@ internal class MicCapture(
             modelAtTick(ticket.tickAt, ticket.preparedAt, ticket.prepareLoaded, spent.loaded),
             if (ticket.preparedAt != 0L) ms(ticket.preparedAt) else 0,
             ticket.tickAt != 0L, ms(ticket.stoppedAt), ms(spent.startedAt), ms(spent.endedAt),
-            if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.timings, spent.ran, spent.threads, spent.choice)
+            if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.timings, spent.ran, spent.threads, spent.choice,
+            ticket.liveUsed)
     }
 
     /** Recording stopped with audio to transcribe: queue it behind earlier dictations. [note] goes with its text. */
@@ -336,8 +445,7 @@ internal class MicCapture(
             decoding = ticket
             try {
                 if (ticket.cancelled) return@execute
-                val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
-                ticket.spent = recognizer.spent(ticket.job)
+                val heard = ticket.rawText(recognizer, pcm, count)
                 if (ticket.cancelled) return@execute
                 // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
                 val options = heard.spoken?.let(ticket.options::writtenIn) ?: ticket.options
@@ -357,9 +465,29 @@ internal class MicCapture(
         }
     }
 
+    /** The live thread's work for one block: the session hears it, and the shown text, if it changed, goes to the main thread
+     * — the newest only ([LivePosts]). Nothing here waits on the recorder: it posted and moved on. */
+    private fun feedLive(ticket: Ticket, feed: LiveDictation, block: ShortArray, count: Int) {
+        if (ticket.live !== feed) return
+        val text = try { feed.push(block, count) } catch (t: Throwable) { Log.w(LOG_TAG, "live typing failed: ${t.javaClass.simpleName}"); null } ?: return
+        if (ticket.live === feed && !ticket.cancelled) ticket.livePosts.offer(text)
+    }
+
+    /** Settings › Диктовка › Микрофон as this dictation starts, so the choice applies to the next one; the phone's own
+     * microphone when the preferences can't be read. */
+    private fun microphone() = runCatching { SpeechPreferences(context).microphone }.getOrDefault(Microphone.Phone)
+
+    /** The headset mark's word, as AudioRecord's route says it: the recording comes from a headset or not. */
+    private fun fromHeadset(device: AudioDeviceInfo?) {
+        val say = headset ?: return
+        val on = device != null && headsetKind(device.type) != HeadsetKind.None
+        main.post { say(on) }
+    }
+
     // Transient exclusive audio focus pauses/ducks media while listening, VOICE_RECOGNITION selects Android's
-    // speech input path, and API 31 setCommunicationDevice routes connected Bluetooth HFP/BLE headsets.
-    // Capture dies before inference starts. No audio or transcript is written to storage.
+    // speech input path, and API 31 setCommunicationDevice routes connected Bluetooth HFP/BLE headsets when the
+    // microphone setting asks for one (MicRoute). Capture dies before inference starts. No audio or transcript is
+    // written to storage.
     @SuppressLint("MissingPermission")
     private fun record(ticket: Ticket) {
         if (ticket.cancelled) return
@@ -380,7 +508,6 @@ internal class MicCapture(
             .setOnAudioFocusChangeListener {}
             .build()
         var hasFocus = false
-        var routedBt = false
         val record = AudioRecord.Builder()
             .apply { ticket.audio?.let { setContext(it) } }
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
@@ -388,8 +515,19 @@ internal class MicCapture(
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             // Two seconds, so the reader can fall behind while an earlier dictation transcribes.
             .setBufferSizeInBytes(maxOf(minBuffer, rate * 2 * 2)).build()
+        // Which microphone, asked of Android for this dictation, and the Bluetooth link's wait; the communication
+        // device is taken back in the finally, exactly when it was set, however the recording ends.
+        val route = MicRoute(PhoneRoute(audioManager, record), LinkWait(now = SystemClock::uptimeMillis, sleep = { ms ->
+            // close() interrupts the recorder once the dictation is cancelled: the wait sees that at its next poll.
+            try { Thread.sleep(ms) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }))
+        // The recording's real route, followed: the headset mark comes from where the audio actually is.
+        val routing = AudioRecord.OnRoutingChangedListener { recorder -> fromHeadset(runCatching { recorder.routedDevice }.getOrNull()) }
         var count = 0
         var voiced = 0
+        // Live typing: the voiced blocks' positions, for the coverage rule at the stop.
+        var voicedAt = IntArray(1024)
+        var voicedCount = 0
         val edges = SpeechEdges(rate)
         var lastUpdate = 0L
         var recordingStarted = 0L
@@ -402,22 +540,24 @@ internal class MicCapture(
                 hasFocus = runCatching {
                     audioManager?.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 }.getOrDefault(false)
-                val btComm = runCatching {
-                    audioManager?.availableCommunicationDevices?.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                    }
-                }.getOrNull()
-                if (btComm != null) {
-                    routedBt = runCatching { audioManager?.setCommunicationDevice(btComm) == true }.getOrDefault(false)
-                    runCatching {
-                        audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull {
-                            it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-                        }?.let(record::setPreferredDevice)
-                    }
-                }
+                val setting = microphone()
+                val plan = route.apply(setting)
                 record.startRecording()
-                recordingStarted = SystemClock.uptimeMillis()
                 check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                runCatching { record.addOnRoutingChangedListener(routing, main) }
+                fromHeadset(runCatching { record.routedDevice }.getOrNull())
+                // Through a Bluetooth headset the link takes a moment to come up, and the recording was counted as
+                // started before it did — the first word could go unheard. So it counts as started (Listening, the
+                // start sound, the clock) only once the headset really is the microphone, at most LINK_WAIT_MS and then
+                // with what there is; what the wrong microphone read meanwhile is dropped. ✓ and ✕ end the wait as
+                // they end a recording: nothing waits on the main thread, [stopped] is simply asked at every poll.
+                val waitedAt = SystemClock.uptimeMillis()
+                val link = route.awaitLink(plan, stopped = { ticket.finish || ticket.cancelled }, each = {
+                    runCatching { record.read(pcm, 0, block, AudioRecord.READ_NON_BLOCKING) }
+                })
+                if (plan.waitsLink) Log.i(LOG_TAG, "microphone $setting: link $link after ${SystemClock.uptimeMillis() - waitedAt} ms, " +
+                    "routed ${runCatching { record.routedDevice?.type }.getOrNull()}")
+                recordingStarted = SystemClock.uptimeMillis()
                 main.post {
                     if (active === ticket && !ticket.finish) {
                         publish(SpeechPhase.Listening)
@@ -432,7 +572,9 @@ internal class MicCapture(
             var emptyReads = 0
             while (!ticket.finish && !ticket.cancelled && !silenced && count < limit) {
                 if (count == pcm.size) pcm = pcm.copyOf(minOf(pcm.size + rate * 60, limit))
-                val n = record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING)
+                // A record that died (its headset gone, the phone taking the microphone back) keeps what was heard.
+                val n = runCatching { record.read(pcm, count, minOf(block, pcm.size - count), AudioRecord.READ_BLOCKING) }
+                    .getOrDefault(Int.MIN_VALUE)
                 if (n == 0) {
                     if (++emptyReads <= 10) continue
                     if (count > 0) break
@@ -451,8 +593,14 @@ internal class MicCapture(
                 var energy = 0.0
                 for (i in count until count + n) energy += pcm[i].toDouble() * pcm[i]
                 val rms = sqrt(energy / n) / 32768.0
-                if (rms > VOICED_RMS) voiced += n
+                if (rms > VOICED_RMS) {
+                    voiced += n
+                    if (voicedCount == voicedAt.size) voicedAt = voicedAt.copyOf(voicedAt.size * 2)
+                    voicedAt[voicedCount++] = count
+                }
                 edges.block(count, n, rms > VOICED_RMS)
+                // Live typing: this block, as it is now that the start sound is zeroed, to the live thread; the recorder goes on.
+                ticket.live?.let { feed -> val block = pcm.copyOfRange(count, count + n); onLiveThread { feedLive(ticket, feed, block, n) } }
                 count += n
                 val end = ticket.end
                 if (end != null) {
@@ -470,11 +618,12 @@ internal class MicCapture(
                 }
             }
         } finally {
+            runCatching { record.removeOnRoutingChangedListener(routing) }
             try {
-                if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
+                runCatching { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() }
             } finally {
-                try { record.release() } finally {
-                    if (routedBt) runCatching { audioManager?.clearCommunicationDevice() }
+                try { runCatching { record.release() } } finally {
+                    route.close()
                     if (hasFocus) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
                 }
             }
@@ -486,6 +635,9 @@ internal class MicCapture(
             if (ticket.startSounded && !ticket.cancelled) { ticket.stopSoundAt = SystemClock.uptimeMillis(); DictationSounds.play(SoundCue.Stop) }
         }
         ticket.recorded = count
+        ticket.voiced = voicedAt.copyOf(voicedCount)
+        // Live typing: the recording ended, so the session finishes after the last block it was given.
+        ticket.live?.let { feed -> onLiveThread { ticket.finishLive(feed) } }
         val span = speechSpan(edges.first, edges.last, count, rate)
         // Only with "setprop log.tag.HexSpeech DEBUG": how much audio arrived, never the audio or its words.
         if (Log.isLoggable(LOG_TAG, Log.DEBUG)) Log.d(LOG_TAG, "captured $count samples, $voiced voiced, kept ${span.first}..${span.last + 1}")
@@ -510,4 +662,24 @@ internal class MicCapture(
         val stopped = if (count >= limit) "Stopped at $minutes ${if (minutes == 1) "minute" else "minutes"}" else null
         transcribe(ticket, pcm, padded, stopped)
     }
+}
+
+/** [RouteAudio] over the phone's AudioManager and the recording's own AudioRecord: the devices as Android lists them
+ * when each is asked for, found again by type and id when one is to be set or preferred. Nothing here throws to the
+ * recorder: what Android refuses answers false or null, and the recording goes on with what there is. */
+private class PhoneRoute(private val audio: AudioManager?, private val record: AudioRecord) : RouteAudio {
+    private fun inputInfos(): List<AudioDeviceInfo> =
+        runCatching { audio?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.toList().orEmpty() }.getOrDefault(emptyList())
+    private fun communicationInfos(): List<AudioDeviceInfo> =
+        runCatching { audio?.availableCommunicationDevices.orEmpty() }.getOrDefault(emptyList())
+    override fun inputs() = inputInfos().map { MicDevice(it.type, it.id) }
+    override fun communication() = communicationInfos().map { MicDevice(it.type, it.id) }
+    private fun List<AudioDeviceInfo>.named(device: MicDevice) = firstOrNull { it.id == device.id && it.type == device.type }
+    override fun setCommunication(device: MicDevice) = runCatching {
+        communicationInfos().named(device)?.let { audio?.setCommunicationDevice(it) == true } == true
+    }.getOrDefault(false)
+    override fun clearCommunication() { audio?.clearCommunicationDevice() }
+    override fun communicationNow() = runCatching { audio?.communicationDevice }.getOrNull()?.let { MicDevice(it.type, it.id) }
+    override fun prefer(device: MicDevice) { runCatching { inputInfos().named(device)?.let(record::setPreferredDevice) } }
+    override fun routed() = runCatching { record.routedDevice }.getOrNull()?.let { MicDevice(it.type, it.id) }
 }

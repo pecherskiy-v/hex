@@ -330,6 +330,34 @@ and does not ship the weights.
 
 License: https://www.apache.org/licenses/LICENSE-2.0
 
+## TinyASR
+
+TinyASR by Telegram (`TelegramMessenger/TinyASR`), a Zipformer2 transducer
+quantized to int4 with its end-of-turn head. The Apache License 2.0. Hex
+downloads the English, Russian, and Ukrainian package `en-ru-uk.tzf.gz` from
+https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
+and does not ship the weights. The engine that runs it is the `tinyasr` crate
+(https://github.com/dkaraush/tinyasr, Apache-2.0), whose source Hex keeps at
+`crates/tinyasr` as published and compiles into its binaries without changes.
+
+The Silero VAD v5 every TinyASR model runs (`models/silero_vad.onnx.gz` from
+the same revision, by Silero, https://github.com/snakers4/silero-vad) is The
+MIT License; unlike the GGUF detector below, Hex embeds it in its executable
+at `resources/tinyasr/silero_vad.onnx.gz`, because the engine reads the model
+from bytes and no second download is worth 1.9 MB.
+
+Hex RU's Android keyboard (Settings › Dictation › Model on the phone) lists
+TinyASR too: the same archive, downloaded from the same revision and checked
+against the same SHA-256, unpacked on the phone as published; the same engine
+sources, built by cargo as a static library for arm64 Android
+(`libhextiny.so`, built only when the native build runs); and the same Silero
+VAD archive, packaged in the APK's assets from `resources/tinyasr` and
+unpacked beside the model at its first load. The model's words appear in the
+focused field while it records (Settings › Dictation › Live typing).
+
+License (model and engine): https://www.apache.org/licenses/LICENSE-2.0
+License (Silero VAD): https://opensource.org/license/mit
+
 ## Silero VAD v6.2
 
 Silero VAD v6.2 by Silero (`snakers4/silero-vad`), converted to GGUF by

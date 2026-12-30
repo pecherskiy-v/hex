@@ -29,7 +29,8 @@ import ly.anoma.hex.R
  * its own name. A file another model on the phone already holds, by hash, is copied into its part instead of
  * fetched (the GigaAM v4 variants share one encoder), and verified the same way. The manifest, the hashes, the
  * resume offsets, the shared files and the space check are [FluidModelManifest] and [FluidModelFiles], which the
- * unit tests cover; this is the I/O around them. */
+ * unit tests cover; this is the I/O around them. TinyASR's one file is an archive the engine reads unpacked: once it
+ * verified and moved into place, [TinyAsrFiles.unpack] unpacks it beside itself, atomically ([TinyAsrModel]). */
 internal class FluidModelService : Service() {
     companion object {
         const val EXTRA_RUN = "run"
@@ -47,7 +48,7 @@ internal class FluidModelService : Service() {
         const val CHUNK = 64 * 1024
         /** The manifests that ship inside the APK, whose files download straight from their pinned servers. */
         private val ASSET_MANIFESTS = setOf(GigaAmV4.MANIFEST_ASSET, GigaAmDev.MANIFEST_ASSET, GigaAmDev10K.MANIFEST_ASSET,
-            WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET, ParakeetModel.MANIFEST_ASSET)
+            WhisperSmall.MANIFEST_ASSET, WhisperTiny.MANIFEST_ASSET, ParakeetModel.MANIFEST_ASSET, TinyAsrModel.MANIFEST_ASSET)
     }
 
     @Volatile private var running = false
@@ -77,6 +78,7 @@ internal class FluidModelService : Service() {
                     WhisperSmall.DIR -> WhisperSmall.MANIFEST_ASSET
                     WhisperTiny.DIR -> WhisperTiny.MANIFEST_ASSET
                     ParakeetModel.DIR -> ParakeetModel.MANIFEST_ASSET
+                    TinyAsrModel.DIR -> TinyAsrModel.MANIFEST_ASSET
                     CustomTdt.DIR -> LocalModel.customUrl(app)
                     OwnWhisper.DIR -> LocalModel.customUrl(app)
                     else -> SpeechPreferences(app).modelManifestUrl
@@ -164,6 +166,12 @@ internal class FluidModelService : Service() {
             if (!File(staging, file.name + FluidModelFiles.PART).renameTo(File(dir, file.name)))
                 return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_move))
         staging.delete()
+        // TinyASR's file is a gzip archive the engine reads unpacked ([TinyAsrModel]): once its checksum verified and it
+        // is in place, it is unpacked beside itself — a temporary file renamed whole — so the model is ready as the
+        // download says Done. (A crash in between is covered: the model's first load unpacks what it finds.)
+        if (FluidModelDownload.target == TinyAsrModel.DIR &&
+            !TinyAsrFiles.unpack(File(dir, TINYASR_ARCHIVE), File(dir, TinyAsrFiles.MODEL), TINYASR_ARCHIVE_SHA256))
+            return fail(run, FluidModelFailure.Source, getString(R.string.dictation_model_failed_unpack))
         announce(run, FluidModelState.Done)
     }
 
@@ -377,7 +385,7 @@ internal class FluidModelService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.hex_mark)
-            .setContentTitle(getString(R.string.dictation_model_fluid))
+            .setContentTitle(downloadTitle(this))
             .setContentText(text)
             .setProgress(100, percent ?: 0, indeterminate)
             .setOngoing(!terminal)

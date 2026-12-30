@@ -65,6 +65,17 @@
     <string name="dictation_spoken_punctuation_detail">说“comma”或“question mark”即可输入标点</string>
     <string name="dictation_end_with_period">句末加句号</string>
     <string name="dictation_end_with_period_detail">关闭后去掉末尾的句号，保留问号和感叹号</string>
+    <!-- 设置 › 听写 › 麦克风：三个选项，各带一行说明。 -->
+    <string name="microphone">麦克风</string>
+    <string name="microphone_phone">手机麦克风</string>
+    <string name="microphone_phone_detail">始终使用手机自身的麦克风，无论连接了什么耳机</string>
+    <string name="microphone_automatic_detail">连接了蓝牙耳机时使用它，否则由系统决定；蓝牙耳机会切换到通话音质</string>
+    <string name="microphone_headset">耳机</string>
+    <string name="microphone_headset_detail">蓝牙、有线或 USB 耳机；未连接时用手机麦克风。蓝牙耳机会切换到通话音质</string>
+    <!-- 键盘菜单里的“麦克风”页，按当前连接的设备显示同样的选项：未连接耳机时、“自动”没有可用的蓝牙耳机时，以及 Android 不给出名字的蓝牙耳机。 -->
+    <string name="microphone_headset_none">未连接</string>
+    <string name="microphone_android_choice">由系统决定</string>
+    <string name="microphone_kind_bluetooth">蓝牙耳机</string>
     <string name="settings_clean">整理我说的话</string>
     <string name="settings_clean_detail">去掉“嗯”、重复和改口的词</string>
     <string name="settings_clean_unavailable">适用于英语、西班牙语、德语和挪威语</string>
@@ -155,6 +166,10 @@
     <string name="local_currency_detail">在 ?123 页面和长按 d 的符号中用你所在地区的货币符号代替 $</string>
     <string name="tools_between_words">词语之间的键盘工具</string>
     <string name="tools_between_words_detail">句子结束时显示工具而不是下一句的开头词，建议栏开头的按键可在下一个词和工具之间切换。开始输入后词语会回来。</string>
+    <string name="tools_between_words_own_line">开启“词语建议单独一行”（顶部一行）后，工具始终位于建议下方的单独一行，此选项不再起作用</string>
+    <string name="top_row_note_own_line">按钮位于建议下方的单独一行，输入时保持不动</string>
+    <string name="top_row_suggestions_own_line">词语建议单独一行</string>
+    <string name="top_row_suggestions_own_line_note">有词语建议时显示在工具上方的单独一行，输入时按钮保持原位</string>
     <string name="smart_quotes">智能引号</string>
     <string name="smart_quotes_detail">用 ’ ‘ “ ” 代替 \' 和 \"</string>
     <string name="swipe_delete_letters">逐个字母删除滑行输入的单词</string>
@@ -386,4 +401,9 @@
     <string name="quick_hint">请说话，然后点按“完成听写”</string>
     <string name="quick_copied">已复制。请粘贴到你刚才输入的位置。</string>
     <string name="quick_close">关闭</string>
+    <!-- This Hex: TinyASR in the model list, and Settings › Dictation › Live typing. -->
+    <string name="dictation_model_failed_unpack">无法解压归档文件</string>
+    <string name="dictation_local_tinyasr_detail">俄语和英语，边说边实时输入</string>
+    <string name="dictation_live_typing">实时输入</string>
+    <string name="dictation_live_typing_detail">说话时文字实时出现在输入框中，最后替换为最终文本</string>
 </resources>

@@ -51,11 +51,11 @@ pub(super) fn remove(model: &str) -> color_eyre::Result<()> {
     let settings = crate::app_settings::AppSettings::load().unwrap_or_default();
     refuse_selected(&settings, id)?;
     let definition = models::definition(id);
-    if !id.is_custom() && definition.runtime.is_gguf() {
+    if !id.is_custom() && definition.runtime.downloads_a_file() {
         // A catalog file found in the Hugging Face cache counts as installed.
         let _ = crate::transcription::found_models::scan();
         let path = models::model_path(&definition)?;
-        if !path.exists() && !path.with_extension("gguf.partial").exists() {
+        if !path.exists() && !models::partial_path(&path).exists() {
             bail!("{} is not downloaded; run `hex model list`", id.as_str());
         }
     }

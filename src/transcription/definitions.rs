@@ -18,8 +18,8 @@ use super::artifacts::{
     NEMOTRON_3_5_ASR_ARTIFACT, NEMOTRON_3_5_LANGUAGES, NEMOTRON_3_5_LOCALES, ORUKEET_ARTIFACT,
     PARAKEET_ULTRA_ARTIFACT, PARAKEET_UNIFIED_ENGLISH_ARTIFACT, PARAKEET_V2_ARTIFACT,
     PARAKEET_V3_ARTIFACT, PARAKEET_V3_LANGUAGES, QWEN_1_7B_ARTIFACT, QWEN_ARTIFACT, QWEN_LANGUAGES,
-    QWENCLEO_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT, UNDERDOG_BARK_3_PRO_ARTIFACT,
-    WHISPER_ARTIFACT,
+    QWENCLEO_ARTIFACT, TINYASR_EN_RU_UK_ARTIFACT, UNDERDOG_BARK_3_CLEAN_ARTIFACT,
+    UNDERDOG_BARK_3_PRO_ARTIFACT, WHISPER_ARTIFACT,
 };
 use super::languages::LANGUAGES;
 use super::models::TranscriptionModelId;
@@ -38,9 +38,10 @@ pub struct ModelDefinition {
     /// Word error rate on the model's own benchmark, in percent;
     /// `None` when the system manages the model and publishes none.
     pub word_error_rate: Option<f64>,
-    /// The pinned artifact advertises streaming, so dictation can transcribe
-    /// while the shortcut is held. It still streams only on a GPU device and
-    /// after its load probe succeeds; otherwise it transcribes the whole clip.
+    /// The model advertises streaming, so dictation can transcribe while the
+    /// shortcut is held. A GGUF artifact still streams only on a GPU device and
+    /// after its load probe succeeds; TinyASR streams on the CPU as soon as it
+    /// loads. Otherwise the model transcribes the whole clip.
     pub streams: bool,
     pub runtime: ModelRuntime,
     pub languages: Cow<'static, [&'static str]>,
@@ -100,6 +101,9 @@ pub enum VocabularyUse {
 pub enum ModelRuntime {
     /// A GGUF file: the catalog's pinned artifact, or an import's own.
     Gguf(Cow<'static, GgufArtifact>),
+    /// TinyASR's gzip-packed `.tzf` recognizer, run through `crates/tinyasr`
+    /// on the CPU with the Silero VAD Hex embeds.
+    TinyAsr(Cow<'static, TinyAsrArtifact>),
     AppleSpeech,
     NetworkServer,
 }
@@ -117,6 +121,43 @@ impl From<transcribe_cpp::AllowedLanguages> for AutoLanguages {
 impl ModelRuntime {
     pub fn is_gguf(&self) -> bool {
         matches!(self, Self::Gguf(_))
+    }
+
+    /// Whether Hex downloads a pinned file for this runtime, so the model
+    /// has a download, a verification receipt, and a Delete.
+    pub fn downloads_a_file(&self) -> bool {
+        matches!(self, Self::Gguf(_) | Self::TinyAsr(_))
+    }
+}
+
+/// A model file Hex downloads from a pinned Hugging Face revision and checks
+/// by size and SHA-256 before it runs: one download, receipt, and deletion
+/// path serves every runtime that has one (`models::download_artifact`).
+pub trait PinnedFile {
+    /// The file name in its repository, which every download URL uses.
+    fn filename(&self) -> &str;
+    fn revision(&self) -> &str;
+    fn repository(&self) -> &str;
+    fn bytes(&self) -> u64;
+    fn sha256(&self) -> &str;
+
+    /// The name Hex's models folder holds this file under.
+    fn local_name(&self) -> &str {
+        self.filename()
+    }
+
+    /// The file's pinned URL under `endpoint` (no trailing slash).
+    fn download_url_from(&self, endpoint: &str) -> String {
+        format!(
+            "{endpoint}/{}/resolve/{}/{}",
+            self.repository(),
+            self.revision(),
+            self.filename()
+        )
+    }
+
+    fn download_url(&self) -> String {
+        self.download_url_from(super::hf_endpoint::endpoint())
     }
 }
 
@@ -141,22 +182,73 @@ pub struct GgufArtifact {
     pub variant: Cow<'static, str>,
 }
 
-impl GgufArtifact {
-    pub(super) fn download_url(&self) -> String {
-        self.download_url_from(super::hf_endpoint::endpoint())
+impl PinnedFile for GgufArtifact {
+    fn filename(&self) -> &str {
+        &self.filename
     }
 
-    /// The artifact's pinned URL under `endpoint` (no trailing slash).
-    pub(super) fn download_url_from(&self, endpoint: &str) -> String {
+    fn revision(&self) -> &str {
+        self.revision
+    }
+
+    fn repository(&self) -> &str {
+        self.repository
+    }
+
+    fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    fn local_name(&self) -> &str {
+        self.stored_as.unwrap_or(&self.filename)
+    }
+}
+
+/// TinyASR's recognizer: a `.tzf` int4 model packed in gzip, as its
+/// repository publishes it. Hex stores the archive as downloaded and unpacks
+/// it in memory when the model loads; the Silero VAD every model needs is
+/// embedded in the executable (`transcription::tiny_asr::VAD`).
+#[derive(Clone)]
+pub struct TinyAsrArtifact {
+    pub filename: Cow<'static, str>,
+    pub revision: &'static str,
+    pub repository: &'static str,
+    /// The archive's size, which the installed check compares.
+    pub bytes: u64,
+    pub sha256: Cow<'static, str>,
+}
+
+impl PinnedFile for TinyAsrArtifact {
+    fn filename(&self) -> &str {
+        &self.filename
+    }
+
+    fn revision(&self) -> &str {
+        self.revision
+    }
+
+    fn repository(&self) -> &str {
+        self.repository
+    }
+
+    fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    /// TinyASR's repository keeps its runtime files in `models/`.
+    fn download_url_from(&self, endpoint: &str) -> String {
         format!(
-            "{endpoint}/{}/resolve/{}/{}",
+            "{endpoint}/{}/resolve/{}/models/{}",
             self.repository, self.revision, self.filename
         )
-    }
-
-    /// The name Hex's models folder holds this artifact under.
-    pub fn local_name(&self) -> &str {
-        self.stored_as.unwrap_or(&self.filename)
     }
 }
 
@@ -173,6 +265,7 @@ impl ModelDefinition {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
             (ModelRuntime::NetworkServer, _) => crate::labs::network_server(),
+            (ModelRuntime::TinyAsr(_), _) => true,
             (ModelRuntime::Gguf(_), TranscriptionModelId::Custom(id)) => {
                 super::custom_models::usable(id)
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
@@ -200,6 +293,10 @@ impl ModelDefinition {
                 .iter()
                 .find_map(|(code, locale)| (*code == language).then_some(*locale))
                 .unwrap_or(language),
+            // TinyASR recognizes in exactly one language and never picks one
+            // (no detection): a caller that hands it Auto gets Russian, the
+            // fork's own language among its three.
+            TranscriptionModelId::TinyAsr if language == AUTO_LANGUAGE => "ru",
             _ => language,
         }
     }
@@ -302,10 +399,8 @@ impl ModelDefinition {
         match &self.runtime {
             ModelRuntime::AppleSpeech => "Managed".into(),
             ModelRuntime::NetworkServer => "Network".into(),
-            ModelRuntime::Gguf(artifact) if artifact.bytes >= 1_000_000_000 => {
-                format!("{:.1} GB", artifact.bytes as f64 / 1_000_000_000.0)
-            }
-            ModelRuntime::Gguf(artifact) => format!("{} MB", artifact.bytes / 1_000_000),
+            ModelRuntime::Gguf(artifact) => size_label(artifact.bytes),
+            ModelRuntime::TinyAsr(artifact) => size_label(artifact.bytes),
         }
     }
 
@@ -317,6 +412,9 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 super::readiness::vocabulary_use_for_architecture(artifact.architecture)
             }
+            // Its beam search biases toward the terms as context phrases
+            // (`transcription::tiny_asr`), as Parakeet's heads do.
+            ModelRuntime::TinyAsr(_) => VocabularyUse::Bias,
             ModelRuntime::AppleSpeech => VocabularyUse::None,
             ModelRuntime::NetworkServer => VocabularyUse::Prompt,
         }
@@ -332,6 +430,10 @@ impl ModelDefinition {
             ModelRuntime::Gguf(artifact) => {
                 crate::dictation::vocabulary::terms_read(entries, artifact.architecture)
             }
+            ModelRuntime::TinyAsr(_) => crate::dictation::vocabulary::terms_read(
+                entries,
+                crate::dictation::vocabulary::TINYASR_ARCHITECTURE,
+            ),
             ModelRuntime::NetworkServer => super::network_asr::vocabulary_terms_read(entries),
             _ => 0,
         }
@@ -380,8 +482,19 @@ impl ModelDefinition {
     pub fn download_bytes(&self) -> Option<u64> {
         match &self.runtime {
             ModelRuntime::Gguf(artifact) => Some(artifact.bytes),
+            ModelRuntime::TinyAsr(artifact) => Some(artifact.bytes),
             ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => None,
         }
+    }
+}
+
+/// A download's size as the picker shows it: gigabytes to a decimal, else
+/// whole megabytes.
+fn size_label(bytes: u64) -> String {
+    if bytes >= 1_000_000_000 {
+        format!("{:.1} GB", bytes as f64 / 1_000_000_000.0)
+    } else {
+        format!("{} MB", bytes / 1_000_000)
     }
 }
 
@@ -399,6 +512,10 @@ const fn languages(value: &'static [&'static str]) -> Cow<'static, [&'static str
 
 const fn gguf(artifact: &'static GgufArtifact) -> ModelRuntime {
     ModelRuntime::Gguf(Cow::Borrowed(artifact))
+}
+
+const fn tinyasr(artifact: &'static TinyAsrArtifact) -> ModelRuntime {
+    ModelRuntime::TinyAsr(Cow::Borrowed(artifact))
 }
 
 pub const MODELS: &[ModelDefinition] = &[
@@ -737,6 +854,27 @@ pub const MODELS: &[ModelDefinition] = &[
         // though its pinned file leaves stt.capability.lang_detect off.
         accepts_language_hint: false,
         supports_language_detection: true,
+    },
+    ModelDefinition {
+        id: TranscriptionModelId::TinyAsr,
+        name: text("TinyASR"),
+        // Not timed in Hex. It runs on the CPU, and its stream writes while
+        // you talk (the picker shows no wait for that).
+        realtime: "Unknown",
+        // None: the publisher measures on its own benchmark, not a public
+        // test set Hex runs (`model_benchmarks`).
+        word_error_rate: None,
+        // A streaming Zipformer transducer (`crates/tinyasr`) writes while the
+        // shortcut is held, on the CPU: neither the GPU-only rule nor the
+        // load probe of transcribe.cpp's streams applies to it.
+        streams: true,
+        runtime: tinyasr(&TINYASR_EN_RU_UK_ARTIFACT),
+        languages: languages(&["ru", "en", "uk"]),
+        // One language per session, taken from the setting; Auto runs Russian.
+        accepts_language_hint: true,
+        // It never chooses among its languages: tinylid does that, and Hex
+        // ships none.
+        supports_language_detection: false,
     },
     ModelDefinition {
         id: TranscriptionModelId::AppleSpeech,

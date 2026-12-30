@@ -45,6 +45,9 @@ internal class DictationField {
     /** The app field [number] was in, while it is recent. */
     fun appOf(number: Int) = apps[number]
 
+    /** Whether a field is open now (started, not finished): text may go into it. */
+    val open get() = live
+
     fun finished() { current++; live = false }
 
     /** Whether a text spoken in field [spokenIn] goes in now. */

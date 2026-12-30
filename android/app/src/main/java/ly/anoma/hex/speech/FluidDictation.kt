@@ -79,6 +79,14 @@ internal class FluidDictation(private val app: Context) : Recognizer {
 
     override fun abort(job: Long) { model.abort(job); ParakeetModel.abort(job) }
 
+    /** Settings › Dictation › Live typing: the chosen model's session when it is TinyASR and this dictation is its to write
+     * — Russian or English in one language ([TinyAsrModel.applies] refuses Automatic's choice among several), not
+     * translated, and not one Labs › Faster English dictation gives its model instead, whose words would then be the final's. */
+    override fun live(options: SpeechOptions, job: Long): LiveDictation? {
+        if (model !== TinyAsrModel || engineFor(options) == Engine.English) return null
+        return TinyAsrModel.live(app, options, job)
+    }
+
     /** The chosen model's times for the decode, named as the fallback's when the faster model couldn't run. */
     override fun spent(job: Long): Spent? {
         val s = decodedWith?.spent(job) ?: return null
@@ -101,7 +109,8 @@ internal class FluidDictation(private val app: Context) : Recognizer {
 /** The model a dictation on the phone runs on: Fluid Speech Pro by default, GigaAM v4 (Russian with punctuation),
  * GigaAM-Dev or GigaAM-Dev 10K (Russian with developer terminology; the 10K one experimental), Whisper small or
  * tiny (every dictation language, ggml files from whisper.cpp), Parakeet (English only, upstream Hex's faster model,
- * the one Labs › Faster English dictation uses), a person's own model, or none at all — the choice
+ * the one Labs › Faster English dictation uses), TinyASR (Russian and English, the one model that shows its words while
+ * the person speaks: Settings › Dictation › Live typing), a person's own model, or none at all — the choice
  * to dictate only while the network server answers ([NoLocalModel]). Kept in the "speech" preferences, which the
  * keyboard and the app both read. [dir] is the models/ folder a model's files live in (the person's own depends
  * on its link, so it has none here); [manifestAsset] names the download manifest bundled in the APK, which
@@ -117,6 +126,7 @@ internal enum class LocalModel(val key: String, val recognizer: LocalRecognizer,
     WhisperTiny("whisper-tiny", ly.anoma.hex.speech.WhisperTiny, ly.anoma.hex.speech.WhisperTiny.DIR,
         ly.anoma.hex.speech.WhisperTiny.MANIFEST_ASSET),
     Parakeet("parakeet", ParakeetModel, ParakeetModel.DIR, ParakeetModel.MANIFEST_ASSET),
+    TinyAsr("tinyasr", TinyAsrModel, TinyAsrModel.DIR, TinyAsrModel.MANIFEST_ASSET),
     Custom("custom", CustomTdt), None("none", NoLocalModel);
 
     /** The recognizer a dictation on the phone runs this model with: the entry's own — except the person's own

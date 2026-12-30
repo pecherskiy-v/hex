@@ -78,3 +78,29 @@ target_link_libraries(hexenglish PRIVATE -Wl,--start-group ${BINARY_DIR}/src/lib
 target_link_options(hexenglish PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 add_custom_command(TARGET hexenglish POST_BUILD VERBATIM
     COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:hexenglish> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
+
+# TinyASR (Settings › Dictation › Model on the phone): the tinyasr crate (crates/tinyasr, kept as upstream publishes
+# it) as a static library for this target, built by cargo before CMake configures (app/build.gradle.kts's buildTinyAsr:
+# `cargo rustc --offline --release --features c-api --crate-type staticlib --target aarch64-linux-android
+# --manifest-path build/tinyasr-src/Cargo.toml`, a copy of the crate made a workspace root of its own; panic=abort),
+# linked through a thin JNI file into a library of its own, libhextiny.so, loaded only while TinyASR is the model chosen.
+# The same rules as the libraries above: only JNI entry points exported, unused code dropped (the crate's C API that
+# nothing calls included), the import check after the build — and LOAD segments aligned to 16 KB pages, as
+# ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES asks of every library here, for the phones that need it.
+if(NOT DEFINED TINYASR_STATIC_LIB OR NOT EXISTS "${TINYASR_STATIC_LIB}")
+    message(FATAL_ERROR "tinyasr's static library is missing: ${TINYASR_STATIC_LIB} (app/build.gradle.kts's buildTinyAsr builds it with cargo before this configure)")
+endif()
+if(NOT DEFINED TINYASR_INCLUDE OR NOT EXISTS "${TINYASR_INCLUDE}/tinyasr.h")
+    message(FATAL_ERROR "tinyasr.h is missing under ${TINYASR_INCLUDE} (crates/tinyasr/include)")
+endif()
+add_library(hextiny SHARED hextiny.cpp)
+target_compile_features(hextiny PRIVATE cxx_std_17)
+target_include_directories(hextiny PRIVATE ${TINYASR_INCLUDE})
+# Rust's standard library, which the crate is built on, asks for the dynamic loader (dlsym for its weak symbols) and
+# libm; the import check (check-imports.cmake) still refuses dlopen itself. It also names the threads it starts through
+# prctl(PR_SET_NAME), which that check refuses too: --wrap redirects every reference to __wrap_prctl in hextiny.cpp
+# (pthread_setname_np for a name, EPERM for anything else), so the library imports no prctl.
+target_link_libraries(hextiny PRIVATE ${TINYASR_STATIC_LIB} android log dl m)
+target_link_options(hextiny PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384 -Wl,--wrap=prctl)
+add_custom_command(TARGET hextiny POST_BUILD VERBATIM
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:hextiny> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)

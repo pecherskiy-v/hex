@@ -27,7 +27,8 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.roundToInt
 import ly.anoma.hex.BuildConfig
-import ly.anoma.hex.speech.FluidSpeechPro
+import ly.anoma.hex.speech.LocalModel
+import ly.anoma.hex.speech.onPhone
 import ly.anoma.hex.speech.SpeechPreferences
 
 /** The feedback form's state, kept for the process so turning the phone mid-send loses nothing. The form is
@@ -110,7 +111,7 @@ internal object Feedback {
             "screen" to screen,
             "channel" to if (BuildConfig.BUILD_TYPE == "preview") "preview" else "play",
             // The on-device model, which may not be on this phone at all: its files say which.
-            "speech_model" to (if (FluidSpeechPro.present(context)) "fluid-speech-pro" else "none"),
+            "speech_model" to LocalModel.read(context).let { if (it.onPhone(context)) it.dir ?: it.key else "none" },
             "dictation_language" to SpeechPreferences(context).spoken.code,
             // The build's own mark, as Home's foot shows it: this Hex RU's version on the Hex base it carries.
             "build" to "Hex RU ${BuildConfig.VERSION_NAME} (base Hex ${BuildConfig.UPSTREAM_VERSION}), " +

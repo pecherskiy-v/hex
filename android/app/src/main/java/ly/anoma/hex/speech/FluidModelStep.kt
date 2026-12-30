@@ -1,22 +1,17 @@
 package ly.anoma.hex.speech
 
+import android.content.Context
 import ly.anoma.hex.R
 
-/** What setup's model step — the one after the microphone and the keyboard — shows and does, as one state
- * machine over what a screen supplies: whether the model's files are on the phone ([present]), whether the
- * network charges for data, where the download stands, and whether the step already had its chance
- * ([offered]: it started a download by itself, or asked its mobile-data question). Plain logic, no Android, so
- * the unit tests walk every path: missing → asking or downloading → done, or failed with its short line. */
+/** What setup's model step — the one after the microphone and the keyboard — shows, as one state machine over what a
+ * screen supplies: whether the chosen model's files are on the phone, where the download stands, and whether the
+ * person asked for the list again. Plain logic, no Android, so the unit tests walk every path: choosing →
+ * downloading → done, or failed with its short line. Nothing here starts a download: only a picked model does. */
 internal sealed interface ModelStep {
-    /** The files are there — or the download just finished: the step is over. */
+    /** The chosen model's files are there: the step is over. */
     data object Complete : ModelStep
-    /** Files missing, nothing running, unmetered: the download starts by itself, no extra tap. */
-    data object Start : ModelStep
-    /** Mobile data, and the question hasn't been asked yet: ask it once — about 800 MB. */
-    data object Ask : ModelStep
-    /** The step already had its chance — a download it started, or its question answered (either way, or
-     * cancelled from the notification): it stands down and setup goes on. */
-    data object StandDown : ModelStep
+    /** No model on the phone and nothing running: the list to pick one from. */
+    data object Choose : ModelStep
     /** Transferring: the friendly line's megabytes and the thin bar's fraction. */
     data class Downloading(val bytes: Long, val of: Long) : ModelStep
     /** The manifest being read. */
@@ -29,22 +24,31 @@ internal sealed interface ModelStep {
     data class Failed(val failure: FluidModelFailure, val reason: String) : ModelStep
 }
 
-/** The step for these inputs; the download's own state always wins over what the step would start, so a
- * download begun elsewhere (Home's card, Settings, the keyboard's offer) is followed here, never restarted.
- * Once the step has had its chance ([offered]) it never starts or asks again — however the network changed. */
-internal fun modelStep(present: Boolean, metered: Boolean, download: FluidModelState, offered: Boolean): ModelStep =
+/** The step for these inputs: a download begun elsewhere (Settings, say) is followed here, never restarted; one that
+ * was cancelled, or whose files are gone since, leaves the list. [picking]: "Another model" was tapped. */
+internal fun modelStep(present: Boolean, download: FluidModelState, picking: Boolean): ModelStep =
     when {
+        picking -> ModelStep.Choose
         present -> ModelStep.Complete
-        download is FluidModelState.Done -> ModelStep.Complete
         download is FluidModelState.Downloading -> ModelStep.Downloading(download.bytes, download.of)
         download is FluidModelState.Fetching -> ModelStep.Preparing
         download is FluidModelState.WaitingForWifi -> ModelStep.WaitForWifi
         download is FluidModelState.Verifying -> ModelStep.Verifying
         download is FluidModelState.Failed -> ModelStep.Failed(download.failure, download.reason)
-        metered && !offered -> ModelStep.Ask
-        offered -> ModelStep.StandDown
-        else -> ModelStep.Start
+        else -> ModelStep.Choose
     }
+
+/** The models the step offers: every one Hex downloads itself, the lightest first by [bytes] of its manifest. The
+ * person's own model (a link to type) and no model at all stay in Settings. */
+internal fun setupModels(bytes: (LocalModel) -> Long?): List<LocalModel> =
+    LocalModel.entries.filter { it.dir != null }.sortedBy { bytes(it) ?: Long.MAX_VALUE }
+
+/** Whether dictation can run on this choice as the phone is: its files are there, or it needs none. */
+internal fun LocalModel.onPhone(context: Context): Boolean = this == LocalModel.None || resolver(context).present(context)
+
+/** The name of the model the download in progress, or the last one, is for. */
+internal fun downloadTitle(context: Context): String =
+    (LocalModel.entries.firstOrNull { it.dir == FluidModelDownload.target } ?: LocalModel.Custom).title(context)
 
 /** Whether setup reaches the step at all: the files missing and the step not already stood down — or a download
  * running that they belong to, wherever it was started, so setup follows it instead of asking again. */

@@ -198,7 +198,7 @@ pub(super) fn size_text(def: &ModelDefinition) -> String {
     match def.runtime {
         ModelRuntime::AppleSpeech => tr("Managed by macOS").into(),
         ModelRuntime::NetworkServer => tr("Network server").into(),
-        ModelRuntime::Gguf(_) => def.size_label(),
+        ModelRuntime::Gguf(_) | ModelRuntime::TinyAsr(_) => def.size_label(),
     }
 }
 
@@ -238,6 +238,7 @@ pub(super) fn blurb(def: &ModelDefinition) -> &'static str {
         M::NbWhisperMedium => tr("Whisper, tuned for Norwegian by its National Library"),
         M::KbWhisperMedium => tr("Whisper, tuned for Swedish by its National Library"),
         M::GraniteSpeech5 => tr("IBM's model for seven languages, with punctuation"),
+        M::TinyAsr => tr("Very small: Russian, English, Ukrainian, text as you speak"),
         M::AppleSpeech => tr("Apple's speech recognition, kept up to date by macOS"),
         M::NetworkServer => tr(
             "Transcribe complete recordings on your network server, with an optional local fallback",

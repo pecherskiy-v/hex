@@ -261,6 +261,11 @@ internal class SpeechPreferences(private val context: Context) {
     var fastEnglish: Boolean
         get() = prefs.getBoolean("fastEnglish", false)
         set(value) { prefs.edit().putBoolean("fastEnglish", value).apply() }
+    // Settings › Dictation › Live typing, on by default and shown only while TinyASR is the chosen model: its words
+    // appear in the field while you speak, replaced by the final text. Kept while another model is chosen.
+    var liveTyping: Boolean
+        get() = prefs.getBoolean("liveTyping", true)
+        set(value) { prefs.edit().putBoolean("liveTyping", value).apply() }
     // Faster English dictation turned off by hand (its switch or Delete download): Labs › Pick the English model for this
     // phone never turns it on again. Kept when that lab goes off.
     var fastEnglishOffByHand: Boolean
@@ -309,6 +314,12 @@ internal class SpeechPreferences(private val context: Context) {
     var dictationLimitMinutes: Int
         get() = LIMIT_MINUTES.firstOrNull { it == prefs.getInt("dictationLimit", DEFAULT_LIMIT_MINUTES) } ?: DEFAULT_LIMIT_MINUTES
         set(value) { prefs.edit().putInt("dictationLimit", value).apply() }
+    // Settings › Dictation › Microphone: the phone's own (the default, and what an older install's silence means),
+    // Automatic as every dictation was, or a headset's. Read as each dictation starts, so the choice applies to
+    // the next one without restarting the keyboard (MicCapture.record).
+    var microphone: Microphone
+        get() = Microphone.entries.firstOrNull { it.name == prefs.getString("microphone", null) } ?: Microphone.Phone
+        set(value) { prefs.edit().putString("microphone", value.name).apply() }
     // Labs › Signature: the line added to each keyboard dictation, off by default.
     var signature: Boolean
         get() = prefs.getBoolean("signature", false)

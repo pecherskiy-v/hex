@@ -894,7 +894,7 @@ pub(super) fn drive_yielding(
     }
 }
 
-pub(super) fn finish_stream(
+pub(crate) fn finish_stream(
     stream: &mut (impl StreamFeed + ?Sized),
     clip: &[f32],
     fed: usize,

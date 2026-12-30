@@ -13,7 +13,9 @@ import java.util.Locale
 import ly.anoma.hex.BuildConfig
 import ly.anoma.hex.keyboard.HexKeyPlace
 import ly.anoma.hex.keyboard.KeyboardTheme
-import ly.anoma.hex.speech.FluidSpeechPro
+import ly.anoma.hex.speech.FluidModelDownload
+import ly.anoma.hex.speech.LocalModel
+import ly.anoma.hex.speech.onPhone
 import ly.anoma.hex.speech.NetworkServerStatus
 import ly.anoma.hex.speech.ServerChoice
 import ly.anoma.hex.speech.SpeechPreferences
@@ -29,7 +31,7 @@ import ly.anoma.hex.typing.TypingPreferences
 internal fun reportInfo(context: Context): String {
     val speech = SpeechPreferences(context)
     val typing = TypingPreferences(context)
-    val model = FluidSpeechPro.status(context)
+    val model = LocalModel.read(context)
     return (listOf(
         "Hex RU technical info",
         // The build's own mark, the fields Home's foot shows: this Hex RU on the Hex base it carries.
@@ -41,8 +43,9 @@ internal fun reportInfo(context: Context): String {
         keyboardLine(context),
         "Recognition: " + if (speech.networkServer) "network server (the phone's model when it can't be reached)"
             else "on this phone",
-        "Model: ${FluidSpeechPro.label}, downloaded: ${yes(model.present)}, " +
-            String.format(Locale.ROOT, "%.0f MB", model.bytes / 1e6),
+        // The fixed label, never the title: a person's own model is titled by the file its link names.
+        "Model: ${model.recognizer.label}, downloaded: ${yes(model != LocalModel.None && model.onPhone(context))}, " +
+            String.format(Locale.ROOT, "%.0f MB", (model.folder(context)?.let { FluidModelDownload.footprint(context, it) } ?: 0L) / 1e6),
     ) + serverLine(speech) + listOf(
         "Microphone permission: " + yes(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
             == PackageManager.PERMISSION_GRANTED),

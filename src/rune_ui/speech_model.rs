@@ -1,6 +1,6 @@
 //! The speech model and language a row in General switches to: the
-//! picker's installed GGUF models plus the row's empty choice, then a
-//! language the model supports.
+//! picker's installed models with a file of their own plus the row's empty
+//! choice, then a language the model supports.
 
 use rune::{El, row};
 
@@ -30,10 +30,10 @@ pub(super) struct SpeechRow<'a> {
     pub(super) language_menu: Menu,
 }
 
-/// A setting row choosing its empty choice or an installed GGUF model, then
-/// the model's language. `language_for` picks the language a new choice starts
-/// on, given the model and its last-used language; `save` writes the choice
-/// or clears it with None.
+/// A setting row choosing its empty choice or an installed model with a
+/// file, then the model's language. `language_for` picks the language a new
+/// choice starts on, given the model and its last-used language; `save`
+/// writes the choice or clears it with None.
 pub(super) fn setting(
     ui: &Ui,
     p: Paint,
@@ -67,7 +67,9 @@ pub(super) fn setting(
     }];
     for model in transcription_models::all_models() {
         let fallback = ui.settings.transcription_for_model(model.id).language;
-        if !model.available() || !model.runtime.is_gguf() || !ui.picker.installed(&model, &fallback)
+        if !model.available()
+            || !model.runtime.downloads_a_file()
+            || !ui.picker.installed(&model, &fallback)
         {
             continue;
         }

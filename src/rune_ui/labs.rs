@@ -690,7 +690,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
             rows.push(Row {
                 locked: unsupported && !on,
                 note: unsupported.then(|| {
-                    tr("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex under System Settings › Keyboard › Input Sources. Until then dictations paste normally")
+                    tr("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally")
                         .to_owned()
                 }),
                 ..live_typing
@@ -1106,7 +1106,8 @@ fn live_text_note_for(
         return None;
     }
     if definition(model).streams {
-        return cpu_engine
+        // TinyASR streams on the CPU, whatever Speech engine is set to.
+        return (cpu_engine && model != TranscriptionModelId::TinyAsr)
             .then(|| tr("Live words need the GPU, and Speech engine is set to CPU").to_owned());
     }
     let streaming: Vec<&str> = MODELS
@@ -1542,5 +1543,18 @@ mod tests {
             .expect("a note");
         assert!(note.contains(tr("Speech engine")), "{note:?}");
         assert!(note.to_lowercase().contains("gpu"), "{note:?}");
+    }
+
+    /// TinyASR writes while you talk on the CPU, so Speech engine set to CPU
+    /// never takes its live words away and the card has nothing to say.
+    #[test]
+    fn live_text_keeps_tinyasr_s_words_on_the_cpu_engine() {
+        for cpu_engine in [false, true] {
+            assert_eq!(
+                live_text_note_for(TranscriptionModelId::TinyAsr, "ru", cpu_engine),
+                None,
+                "cpu_engine = {cpu_engine}"
+            );
+        }
     }
 }

@@ -115,7 +115,9 @@ final class HexLink {
             .first
             .map(\.path)
             ?? NSHomeDirectory() + "/Library/Application Support"
-        let test = Bundle.main.bundleIdentifier == "anomaly.hex.test.input"
+        // The test build's bundle ID, which scripts/build-hex-input.sh writes
+        // into the plist; the same ID as TEST_BUNDLE_ID in ipc.rs.
+        let test = Bundle.main.bundleIdentifier == "anomaly.inputmethod.HexTest"
         return ((support as NSString).appendingPathComponent(test ? "hex-test" : "hex")
             as NSString).appendingPathComponent("live-typing.sock")
     }
@@ -151,20 +153,27 @@ final class HexLink {
     }
 
     /// Blocks reading one line at a time until Hex closes the socket.
+    ///
+    /// FileHandle.read(upToCount:) is no use on this socket: it keeps
+    /// waiting until the whole count has arrived or Hex closes, so Hex's
+    /// short lines (begin, preedit, commit) would never be seen in time.
+    /// A raw read returns whatever has arrived, as soon as it has.
     private func readLines(from handle: FileHandle) {
         var buffer = Data()
         let chunk = 4096
+        var bytes = [UInt8](repeating: 0, count: chunk)
         while running {
-            let next: Data
-            do {
-                next = try handle.read(upToCount: chunk) ?? Data()
-            } catch {
+            let count = Darwin.read(handle.fileDescriptor, &bytes, chunk)
+            if count < 0 {
+                if errno == EINTR {
+                    continue
+                }
                 return
             }
-            if next.isEmpty {
+            if count == 0 {
                 return
             }
-            buffer.append(next)
+            buffer.append(contentsOf: bytes[..<count])
             if buffer.count > 65_536 {
                 return
             }

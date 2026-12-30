@@ -489,7 +489,11 @@ pub fn imported() -> Vec<Imported> {
             definition: ModelRef::Custom(Arc::clone(&entry.definition)),
             architecture: match &entry.definition.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.architecture,
-                ModelRuntime::AppleSpeech | ModelRuntime::NetworkServer => "",
+                // An import is always a GGUF file; the other runtimes are the
+                // catalog's own and name no architecture.
+                ModelRuntime::AppleSpeech
+                | ModelRuntime::NetworkServer
+                | ModelRuntime::TinyAsr(_) => "",
             },
             sha256: entry.manifest.sha256.clone(),
             source: entry.manifest.source.clone(),

@@ -11,11 +11,13 @@ repository = "https://github.com/anomalyco/hex"
 # `crates/capture` and `crates/capture-core` are excluded so `--workspace`
 # never builds them: they compile only as the macOS, Linux, and Windows dependencies
 # of Annotate, and `-p scrawl-capture` / `-p capture-core` test and lint
-# them. The root package is a member without being listed; listing "." would
-# defeat `exclude`.
+# them. `crates/tinyasr` is excluded too: it is the TinyASR engine's sources
+# as upstream publishes them, compiled only as Hex's dependency and never
+# reformatted or linted by `--workspace`. The root package is a member
+# without being listed; listing "." would defeat `exclude`.
 [workspace]
 members = ["crates/console", "crates/router"]
-exclude = ["crates/capture", "crates/capture-core"]
+exclude = ["crates/capture", "crates/capture-core", "crates/tinyasr"]
 
 [[test]]
 name = "keyboard_layout"
@@ -38,6 +40,12 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# TinyASR is pure Rust and unoptimized decodes many times slower than real
+# time, so even a debug build runs it optimized; a `cargo test` on the real
+# model keeps up with speech.
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 # Shipped executables carry no symbol table (about 11 MB on Linux). Panic
 # backtraces lose function names; debug builds keep them.
@@ -164,6 +172,10 @@ zbus = { version = "6.1.0", default-features = false, features = ["tokio", "prox
 # The desktop UI, and Annotate (Scrawl's capture engine), compiled into
 # every desktop build (`capture.enabled`).
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+# The TinyASR speech engine (`transcription/tiny_asr`): upstream's sources
+# as published (github.com/dkaraush/tinyasr, c2e03f2), Apache-2.0, no
+# dependencies of their own; the crate is excluded from the workspace.
+tinyasr = { path = "crates/tinyasr" }
 # `hex mcp`.
 rmcp = { version = "3.5.1", default-features = false, features = ["server", "macros", "transport-io"] }
 tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "time", "io-std"] }

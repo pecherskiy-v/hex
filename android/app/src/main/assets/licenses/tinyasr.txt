@@ -1,0 +1,13 @@
+TinyASR (Settings › Dictation › Model on the phone), downloaded only when you tap its row:
+
+TinyASR, Telegram's on-device speech recognizer: the model weights by Telegram
+(https://huggingface.co/TelegramMessenger/TinyASR, file models/en-ru-uk.tzf.gz at revision
+0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239, SHA-256
+5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53) and the tinyasr engine that runs them, by Daniil
+Karaush (https://github.com/dkaraush/tinyasr). Both under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+Full licence: apache-2.0.txt.
+
+Changes: none to the model, which Hex unpacks on your phone as published; the engine's sources are kept as
+published at crates/tinyasr and compiled into the app as a static library (libhextiny.so) for the phone's
+processor. Provided as is, without warranties, as that licence sets out.

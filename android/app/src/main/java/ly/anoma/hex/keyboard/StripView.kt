@@ -7,6 +7,8 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -38,9 +40,13 @@ import kotlin.math.roundToInt
  * middle) or a hint and the Hex menu button. Dictating, the mark becomes ✓ and the strip becomes
  * the recording bar: the dot waveform's well grows out of it, with ✕ to the well's left.
  * [compact] is Labs › Keyboard › Hardware keyboard's strip without keys: no Hex menu key, and no tools or emoji
- * panel whose page the keys are needed for. */
+ * panel whose page the keys are needed for. [ownLine] is Settings › Keyboard › Top row › Suggestions on their own
+ * line: the suggestions and Android's inline chips may then stand in a line of their own above the tools', which is
+ * up while there are any of them and goes when there are none — the rest of the time the strip is the one line it
+ * always was. The tools, the Hex key and the menu key keep the lower line, in its place at the keyboard's bottom, so
+ * nothing in it moves when the line comes or goes: the keyboard grows and shrinks at its top edge ([stripHeight]). */
 internal class StripView(context: Context, private val ime: HexKeyboard, private val host: KeyboardView,
-                         private val compact: Boolean = false) : FrameLayout(context) {
+                         private val compact: Boolean = false, private val ownLine: Boolean = false) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
     private fun px(value: Float) = (value * density).roundToInt()
@@ -53,7 +59,21 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val boardQuiet = host.paints.boardQuiet
     private val key = host.paints.key
     private val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val stripHeight = px(if (landscape) KeyboardMetrics.STRIP_LANDSCAPE else KeyboardMetrics.STRIP)
+    /** The tools' own line, the strip as it always was. */
+    private val line = px(if (landscape) KeyboardMetrics.STRIP_LANDSCAPE else KeyboardMetrics.STRIP)
+    /** The suggestions' line above the tools' while it is up ([ownLine], [suggestUp]); 0 when the suggestions share
+     * the tools' line. */
+    private val suggestHeight = if (ownLine) px(KeyboardMetrics.SUGGEST_ROW) else 0
+    /** Whether the suggestions' line is up now: something stands in it, or did a moment ago ([lineFor]). */
+    private var suggestUp = false
+    /** The suggestions' line's height as it is now: [suggestHeight] while up, else 0. */
+    val suggestLine get() = if (suggestUp) suggestHeight else 0
+    /** The suggestions' line's height while it is down: what the keyboard is shorter by just now — the photo under
+     * the keys keeps it, so the line coming doesn't shift the picture. */
+    val suggestLineDown get() = suggestHeight - suggestLine
+    /** The strip's whole height as it is now: the tools' line, and the suggestions' above it while it is up. What the
+     * keyboard gives the strip and the panels keep. */
+    val stripHeight get() = line + suggestLine
     private val centre = px(if (landscape) KeyboardMetrics.STRIP_CENTER_LANDSCAPE else KeyboardMetrics.STRIP_CENTER)
     private val side = px(KeyboardMetrics.SIDE)
     private val hexWidth = px(KeyboardMetrics.HEX_KEY)
@@ -62,6 +82,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     private val idleRow = LinearLayout(context)
     private val statusText = TextView(context)
+    /** The tools' own line: everything that is the strip as it always was, laid out in exactly its height at the
+     * strip's bottom whatever the suggestions' line above it does — so the recording bar's well, ✕ and ✓ centre where
+     * they do on the one-line strip, and the tools, the Hex key and the menu key never move. */
+    private val toolsLine = FrameLayout(context)
+    // The suggestions' own line above the tools' ([ownLine]): the slots' and the inline chips' parent then, where
+    // they take nothing from the line below. Built only with the line, and shown only while it is up.
+    private val suggestRow = LinearLayout(context)
     private val slotRow = LinearLayout(context)
     // Android's inline autofill suggestions (Labs › Keyboard › Password manager suggestions), in the
     // slots' place while the service has any: its own chips, which Hex lays out and never reads.
@@ -139,6 +166,21 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         visibility = GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
+    /** The headset mark: a small icon in the well's top end corner while the recording really comes from a headset
+     * (Settings › Диктовка › Микрофон's headset or Automatic's, as MicCapture reads AudioRecord's route), saying so for
+     * TalkBack; nothing for the phone's own microphone. Over the wave, where its faintest dots are: it moves no
+     * button and the wave keeps its place. */
+    private val headsetMark = ImageView(context).apply {
+        setImageResource(R.drawable.ic_headset)
+        imageTintList = ColorStateList.valueOf(ink)
+        alpha = .75f
+        contentDescription = context.getString(R.string.keyboard_headset_microphone)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        visibility = GONE
+    }
+    /** MicCapture's last word on the route, shown while the phase is Listening and hidden otherwise. */
+    private var headset = false
+    private var listening = false
     private val cancelKey = FrameLayout(context)
     private val hexKey = FrameLayout(context)
     private val hexFace = View(context)
@@ -172,10 +214,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private var originY = 0f
     private val slide = 10 * density
     private val hold = Runnable { if (tracking) held = ime.beginSpeech() }
+    /** The suggestions' line's going, posted for [EMPTY_LINE_MS] once its last slot and chip went empty ([lineFor]). */
+    private val main = Handler(Looper.getMainLooper())
+    private var dropPosted = false
+    private val dropLine = Runnable { dropPosted = false; setLine(false) }
 
     init {
         // Everything centres on the line Gboard's toolbar icons sit on, a little above the middle.
-        setPadding(0, 0, 0, (stripHeight - 2 * centre).coerceAtLeast(0))
+        toolsLine.setPadding(0, 0, 0, (line - 2 * centre).coerceAtLeast(0))
+        toolsLine.clipChildren = false
         clipChildren = false
 
         statusText.apply {
@@ -220,7 +267,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             }
             slotRow.addView(slotViews[i], LinearLayout.LayoutParams(0, -1, 1f))
         }
-        idleRow.addView(slotRow, LinearLayout.LayoutParams(0, -1, 1f))
+        // The slots and the service's chips take the suggestions' line where there is one, the tools' line otherwise.
+        val slots = if (ownLine) suggestRow else idleRow
+        slots.addView(slotRow, LinearLayout.LayoutParams(0, -1, 1f))
         inlineArea.orientation = LinearLayout.HORIZONTAL
         inlineArea.gravity = Gravity.CENTER_VERTICAL
         inlineChips.gravity = Gravity.CENTER_VERTICAL
@@ -230,7 +279,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlinePinned.gravity = Gravity.CENTER_VERTICAL
         inlineArea.addView(inlinePinned, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         inlineArea.visibility = GONE
-        idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
+        slots.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
         toolsScroll.visibility = GONE
         idleRow.addView(toolsScroll, LinearLayout.LayoutParams(0, -1, 1f))
         layTools()
@@ -279,17 +328,23 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         }
         idleRow.addView(menuKey, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         if (compact) menuKey.visibility = GONE
-        addView(idleRow, LayoutParams(-1, -1))
+        // The suggestions' line first, so TalkBack reads it before the tools under it; up only while it has something
+        // to show ([lineFor]). The tools' own line sits at the strip's bottom in its own height whatever that line does.
+        if (ownLine) addView(suggestRow, LayoutParams(-1, suggestHeight).apply { marginStart = side; marginEnd = side })
+        suggestRow.visibility = GONE
+        addView(toolsLine, LayoutParams(-1, line, Gravity.BOTTOM))
+        toolsLine.addView(idleRow, LayoutParams(-1, -1))
 
         well.background = shape(host.paints.popup, pill / 2f)
         well.clipToOutline = true
         well.addView(scope, LayoutParams(-1, -1).apply { marginStart = dp(10); marginEnd = dp(10) })
         well.addView(countdown, LayoutParams(-2, -1, Gravity.CENTER))
-        // TalkBack says "Recording" as the bar appears and "Transcribing" when it changes (a live region:
-        // a pane title would stay behind as the keyboard window's name).
+        well.addView(headsetMark, LayoutParams(dp(11), dp(11), Gravity.TOP or Gravity.END).apply { topMargin = dp(3); marginEnd = dp(6) })
+        // TalkBack says "Recording" once the bar is really listening and "Transcribing" when it changes (a live
+        // region: a pane title would stay behind as the keyboard window's name).
         scope.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         scope.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        addView(well, LayoutParams(-1, pill, Gravity.CENTER_VERTICAL))
+        toolsLine.addView(well, LayoutParams(-1, pill, Gravity.CENTER_VERTICAL))
 
         cancelKey.apply {
             contentDescription = context.getString(R.string.keyboard_cancel_dictation); isFocusable = true
@@ -298,7 +353,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 LayoutParams(pill, pill, Gravity.CENTER))
             addView(icon(R.drawable.ic_cancel, ink), LayoutParams(dp(19), dp(19), Gravity.CENTER))
         }
-        addView(cancelKey, LayoutParams(cancelWidth, -1))
+        toolsLine.addView(cancelKey, LayoutParams(cancelWidth, -1))
 
         hexKey.apply {
             isFocusable = true
@@ -314,7 +369,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             setOnClickListener { ime.toggleSpeech() }
             setOnTouchListener { v, e -> hexTouch(v, e) }
         }
-        if (hexKey.parent == null) addView(hexKey, LayoutParams(hexWidth, -1))
+        if (hexKey.parent == null) toolsLine.addView(hexKey, LayoutParams(hexWidth, -1))
         placeHexKey()
         showIdle(true)
     }
@@ -347,9 +402,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 toolsRow.addView(hexKey, at, LinearLayout.LayoutParams(hexWidth, -1).apply {
                     marginStart = dp(8); marginEnd = dp(8) })
             }
-        } else if (hexKey.parent !== this) {
+        } else if (hexKey.parent !== toolsLine) {
             (hexKey.parent as? ViewGroup)?.removeView(hexKey)
-            addView(hexKey, childCount, LayoutParams(hexWidth, -1))
+            toolsLine.addView(hexKey, toolsLine.childCount, LayoutParams(hexWidth, -1))
         }
         // Hidden, the key is gone while idle and comes back for the dictation itself, whose ✓ finishes it.
         hexKey.visibility = if (hidden && idle) GONE else VISIBLE
@@ -466,7 +521,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         measurePaint.textSize = dpToPx(StripText.SIZE, resources.displayMetrics)
         return measurePaint.measureText(word.text, 0, word.text.length)
     }
-    /** Undo dictation shows in the slots' place, or goes. */
+    /** Undo dictation shows in the hint's place of the tools' line — with the suggestions' own line, under whatever
+     * it offers — or goes. */
     fun undo(shown: Boolean) { undoing = shown; update() }
     /** The notice showing now, if any. */
     val shownNotice get() = notice
@@ -482,8 +538,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     fun noticeShowing(): StripNotice? = notice
     /** Android's inline autofill suggestions in the slots' place: the service's own views, in its
      * order, which Hex lays out and never reads. [unpinned] scroll and [pinned] stay at their edge.
-     * Two empty lists bring the slots and their words back; a note or notice still has the line to
-     * itself, and the chips return after it. */
+     * Two empty lists bring the slots and their words back; on the one line a note or notice still has
+     * the line to itself and the chips return after it, on the suggestions' own they stay whatever the
+     * line below shows. */
     fun inlineSuggestions(unpinned: List<View>, pinned: List<View>) {
         fillInline(inlineChips, unpinned)
         fillInline(inlinePinned, pinned)
@@ -503,37 +560,73 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             row.addView(view, params)
         }
     }
-    fun update() {
-        // A dictation's note wins over the notice (Hex Preview's update line), which returns with the idle hint:
-        // after typing, a tap or the next dictation.
+    /** What the strip shows just now, as [state] works it out. */
+    private class Shown(val spoken: Boolean, val noted: Boolean, val undo: Boolean, val chips: Boolean, val show: Boolean,
+                        /** The suggestions or the chips hold the tools' line itself — the one line only. */
+                        val taken: Boolean,
+                        /** The tools and the copy offer stand back for what the line shows instead. */
+                        val busy: Boolean, val swap: Boolean, val pinned: Boolean) {
+        /** A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width. */
+        val shared get() = undo && spoken
+    }
+
+    /** The strip's state. A dictation's note wins over the notice (Hex Preview's update line), which returns with the
+     * idle hint: after typing, a tap or the next dictation. The service's own chips take the slots' place while it has
+     * any, and the strip shows nothing else beside them. All of that is the one line's rule: with the suggestions' own
+     * line ([ownLine]) the slots and the chips stand there, and the note, the notice or Undo dictation in the line below
+     * takes nothing from them, nor they from the tools. Labs › Keyboard › Keyboard tools between words is the one line's
+     * too: with suggestions up, a key at its start swaps them for the tools and back — pointless once the tools are in
+     * sight — and the tools stay until the suggestions change. */
+    private fun state(): Shown {
         val spoken = idle && !choosing && noting
         val noted = idle && !choosing && notice != null && !spoken
         val undo = idle && !choosing && undoing && !noted
-        // The service's own chips take the slots' place while it has any, and the strip shows nothing
-        // else beside them.
-        val chips = idle && !choosing && !spoken && !noted && !undo &&
+        val one = !ownLine
+        val chips = idle && !choosing && (!one || !spoken && !noted && !undo) &&
             (inlineChips.childCount > 0 || inlinePinned.childCount > 0)
-        val line = idle && !choosing && !chips && !undo && !noted && offered.any { it != null }
-        // Labs › Keyboard › Keyboard tools between words: with suggestions up, a key at the line's start swaps
-        // them for Settings › Keyboard › Top row's tools and back; the tools stay until the suggestions change.
-        val swap = line && ime.feedback.keyboardTools && ime.feedback.toolsBetweenWords && !compact && !ime.engine.secure
+        val line = idle && !choosing && !chips && (!one || !undo && !noted) && offered.any { it != null }
+        val swap = line && one && ime.feedback.keyboardTools && ime.feedback.toolsBetweenWords && !compact && !ime.engine.secure
         val pinned = swap && toolsPinned
         val show = line && !pinned
-        val busy = !idle || choosing || show || chips || undo || noted || hint != holdHint
-        // Suggestions taking the line (typing started) use up the copy it offered, as a tap or its ✕ does.
-        if (show) copy?.let { ClipboardHistory.offered(it.copiedAt) }
+        val taken = one && (show || chips)
+        return Shown(spoken, noted, undo, chips, show, taken, busy = !idle || choosing || taken || undo || noted || hint != holdHint,
+            swap, pinned)
+    }
+
+    /** Whether the suggestions' line is up, for what the strip shows now ([state]): up the moment a slot or a service chip
+     * has something in it, down again once all are empty — after [EMPTY_LINE_MS], for a word's letters pass through an empty
+     * strip between two of its own, and the keyboard's top edge dropping for each would flicker it — and at once for a
+     * dictation or the Hex menu, which take the strip ([show], [Shown.chips] are false there), as for another field or the
+     * keyboard closing ([dropSuggestions]). */
+    private fun lineFor(s: Shown) {
+        if (!ownLine) return
+        if (s.show || s.chips) { main.removeCallbacks(dropLine); dropPosted = false; setLine(true) }
+        else if (!idle || choosing) dropSuggestions()
+        else if (suggestUp && !dropPosted) { dropPosted = true; main.postDelayed(dropLine, EMPTY_LINE_MS) }
+    }
+    /** The suggestions' line goes now, whatever it showed and however lately: another field comes, the keyboard closes. */
+    fun dropSuggestions() { main.removeCallbacks(dropLine); dropPosted = false; setLine(false) }
+    /** The suggestions' line up or down: its row shows or goes, and the strip is a line taller or shorter at its top edge
+     * ([stripHeight]), the keyboard taking the new height as everything in the tools' line stays where it is. */
+    private fun setLine(up: Boolean) {
+        if (up == suggestUp) return
+        suggestUp = up
+        suggestRow.visibility = if (up) VISIBLE else GONE
+        layoutParams?.let { it.height = stripHeight; layoutParams = it }
+    }
+
+    fun update() {
+        val s = state()
+        lineFor(s)
+        // Suggestions taking the tools' line (typing started) use up the copy it offered, as a tap or its ✕ does; on
+        // their own line they leave it be.
+        if (s.taken && s.show) copy?.let { ClipboardHistory.offered(it.copiedAt) }
         // Labs › Keyboard › Offer what I just copied: the chip takes the tools' place for its two minutes. The
         // tools themselves are Settings › Keyboard › Top row's, whose Keyboard tools switch says whether they show.
         val fresh = JustCopied.offer(enabled = ime.feedback.offerCopied, history = ime.feedback.clipboardHistory,
-            tools = ime.feedback.keyboardTools, busy = busy, secure = { ime.engine.secure }, fresh = { ClipboardHistory.fresh(context) })
+            tools = ime.feedback.keyboardTools, busy = s.busy, secure = { ime.engine.secure }, fresh = { ClipboardHistory.fresh(context) })
         showCopy(fresh)
-        val tools = if (fresh != null) emptyList() else KeyboardTools.tools(
-            enabled = ime.feedback.keyboardTools, busy = busy, secure = { ime.engine.secure },
-            emoji = { !compact && ime.engine.emojiAvailable && ime.feedback.emojiKeyPlace.inStrip }, canUndo = { ime.engine.canUndoAutocorrection },
-            clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
-            order = ime.feedback.topRowOrder.filter { it !in ime.feedback.topRowHidden })
-            // The strip without keys has no page for the clipboard history (it opens the Hex menu's page).
-            .filter { !compact || it != StripTool.Clipboard }
+        val tools = if (fresh != null) emptyList() else shownTools(s.busy)
         layTools()
         // Settings › Keyboard › Top row › Alignment: the empty place stretching between the buttons is the
         // alignment itself when it shows, so the choice is for the rows without it — the buttons sit at the
@@ -543,11 +636,48 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             TopRowAlign.End -> Gravity.END
             TopRowAlign.Start -> Gravity.START
         }
-        noticeRow.visibility = if (noted) VISIBLE else GONE
+        noticeRow.visibility = if (s.noted) VISIBLE else GONE
+        showUndo(s.undo, s.shared)
+        inlineArea.visibility = if (s.chips) VISIBLE else GONE
+        toolsKey.visibility = if (s.swap) VISIBLE else GONE
+        toolsKey.isActivated = s.pinned
+        toolsKey.contentDescription = context.getString(if (s.pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
+        slotRow.visibility = if (s.show) VISIBLE else GONE
+        // Between the arrows, the Hex key's line stays up for the dictation's own ✓ while it runs.
+        toolsScroll.visibility = if (tools.isNotEmpty() || (!idle && hexBetween)) VISIBLE else GONE
+        for ((tool, buttons) in toolButtons) buttons.forEach { it.visibility = if (tool in tools) VISIBLE else GONE }
+        toolGap.visibility = if (StripTool.Gap in tools) VISIBLE else GONE
+        statusText.visibility = if (idle && !s.taken && (!s.undo || s.spoken) && !s.noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
+        // Settings › Keyboard › Top row's Hex menu button: hidden (the hold of Enter opens the menu), or
+        // the mark alone, or with its words. While the menu itself is open the key is its Done and stays.
+        menuKey.visibility = if (menuShown()) VISIBLE else GONE
+        // Whether the key's state is the one with the long words, which the mark alone can stand in for: the menu key
+        // shrinks to ⋯ as it does beside suggestions, so a shared note isn't cut short.
+        menuLong = !choosing && !s.taken && !s.shared
+        menuKey.text = context.getString(when {
+            choosing -> R.string.keyboard_menu_done
+            s.taken || s.shared -> R.string.keyboard_menu_more
+            else -> R.string.keyboard_menu_open
+        })
+        menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
+        fitToolsLine(tools)
+    }
+
+    /** Settings › Keyboard › Top row's buttons showing now ([KeyboardTools.tools]), in its order. The strip without keys
+     * has no page for the clipboard history (it opens the Hex menu's page). */
+    private fun shownTools(busy: Boolean) = KeyboardTools.tools(
+        enabled = ime.feedback.keyboardTools, busy = busy, secure = { ime.engine.secure },
+        emoji = { !compact && ime.engine.emojiAvailable && ime.feedback.emojiKeyPlace.inStrip }, canUndo = { ime.engine.canUndoAutocorrection },
+        clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory },
+        order = ime.feedback.topRowOrder.filter { it !in ime.feedback.topRowHidden })
+        // The strip without keys has no page for the clipboard history (it opens the Hex menu's page).
+        .filter { !compact || it != StripTool.Clipboard }
+
+    /** Undo dictation in the hint's place: its chip with its words, or its ↶ alone beside a note that came with text
+     * ("Stopped at 1 minute"), which then shares the line and may take two lines ([undoLook]). The menu key shrinks to
+     * ⋯ beside a shared note, so the note isn't cut short. */
+    private fun showUndo(undo: Boolean, shared: Boolean) {
         undoBox.visibility = if (undo) VISIBLE else GONE
-        // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
-        // and the menu key shrinks to ⋯ as it does beside suggestions, so the note isn't cut short.
-        val shared = undo && spoken
         (undoBox.layoutParams as LinearLayout.LayoutParams).apply {
             if ((weight == 0f) != shared) { width = if (shared) LinearLayout.LayoutParams.WRAP_CONTENT else 0; weight = if (shared) 0f else 1f; undoBox.layoutParams = this }
         }
@@ -571,28 +701,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
                 statusText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             } else statusText.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
         }
-        inlineArea.visibility = if (chips) VISIBLE else GONE
-        toolsKey.visibility = if (swap) VISIBLE else GONE
-        toolsKey.isActivated = pinned
-        toolsKey.contentDescription = context.getString(if (pinned) R.string.keyboard_tools_hide else R.string.keyboard_tools_show)
-        slotRow.visibility = if (show) VISIBLE else GONE
-        // Between the arrows, the Hex key's line stays up for the dictation's own ✓ while it runs.
-        toolsScroll.visibility = if (tools.isNotEmpty() || (!idle && hexBetween)) VISIBLE else GONE
-        for ((tool, buttons) in toolButtons) buttons.forEach { it.visibility = if (tool in tools) VISIBLE else GONE }
-        toolGap.visibility = if (StripTool.Gap in tools) VISIBLE else GONE
-        statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
-        // Settings › Keyboard › Top row's Hex menu button: hidden (the hold of Enter opens the menu), or
-        // the mark alone, or with its words. While the menu itself is open the key is its Done and stays.
-        menuKey.visibility = if (menuShown()) VISIBLE else GONE
-        // Whether the key's state is the one with the long words, which the mark alone can stand in for.
-        menuLong = !choosing && !show && !shared && !chips
-        menuKey.text = context.getString(when {
-            choosing -> R.string.keyboard_menu_done
-            show || shared || chips -> R.string.keyboard_menu_more
-            else -> R.string.keyboard_menu_open
-        })
-        menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
-        fitToolsLine(tools)
     }
 
     /** Whether the menu key takes a place in the row: the menu's own Done while choosing, else Settings ›
@@ -693,9 +801,13 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             processing -> R.string.keyboard_transcribing
             else -> R.string.keyboard_finish_dictation
         })
-        // Set just after the bar shows, so the live region announces it.
+        // Set just after the bar shows, so the live region announces it — from Listening, when the microphone is
+        // really on: through a Bluetooth headset the bar waits in Opening for the link (MicCapture.record).
+        listening = phase == SpeechPhase.Listening
+        headsetMark.visibility = if (headset && listening) VISIBLE else GONE
         val state = context.getString(if (processing) R.string.keyboard_transcribing else R.string.keyboard_recording)
-        if (idle) scope.contentDescription = null else scope.postDelayed({ if (!this.idle) scope.contentDescription = state }, 200)
+        if (idle || phase == SpeechPhase.Opening) scope.contentDescription = null
+        else scope.postDelayed({ if (!this.idle && this.listening) scope.contentDescription = state }, 200)
         if (idle || phase == SpeechPhase.Opening) scope.clear()
         // The countdown ticks while the bar records, and only then.
         removeCallbacks(countRemaining)
@@ -724,6 +836,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     /** Before [status]: this phase's hint and whether it is idle, so the caller can close the menu first. */
     fun prepare(phase: SpeechPhase, hint: String) { this.hint = hint; idle = phase == SpeechPhase.Idle }
     fun setLevel(value: Float) = scope.push(value)
+    /** Whether the recording really comes from a headset: its mark shows while it records, and goes otherwise. */
+    fun setHeadset(on: Boolean) { headset = on; headsetMark.visibility = if (on && listening) VISIBLE else GONE }
 
     /** Idle: suggestions and the Hex mark. Dictating: the mark is ✓ and the well grows out of it, leftwards
      * (or rightwards with the Hex key at the left end, from the middle when it sits between the arrows); a
@@ -736,7 +850,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val tone = ColorStateList.valueOf(if (idle) boardInk else ink)
         mark.imageTintList = tone; check.imageTintList = tone; spinner.indeterminateTintList = tone
         // Between the arrows the key's own line stays up while recording, its ✓ in it; the rest of the idle
-        // row has each of its lines hidden by [update] already.
+        // row has each of its lines hidden by [update] already, and the suggestions' line above goes with them
+        // ([lineFor]): while recording the strip is the one line, the recording bar's.
         idleRow.visibility = if (idle || hexBetween) VISIBLE else GONE
         well.visibility = if (idle) GONE else VISIBLE
         cancelKey.visibility = if (idle) GONE else VISIBLE
@@ -775,6 +890,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     override fun onDetachedFromWindow() {
         removeCallbacks(copyExpired)
+        main.removeCallbacks(dropLine); dropPosted = false
         cancelGestures()
         reveal?.cancel(); reveal = null; well.clipBounds = null
         super.onDetachedFromWindow()
@@ -872,3 +988,8 @@ internal fun undoLook(shared: Boolean) = if (shared) UndoLook(label = false, not
 
 /** How long before the recording's limit the countdown in the well starts showing. */
 internal const val REMAINING_WARN_MS = 30_000
+
+/** How long the suggestions' own line stays up after its last suggestion and chip went ([StripView.lineFor]): the
+ * letters of a word pass through an empty strip between two of its own, and the keyboard's top edge dropping for
+ * each of those, to come back a key later, would flicker. */
+internal const val EMPTY_LINE_MS = 300L

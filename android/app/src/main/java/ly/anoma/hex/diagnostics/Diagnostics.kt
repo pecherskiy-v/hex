@@ -630,6 +630,7 @@ internal fun ranOn(ran: RanOn) = when (ran) {
     RanOn.GigaAmDev10K -> "GigaAM-Dev 10K on this phone"
     RanOn.Whisper -> "Whisper on this phone"
     RanOn.Parakeet -> "faster English dictation (Parakeet on this phone)"
+    RanOn.TinyAsr -> "TinyASR on this phone"
     RanOn.NoFile -> "the model chosen in Settings, as faster English dictation's download is missing or failed its check"
     RanOn.LowMemory -> "the model chosen in Settings, as the phone was low on memory for faster English dictation"
     RanOn.LoadFailed -> "the model chosen in Settings, as faster English dictation's model didn't load"
@@ -655,6 +656,8 @@ internal fun lastDictationLines(t: DictationTimes?): String = buildString {
     val timings = t.timings?.takeIf { it.size >= 7 }
     if (timings != null) append("; ${threadWords(timings)}, encoder window ${if (timings[5] == 0L) "full" else "${timings[5]}"}")
     else if (t.threads > 0) append("; ${t.threads} threads")
+    // Settings › Dictation › Live typing: the words came from the session while the recording ran; only its finish decoded.
+    if (t.live) append("; text from the live session while you spoke, so the decode below is its finish alone")
     append("; model ").append(when (t.model) {
         ModelAtTick.Loaded -> "already loaded"
         ModelAtTick.LoadedWhileSpeaking -> "loaded while you spoke"

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::definitions::GgufArtifact;
+use super::definitions::{GgufArtifact, TinyAsrArtifact};
 
 pub(super) const PARAKEET_V3_LANGUAGES: &[&str] = &[
     "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt",
@@ -281,6 +281,29 @@ pub(super) const GIGAAM_DEV_10K_ARTIFACT: GgufArtifact = GgufArtifact {
     sha256: Cow::Borrowed("357dd506d0b4420600d8167e0beccdfceadc522a018622a406a3a03d9d22cc85"),
     architecture: "gigaam",
     variant: Cow::Borrowed("gigaam-v4-e2e-rnnt"),
+};
+// Telegram's TinyASR (Apache-2.0): a Zipformer2 transducer quantized to
+// int4, with its end-of-turn head, for English, Russian, and Ukrainian, as
+// its repository publishes it gzip-packed. The engine that runs it is
+// upstream's `crates/tinyasr` (Apache-2.0); the Silero VAD it needs is
+// embedded in the executable. Hex stores the archive as downloaded and
+// unpacks it in memory when the model loads.
+pub(super) const TINYASR_EN_RU_UK_ARTIFACT: TinyAsrArtifact = TinyAsrArtifact {
+    filename: Cow::Borrowed("en-ru-uk.tzf.gz"),
+    revision: "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+    repository: "TelegramMessenger/TinyASR",
+    bytes: 33_400_935,
+    sha256: Cow::Borrowed("5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53"),
+};
+/// Silero VAD v5 as TinyASR's repository publishes it (`models/silero_vad.onnx.gz`,
+/// MIT), the detector every TinyASR model runs; embedded in the executable
+/// at `resources/tinyasr/silero_vad.onnx.gz` and unpacked when the model loads.
+pub(super) const TINYASR_VAD: TinyAsrArtifact = TinyAsrArtifact {
+    filename: Cow::Borrowed("silero_vad.onnx.gz"),
+    revision: "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+    repository: "TelegramMessenger/TinyASR",
+    bytes: 1_936_861,
+    sha256: Cow::Borrowed("4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"),
 };
 // The National Library of Norway's NB-Whisper Medium (Apache-2.0), a
 // Whisper medium fine-tune for Norwegian: NbAiLab's own whisper.cpp Q5_0

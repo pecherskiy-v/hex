@@ -3207,7 +3207,7 @@ fn the_transcription_picker_asks_the_service_for_a_model() {
 
 #[test]
 fn choosing_the_selected_installed_but_unchecked_model_checks_it() {
-    use crate::transcription::models::{self, ModelRuntime};
+    use crate::transcription::models::{self, ModelRuntime, PinnedFile};
 
     let directory =
         std::env::temp_dir().join(format!("hex-picker-unchecked-{}", std::process::id()));

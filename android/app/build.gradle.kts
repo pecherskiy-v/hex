@@ -22,6 +22,80 @@ val prepareDictationSounds by tasks.registering(Sync::class) {
 }
 
 // Resolve the key relative to its private properties file, never to a checked-in path.
+// TinyASR (Settings › Dictation › Model on the phone) needs Silero VAD (MIT), which the repo keeps gzip-packed beside
+// the desktop's engine: resources/tinyasr/silero_vad.onnx.gz goes under assets/tinyasr/, read from the repository rather
+// than copied (as the sounds are). AGP's asset merge unpacks a .gz asset and drops the extension, so the APK carries
+// assets/tinyasr/silero_vad.onnx; TinyAsrModel pins both forms' checksums and copies the file beside the model on the
+// phone at the first load.
+val tinyAsrAssets = layout.buildDirectory.dir("generated/tinyasr/assets")
+val prepareTinyAsrVad by tasks.registering(Sync::class) {
+    from(rootProject.file("../resources/tinyasr")) { include("silero_vad.onnx.gz") }
+    into(tinyAsrAssets.map { it.dir("tinyasr") })
+}
+
+// TinyASR's engine is the tinyasr crate (crates/tinyasr, kept as upstream publishes it), built by cargo as a static
+// library for the phone with its C API, which CMake links into libhextiny.so (src/main/cpp/CMakeLists.txt) for arm64 only.
+// cargo is the stable toolchain rustup keeps for this Mac (HEX_CARGO names another), and the aarch64-linux-android target
+// must be installed in it beforehand (`rustup target add aarch64-linux-android`): nothing here downloads or installs
+// anything, and the native build stops with a sentence saying what is missing. Only the native build needs any of it —
+// the Kotlin, the resources and the unit tests (`:app:testDebugUnitTest`) run without these tasks — and the Rust panic
+// strategy is abort for it, as a static library linked into a C++ process takes no unwinding.
+// The crate is built from a copy under build/tinyasr-src, as a package of its own. In the repository itself it cannot be
+// built where it lies: it is in the workspace's exclude list, so cargo from the root refuses it (`cargo rustc -p tinyasr`:
+// "cannot specify features for packages outside of workspace"), and cargo run in its folder walks up to the repository's
+// root manifest, which excludes it, and stops ("current package believes it's in a workspace when it's not"). The copy's
+// Cargo.toml gets an empty [workspace] table appended, which makes it a root, and cargo builds it by --manifest-path,
+// offline: the crate has no dependencies, so nothing is fetched.
+val cargo = providers.environmentVariable("HEX_CARGO").orNull?.takeIf { it.isNotBlank() }?.let(::file)
+    ?: File(System.getProperty("user.home"), ".rustup/toolchains/stable-aarch64-apple-darwin/bin/cargo")
+// The rustc of that cargo's toolchain (rustup keeps the two side by side), for asking where its target's standard
+// library is: cargo has no --print of its own.
+val rustc = cargo.parentFile.resolve("rustc").takeIf { it.canExecute() } ?: file("rustc")
+val rustTarget = "aarch64-linux-android"
+val tinyasrCrate = rootProject.file("../crates/tinyasr")
+val tinyasrFiles = fileTree(tinyasrCrate) { include("src/**", "include/**", "Cargo.toml") }
+val tinyasrSource = layout.buildDirectory.dir("tinyasr-src")
+val tinyasrManifest = tinyasrSource.map { it.file("Cargo.toml") }
+val tinyasrTargetDir = layout.buildDirectory.dir("tinyasr")
+val tinyasrStaticLib = tinyasrTargetDir.map { it.file("$rustTarget/release/libtinyasr.a") }
+val copyTinyAsr by tasks.registering(Sync::class) {
+    group = "native"
+    description = "Copies the tinyasr crate into build/tinyasr-src as a package of its own, outside the repository's workspace"
+    from(tinyasrFiles)
+    into(tinyasrSource)
+    doLast {
+        // A root of its own: cargo would otherwise take the copy for a member of the repository's workspace, which excludes it.
+        tinyasrManifest.get().asFile.appendText("\n[workspace]\n")
+    }
+}
+val buildTinyAsr by tasks.registering(Exec::class) {
+    group = "native"
+    description = "Builds the tinyasr crate with cargo as a static library for $rustTarget (libhextiny.so links it)"
+    dependsOn(copyTinyAsr)
+    inputs.dir(tinyasrSource)
+    inputs.property("target", rustTarget)
+    outputs.file(tinyasrStaticLib)
+    doFirst {
+        check(cargo.isFile && cargo.canExecute()) {
+            "cargo not found at $cargo: libhextiny.so (TinyASR) needs the Rust toolchain. Set HEX_CARGO to a cargo binary."
+        }
+        // Where rustc keeps the target's standard library; an uninstalled target has none, and cargo would stop on a
+        // sentence of its own about it — this one says what to do.
+        val asked = ProcessBuilder(rustc.absolutePath, "--print", "target-libdir", "--target", rustTarget).redirectErrorStream(true).start()
+        val libdir = asked.inputStream.bufferedReader().readText().trim()
+        check(asked.waitFor() == 0 && File(libdir).isDirectory) {
+            "The Rust target $rustTarget is not installed for $cargo (no library at $libdir): run `rustup target add $rustTarget`. " +
+                "Nothing in this build installs it."
+        }
+    }
+    environment("CARGO_PROFILE_RELEASE_PANIC", "abort")
+    // cargo runs the rustc it finds on the PATH: the toolchain's, beside it (rustup's proxies would add it; this path isn't one).
+    environment("PATH", "${cargo.parentFile}${File.pathSeparator}${System.getenv("PATH")}")
+    commandLine(cargo.path, "rustc", "--offline", "--release", "--features", "c-api", "--crate-type", "staticlib",
+        "--target", rustTarget, "--target-dir", tinyasrTargetDir.get().asFile.absolutePath,
+        "--manifest-path", tinyasrManifest.get().asFile.absolutePath)
+}
+
 val uploadProperties = providers.environmentVariable("HEX_ANDROID_KEYSTORE_PROPERTIES").orNull
     ?.let(::file) ?: File(System.getProperty("user.home"), ".config/hex-android/keystore.properties")
 val upload = Properties().apply {
@@ -98,8 +172,10 @@ android {
             // hexspeech: whisper.cpp (Settings › Dictation's Fluid Speech Pro, GigaAM and Whisper models run from
             // Kotlin; Whisper's own models decode here). hexenglish: Parakeet through transcribe.cpp, for the English
             // models upstream Hex picks for the phone (Labs › Dictation › Faster English) — built only when asked for
-            // by name, loaded only when such a model is chosen.
-            targets += listOf("hexspeech", "hexenglish")
+            // by name, loaded only when such a model is chosen. hextiny: the tinyasr crate's C API (buildTinyAsr builds
+            // the static library first), loaded only while TinyASR is the model chosen.
+            arguments += listOf("-DTINYASR_STATIC_LIB=${tinyasrStaticLib.get().asFile}", "-DTINYASR_INCLUDE=${tinyasrCrate}/include")
+            targets += listOf("hexspeech", "hexenglish", "hextiny")
         }
     }
     externalNativeBuild.cmake {
@@ -152,6 +228,7 @@ android {
     // Labs › Dictation sounds hands SoundPool each sound through openFd too.
     androidResources { noCompress += listOf("hextm", "valid", "capitals", "spellings", "wav") }
     sourceSets["main"].assets.srcDir(soundAssets)
+    sourceSets["main"].assets.srcDir(tinyAsrAssets)
     // The strip's own tests draw it as the phone would: Robolectric runs the view code against the app's
     // real resources, where a plain unit test can neither lay a view out nor ask what it shows.
     testOptions { unitTests { isIncludeAndroidResources = true } }
@@ -219,7 +296,9 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(prepareDictationSounds, verifyInter, verifyTypingModels) }
+tasks.named("preBuild").configure { dependsOn(prepareDictationSounds, prepareTinyAsrVad, verifyInter, verifyTypingModels) }
+// Only CMake needs tinyasr's static library: its configure and build tasks wait for cargo's, nothing else does.
+tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("buildCMake") }.configureEach { dependsOn(buildTinyAsr) }
 // Every native library the APK ships — Hex's own libhexspeech, onnxruntime's and AndroidX's prebuilt ones — gets the
 // check Hex's libraries get when they are built (src/main/cpp/check-imports.cmake): no call that starts, replaces or
 // traces a process or loads a shared object, and nothing exported but JNI entry points.
