@@ -163,7 +163,7 @@ android {
         // The anomalyco/hex release this build's code carries: what Home names as the base of Hex RU and
         // Settings › Приватность checks GitHub for a newer one of. Update it when merging with
         // github.com/anomalyco/hex.
-        buildConfigField("String", "UPSTREAM_VERSION", "\"0.2.3\"")
+        buildConfigField("String", "UPSTREAM_VERSION", "\"0.2.4\"")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
         ndk { abiFilters += "arm64-v8a" }

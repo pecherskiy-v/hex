@@ -89,6 +89,10 @@ pub(super) struct Capabilities {
     /// Hex links its own `hex` onto PATH: General's Control with an agent
     /// installs the link and its sheet has a Command-line tool row (macOS).
     pub(super) cli_link: bool,
+    /// ScreenCaptureKit encoding, independent audio sources and movie delivery actions.
+    pub(super) recording_options: bool,
+    /// Remote dictation can capture the frontmost window without a picker.
+    pub(super) remote_screenshot: bool,
 }
 
 impl Capabilities {
@@ -115,6 +119,8 @@ impl Capabilities {
         meeting_import: false,
         airpods_direct_capture: true,
         cli_link: false,
+        recording_options: false,
+        remote_screenshot: true,
     };
 
     pub(super) const MACOS: Self = Self {
@@ -140,6 +146,8 @@ impl Capabilities {
         meeting_import: true,
         airpods_direct_capture: false,
         cli_link: true,
+        recording_options: true,
+        remote_screenshot: cfg!(hex_capture),
     };
 
     pub(super) const WINDOWS: Self = Self {
@@ -165,6 +173,8 @@ impl Capabilities {
         meeting_import: false,
         airpods_direct_capture: false,
         cli_link: false,
+        recording_options: false,
+        remote_screenshot: true,
     };
 
     /// This OS's capabilities, with the rows its window host decides.
@@ -271,7 +281,7 @@ impl NotesAvailability {
     }
 }
 
-/// What the Scrawl pane shows (the `capture` experiment).
+/// What the Annotate pane shows.
 #[cfg(hex_capture)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct ScrawlView {
@@ -301,7 +311,7 @@ impl ScrawlView {
     }
 }
 
-/// What the Scrawl pane asks the host for.
+/// What the Annotate pane asks the host for.
 #[cfg(hex_capture)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ScrawlRequest {
@@ -366,6 +376,10 @@ pub(super) struct PlatformState {
     /// input-method protocol (GNOME, KDE), or macOS hasn't added Hex's
     /// input method. Its card says so. Fixtures keep it false.
     pub(super) live_typing_unsupported: bool,
+    /// This Linux desktop cannot silently capture a focused window, so the
+    /// remote Screenshot row shows its supported-desktops note. Fixtures keep
+    /// it false.
+    pub(super) remote_screenshot_unsupported: bool,
     /// This Wayland compositor offers `xx-hotkey-v1`, so Labs › Compositor
     /// shortcuts can bind there (Hyprland 0.57+). Fixtures keep it false.
     pub(super) compositor_hotkeys: bool,
@@ -406,8 +420,7 @@ pub(super) struct PlatformState {
     /// The dictation event log the Activity pane reads (`live.ndjson`);
     /// `None` where the host keeps none.
     pub(super) activity_log: Option<std::path::PathBuf>,
-    /// The Scrawl pane, while the `capture` experiment is on; `None` hides
-    /// it.
+    /// The Annotate and Capture panes' host state; `None` hides them.
     #[cfg(hex_capture)]
     pub(super) scrawl: Option<ScrawlView>,
 }
@@ -479,6 +492,7 @@ impl PlatformState {
             paste: None,
             clipboard_unrestorable: false,
             live_typing_unsupported: false,
+            remote_screenshot_unsupported: false,
             compositor_hotkeys: false,
             preview: false,
             developer: false,
@@ -810,7 +824,7 @@ pub(super) trait NativeHost {
 pub(super) enum PlatformHost {
     /// Linux and Windows: their runtimes own everything but the practice
     /// dictation, which the window reads from the listener's event log. On
-    /// Linux the dictation host runs in this process, so Scrawl and the
+    /// Linux the dictation host runs in this process, so Annotate and the
     /// Voice Filter are asked of it directly.
     Local(super::practice::LocalPractice),
     /// Scenes and tests: requests are recorded, never performed.
@@ -1045,6 +1059,12 @@ const DIFFERENCES: &[(&str, Difference)] = &[
         ),
     ),
     (
+        "recording_options",
+        Difference::Pending(
+            "Windows and Linux record with fixed backend settings and save directly to a folder",
+        ),
+    ),
+    (
         "cli_link",
         Difference::OsPattern(
             "hex stays inside Hex.app on macOS; the Linux and Windows installers put it on PATH",
@@ -1055,7 +1075,7 @@ const DIFFERENCES: &[(&str, Difference)] = &[
 impl Capabilities {
     /// Every capability by name. Destructuring makes a new capability a
     /// compile error here until it is named.
-    pub(super) fn fields(self) -> [(&'static str, bool); 21] {
+    pub(super) fn fields(self) -> [(&'static str, bool); 23] {
         let Self {
             os: _,
             meetings,
@@ -1079,6 +1099,8 @@ impl Capabilities {
             meeting_import,
             airpods_direct_capture,
             cli_link,
+            recording_options,
+            remote_screenshot,
         } = self;
         [
             ("meetings", meetings),
@@ -1102,6 +1124,8 @@ impl Capabilities {
             ("meeting_import", meeting_import),
             ("airpods_direct_capture", airpods_direct_capture),
             ("cli_link", cli_link),
+            ("recording_options", recording_options),
+            ("remote_screenshot", remote_screenshot),
         ]
     }
 }

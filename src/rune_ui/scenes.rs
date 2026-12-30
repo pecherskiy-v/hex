@@ -7,11 +7,16 @@ mod base_fixtures;
 #[cfg(hex_live_knobs)]
 mod knobs_preview;
 mod lab_fixtures;
+mod refined_nav;
 pub(super) use self::base_fixtures::{fixture, mac_fixture, portal_fixture};
 use find_popover::sidebar::scene as sidebar_search;
 use lab_fixtures::{auto_languages, backup_microphone_lab, labs_with_some_on};
 use lab_fixtures::{settings_current, settings_ready, settings_window};
 use onboarding_kit::scenes::{FirstRun, first_run, mac_first_run};
+
+mod calls_scene;
+mod fork_scenes;
+use calls_scene::{CALLS_NOW_MS, calls_fixture};
 
 /// A named starting state for `--scene`.
 pub(super) type Scene = (&'static str, fn(&mut Ui));
@@ -35,34 +40,11 @@ pub(super) const SCENES: &[Scene] = &[
         poll(ui, 0.0, &mut Tx::default());
     }),
     ("portal", |ui| *ui = portal_fixture()),
-    ("network-server-settings", |ui| {
-        *ui = portal_fixture();
-        ui.settings.labs.network_server = true;
-        ui.settings.transcription = crate::transcription::models::TranscriptionSelection {
-            model: TranscriptionModelId::NetworkServer,
-            language: "ru".into(),
-        };
-        ui.settings.network_asr = crate::transcription::network_asr::Settings {
-            url: "http://127.0.0.1:18900".into(),
-            api_key: "fixture-api-key".into(),
-            ..Default::default()
-        };
-    }),
-    ("portal-mouse", |ui| {
-        *ui = portal_fixture();
-        ui.settings.dictation_hotkey = HotkeyBinding {
-            modifiers: Default::default(),
-            key: crate::app_settings::HotkeyKey::mouse(3),
-        };
-        if let Some(view) = &mut ui.view {
-            view.listener.shortcuts =
-                DesktopShortcuts::Portal(vec![crate::desktop::host::DesktopGrantedShortcut {
-                    name: "Dictation".into(),
-                    trigger: None,
-                    unconfirmed: false,
-                }]);
-        }
-    }),
+    (
+        "network-server-settings",
+        fork_scenes::network_server_settings,
+    ),
+    ("portal-mouse", fork_scenes::portal_mouse),
     ("commands", |ui| *ui = fixture(DesktopShortcuts::Commands)),
     ("disabled", |ui| {
         *ui = portal_fixture();
@@ -155,22 +137,24 @@ pub(super) const SCENES: &[Scene] = &[
     #[cfg(hex_capture)]
     ("captures", |ui| {
         *ui = portal_fixture();
+        ui.settings.labs.capture = true;
+        ui.settings.screenshots.intro_seen = true;
         ui.settings.capture.enabled = true;
-        ui.settings.labs.screenshots = true;
         ui.platform.scrawl = Some(platform::ScrawlView::preview());
         ui.captures = captures::CapturesPane::fixture();
-        ui.pane = Pane::Annotate;
+        ui.pane = Pane::Capture;
     }),
     #[cfg(hex_capture)]
     ("captures-empty", |ui| {
         *ui = portal_fixture();
+        ui.settings.labs.capture = true;
+        ui.settings.screenshots.intro_seen = true;
         ui.settings.capture.enabled = true;
-        ui.settings.labs.screenshots = true;
         ui.platform.scrawl = Some(platform::ScrawlView::preview());
         ui.captures = captures::CapturesPane::fixture_empty();
-        ui.pane = Pane::Annotate;
+        ui.pane = Pane::Capture;
     }),
-    // Annotate's default Annotations tab (without Labs › Screenshots).
+    // Annotate's settings with capture history fixtures loaded.
     #[cfg(hex_capture)]
     ("mac-annotate", |ui| {
         *ui = mac_fixture();
@@ -184,29 +168,21 @@ pub(super) const SCENES: &[Scene] = &[
         ui.history = history::HistoryPane::fixture_empty();
         ui.pane = Pane::History;
     }),
-    // The Paste Last picker's History (macOS): dictations, annotations, screenshots
-    // and recordings in one History, with its type filter, its search, and
-    // its empty states. The unified pane has no golden: it exists only in
-    // macOS builds, and goldens render on Linux.
-    #[cfg(all(target_os = "macos", hex_capture))]
+    // Dictations, annotations, screenshots and recordings in one History.
+    #[cfg(hex_capture)]
     ("mac-history", |ui| {
         unified_history(ui);
         // The words a deliberate cancel kept: History-only, never pasted.
         ui.history.entries[2].cancelled = true;
     }),
-    #[cfg(all(target_os = "macos", hex_capture))]
+    #[cfg(hex_capture)]
     ("mac-history-filtered", |ui| {
         unified_history(ui);
         ui.history
             .unified
             .set_filter(history::unified::Filter::Annotations);
     }),
-    #[cfg(all(target_os = "macos", hex_capture))]
-    ("mac-history-types", |ui| {
-        unified_history(ui);
-        ui.open = Some(Menu::Pick("history-type"));
-    }),
-    #[cfg(all(target_os = "macos", hex_capture))]
+    #[cfg(hex_capture)]
     ("mac-history-capture", |ui| {
         unified_history(ui);
         ui.history.selected = None;
@@ -254,7 +230,7 @@ pub(super) const SCENES: &[Scene] = &[
         *ui = mac_fixture();
         ui.paste_preview = paste_picker::Preview::empty();
     }),
-    #[cfg(all(target_os = "macos", hex_capture))]
+    #[cfg(hex_capture)]
     ("mac-history-empty", |ui| {
         unified_history(ui);
         ui.history.entries.clear();
@@ -262,7 +238,7 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // A search with matches, as the store and the captures' own words
     // answer it.
-    #[cfg(all(target_os = "macos", hex_capture))]
+    #[cfg(hex_capture)]
     ("mac-history-search", |ui| {
         unified_history(ui);
         ui.history.search = rune::TextEdit::new("deploy".to_string());
@@ -274,7 +250,7 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // A search with nothing to show: the list keeps its field and says so,
     // and no card stays open.
-    #[cfg(all(target_os = "macos", hex_capture))]
+    #[cfg(hex_capture)]
     ("mac-history-search-empty", |ui| {
         unified_history(ui);
         ui.history.search = rune::TextEdit::new("quarterly budget".to_string());
@@ -336,22 +312,7 @@ pub(super) const SCENES: &[Scene] = &[
             .enabled = false;
         ui.pane = Pane::Modes;
     }),
-    ("modes-ollama", |ui| {
-        *ui = portal_fixture();
-        modes::fixture(ui);
-        ui.settings.labs.local_rewrite = true;
-        ui.settings.labs.modes_editor = true;
-        let processing = &mut ui.settings.dictation_processing;
-        processing.rewrite.provider = crate::app_settings::RewriteProvider::Local;
-        // Chat keeps the OpenCode key its fixture names; Ollama rewrites with
-        // the default model for it, as the picker shows.
-        processing.modes[0].post_processing.local_model = None;
-        ui.local_rewrite = super::local_rewrite::LocalRewrite::fixture(
-            &processing.rewrite.local_base_url,
-            &["ministral-3:3b", "qwen3:4b"],
-        );
-        ui.pane = Pane::Modes;
-    }),
+    ("modes-ollama", fork_scenes::modes_ollama),
     ("modes-global", |ui| {
         *ui = portal_fixture();
         modes::fixture(ui);
@@ -533,6 +494,16 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // Labs › New settings window: the same settings grouped by job.
     ("mac-settings-rows", settings_window),
+    ("mac-shortcuts", |ui| lab_fixtures::shortcuts(ui, "")),
+    ("mac-shortcuts-filtered", |ui| {
+        lab_fixtures::shortcuts(ui, "Esc")
+    }),
+    ("mac-settings-rows-reset", |ui| {
+        settings_window(ui);
+        ui.settings.shortcut_mode = crate::dictation::ShortcutMode::Toggle;
+        ui.settings.cancel_hotkey = HotkeyBinding::paste_last_default();
+        ui.settings.paste_last_hotkey = None;
+    }),
     // Local Knobs preview: `mac-settings-rows` with fixture Capture
     // (Screenshots and Annotate) available in the sidebar.
     #[cfg(hex_live_knobs)]
@@ -1054,7 +1025,7 @@ pub(super) const SCENES: &[Scene] = &[
     #[cfg(hex_capture)]
     ("mac-scrawl-open", |ui| {
         scrawl_fixture(ui, true, |_| {});
-        ui.advanced.push(Pane::Annotate);
+        ui.capture_folds.how_it_works = true;
         ui.settings.labs.annotate_replay = true;
     }),
     #[cfg(hex_capture)]
@@ -1136,6 +1107,10 @@ pub(super) const SCENES: &[Scene] = &[
         ui.pane = Pane::HudLab;
     }),
     ("mac-labs", labs_with_some_on),
+    ("mac-labs-refined", refined_nav::labs),
+    ("mac-labs-refined-enabled", refined_nav::labs_enabled),
+    ("meetings-refined", refined_nav::meetings),
+    ("meetings-settings-refined", refined_nav::meetings_settings),
     // Where hex://labs/live-text lands: its group's chip.
     ("mac-labs-link", |ui| {
         *ui = mac_fixture();
@@ -1164,10 +1139,53 @@ pub(super) const SCENES: &[Scene] = &[
     ("mac-screenshots", labs::screenshots::scene),
     #[cfg(all(target_os = "macos", hex_capture))]
     ("mac-capture-annotate", labs::screenshots::annotate_scene),
+    // Unified Capture settings with every fold resting closed, then open.
+    #[cfg(all(target_os = "macos", hex_capture))]
+    ("mac-capture", |ui| capture_fixture(ui, false)),
+    #[cfg(all(target_os = "macos", hex_capture))]
+    ("mac-capture-expanded", |ui| capture_fixture(ui, true)),
+    #[cfg(all(target_os = "macos", hex_capture))]
+    ("mac-capture-intro", |ui| capture::intro::scene(ui, false)),
+    #[cfg(all(target_os = "macos", hex_capture))]
+    ("mac-capture-intro-v2", |ui| capture::intro::scene(ui, true)),
+    #[cfg(hex_capture)]
+    ("linux-capture-intro", |ui| {
+        capture::intro::scene_portable(ui, platform::Os::Linux)
+    }),
+    ("mac-picker-console", |ui| {
+        *ui = mac_fixture();
+        picker::remote::fixture(ui);
+        ui.open_modal(Modal::RemoteDictation);
+    }),
+    ("mac-picker-console-device", |ui| {
+        *ui = mac_fixture();
+        picker::remote::fixture_device(ui);
+        ui.open_modal(Modal::RemoteDictation);
+    }),
+    ("mac-general-console", |ui| {
+        *ui = mac_fixture();
+        picker::remote::fixture(ui);
+    }),
+    ("linux-picker-console", |ui| {
+        *ui = portal_fixture();
+        picker::remote::fixture(ui);
+        ui.open_modal(Modal::RemoteDictation);
+    }),
+    ("mac-picker-remote-custom", |ui| {
+        *ui = mac_fixture();
+        picker::remote::fixture_custom(ui);
+        ui.open_modal(Modal::RemoteDictation);
+    }),
+    (
+        "mac-picker-remote-opencode-remote",
+        picker::remote::fixture_opencode_remote_scene,
+    ),
+    // Labs › Screenshots' card while on (macOS only: elsewhere the lab has
+    // no row).
     ("mac-labs-screenshots", |ui| {
         labs_with_some_on(ui);
-        ui.settings.labs.screenshots = true;
-        ui.lab_store.group = Some(crate::labs::Feature::Screenshots.group());
+        ui.settings.labs.capture = true;
+        ui.lab_store.group = Some(crate::labs::Group::Annotate);
     }),
     ("mac-translate-missing", |ui| {
         *ui = mac_fixture();
@@ -1246,6 +1264,14 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // Labs on Windows and Linux: only their OS's labs, groups holding a
     // lab that's on open.
+    #[cfg(hex_capture)]
+    ("windows-labs-recording", |ui| {
+        recording_fixture(ui, platform::Capabilities::WINDOWS)
+    }),
+    #[cfg(hex_capture)]
+    ("linux-labs-recording", |ui| {
+        recording_fixture(ui, platform::Capabilities::LINUX)
+    }),
     ("windows-labs", |ui| {
         *ui = fixture(DesktopShortcuts::Registered);
         ui.platform = platform::PlatformState::preview(platform::Capabilities::WINDOWS);
@@ -1346,6 +1372,22 @@ pub(super) const SCENES: &[Scene] = &[
     }),
 ];
 
+/// Unified Capture settings with every fold resting closed, or all open.
+#[cfg(all(target_os = "macos", hex_capture))]
+fn capture_fixture(ui: &mut Ui, expanded: bool) {
+    *ui = mac_fixture();
+    ui.platform.scrawl = Some(platform::ScrawlView::preview());
+    ui.settings.labs.capture = true;
+    ui.settings.screenshots.intro_seen = true;
+    ui.settings.capture.enabled = true;
+    ui.pane = Pane::Capture;
+    if expanded {
+        ui.capture_folds.direct_shortcuts = true;
+        ui.capture_folds.picker_window = true;
+        ui.capture_folds.how_it_works = true;
+    }
+}
+
 /// The Annotate pane with captures `enabled`, a 3-day video retention, and
 /// `adjust` applied to what the host shows.
 #[cfg(hex_capture)]
@@ -1356,55 +1398,20 @@ fn scrawl_fixture(ui: &mut Ui, enabled: bool, adjust: fn(&mut platform::ScrawlVi
     let mut view = platform::ScrawlView::preview();
     adjust(&mut view);
     ui.platform.scrawl = Some(view);
-    ui.captures.view = scrawl::View::Settings;
     ui.pane = Pane::Annotate;
 }
 
-/// The Paste Last picker's History (macOS): the mixed History over fixture
-/// dictations and captures, as the pane draws it.
-#[cfg(all(target_os = "macos", hex_capture))]
+/// The mixed History over fixture dictations and captures, as the pane draws it.
+#[cfg(hex_capture)]
 fn unified_history(ui: &mut Ui) {
     *ui = mac_fixture();
+    ui.settings.labs.capture = true;
     ui.settings.capture.enabled = true;
-    ui.settings.labs.screenshots = true;
     ui.history = history::HistoryPane::fixture();
     ui.history.unified.enabled = true;
     ui.history.reload(ui.settings.labs.history_stats);
     ui.captures = captures::CapturesPane::fixture();
     ui.pane = Pane::History;
-}
-
-/// Saturday, 21 November 2026, 12:00 UTC: the Calls fixtures' now.
-const CALLS_NOW_MS: i64 = 1_795_262_400_000;
-
-/// Calls Hex saw: Slack and Zoom with their catalog icons, Google Meet's
-/// website, and one other website.
-fn calls_fixture(ui: &mut Ui, open: bool) {
-    use crate::meeting::seen_calls::SeenCall;
-    let hour = 60 * 60 * 1000;
-    let seen = |key: &str, label: &str, application: Option<&str>, ago: i64| SeenCall {
-        key: key.into(),
-        label: label.into(),
-        application: application.map(Into::into),
-        last_seen_ms: CALLS_NOW_MS - ago * hour,
-    };
-    modes::fixture_call_catalog(ui);
-    calls::fixture(
-        ui,
-        vec![
-            seen(
-                "com.tinyspeck.slackmacgap",
-                "Slack huddles",
-                Some("com.tinyspeck.slackmacgap"),
-                2,
-            ),
-            seen("us.zoom.xos", "Zoom", Some("us.zoom.xos"), 26),
-            seen("meet.google.com", "Google Meet", None, 50),
-            seen("calls.example.org", "calls.example.org", None, 24 * 9),
-        ],
-        CALLS_NOW_MS,
-        open,
-    );
 }
 
 pub(super) fn staged_update(hold: Option<sidebar_update::MeetingHold>) -> Ui {
@@ -1431,8 +1438,7 @@ pub(super) fn staged_update(hold: Option<sidebar_update::MeetingHold>) -> Ui {
     ui
 }
 
-/// Meetings › Settings with Summaries set to OpenCode, a model saved, and
-/// `models` as the OpenCode catalog.
+/// Meetings › Settings with Summaries set to OpenCode, a model saved, and the catalog.
 fn summary_model_scene(ui: &mut Ui, models: models::Models) {
     *ui = mac_fixture();
     ui.settings.meetings.summaries = crate::app_settings::MeetingSummaries::OpenCode;
@@ -1460,4 +1466,26 @@ fn listening(message: Option<&'static str>, held: HotkeyModifiers) -> Capture {
         message,
         held,
     }
+}
+
+/// Filter to one independent Lab; a replay can press Start and Stop without
+/// touching the real listener, microphone, display, or output folder.
+#[cfg(hex_capture)]
+fn recording_fixture(ui: &mut Ui, caps: platform::Capabilities) {
+    *ui = fixture(DesktopShortcuts::Registered);
+    ui.platform = platform::PlatformState::preview(caps);
+    ui.host = platform::PlatformHost::Fixture(Vec::new());
+    ui.settings.labs.capture = true;
+    ui.settings.capture.enabled = false;
+    ui.settings.screenshots.record_hotkey = None;
+    ui.settings.screenshots.folder = Some(
+        if caps.os == platform::Os::Windows {
+            r"C:\Videos\Hex"
+        } else {
+            "/home/demo/Videos/Hex"
+        }
+        .into(),
+    );
+    ui.labs_open = true;
+    ui.lab_store.search = rune::TextEdit::new("screen recording".to_owned());
 }

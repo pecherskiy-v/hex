@@ -26,15 +26,13 @@ impl Drop for RestoreLanguage {
     }
 }
 
-/// Shows `pane` as a result would, its settings view included.
+/// Shows `pane` as a result would.
 fn show(rt: &mut Runtime<Ui>, pane: Pane) {
     rt.update(move |ui, tx| {
+        ui.close_modal();
         ui.select_pane(pane, tx);
-        match pane {
-            Pane::Meetings => meetings::select_view(ui, meetings::View::Settings, tx),
-            #[cfg(hex_capture)]
-            Pane::Annotate => scrawl::select_view(ui, scrawl::View::Settings, tx),
-            _ => {}
+        if pane == Pane::Meetings {
+            meetings::select_view(ui, meetings::View::Settings, tx);
         }
     });
     rt.settle_all();
@@ -192,6 +190,57 @@ fn indexed_settings_focus_their_own_control_without_saving() {
 
 fn top(all: &[Entry], query: &str) -> Option<Link> {
     rank(all, query).first().map(|e| e.link)
+}
+
+#[cfg(all(target_os = "macos", hex_capture))]
+#[test]
+fn capture_shortcuts_focus_their_own_recorders_without_editing() {
+    let mut rt = runtime("mac-screenshots");
+    rt.state.settings.labs.capture = true;
+    rt.invalidate();
+    rt.settle_all();
+    rt.frame(0.0);
+    let before = rt.state.settings.clone();
+    let all = entries(&rt.state);
+    for (title, key, recorder, alias) in [
+        (
+            "Open capture toolbar",
+            "screenshot-shortcut",
+            "screenshot-hotkey",
+            "screenshot",
+        ),
+        (
+            "Capture area",
+            "screenshot-area-shortcut",
+            "screenshot-area-hotkey",
+            "region hotkey",
+        ),
+    ] {
+        let link = Link::Setting(Pane::Capture, key);
+        assert_eq!(top(&all, title), Some(link));
+        let entry = all.iter().find(|entry| entry.link == link).unwrap();
+        assert_eq!(entry.section, Some(tr("Shortcuts")));
+        assert!(rank::hit(entry, alias).is_some());
+        rt.update(move |ui, tx| assert!(reveal(ui, tx, link)));
+        rt.settle_all();
+        rt.frame(0.0);
+        assert!(focus(&rt).unwrap_or_default().ends_with(recorder));
+        assert!(rt.state.capture == settings::Capture::Idle);
+        assert!(rt.state.settings == before);
+    }
+}
+
+#[cfg(all(target_os = "macos", hex_capture))]
+#[test]
+fn searching_capture_setting_dismisses_intro() {
+    let mut rt = runtime("mac-capture-intro");
+    assert!(crate::rune_ui::capture::intro_shown(&rt.state));
+    let link = Link::Setting(Pane::Capture, "screenshot-shortcut");
+    rt.update(|ui, tx| assert!(reveal(ui, tx, link)));
+    rt.settle_all();
+    rt.frame(0.0);
+    assert!(rt.state.settings.screenshots.intro_seen);
+    assert!(rt.find("screenshot-shortcut").is_some());
 }
 
 #[test]
@@ -444,6 +493,41 @@ fn a_sidebar_result_opens_its_row_and_the_results_stay() {
     assert_eq!(landing(&rt.state), Some("vocabulary"));
     assert!(rt.state.settings == before);
     assert_eq!(rt.state.saved, 0);
+}
+
+#[test]
+fn sidebar_shortcut_results_follow_visibility_and_reveal_the_unfiltered_row() {
+    use crate::labs::Feature;
+
+    let mut rt = sidebar_runtime();
+    assert!(catalog::shortcut_hits(&rt.state, "⇧").is_empty());
+    rt.update(|ui, _| {
+        Feature::KeyboardShortcuts.set(&mut ui.settings, true);
+        ui.shortcuts.replace_text("xylophone");
+    });
+    let before = rt.state.settings.clone();
+    let query = "⌘K";
+    let hits = catalog::shortcut_hits(&rt.state, query);
+    let Link::Setting(Pane::Shortcuts, key) = hits[0].link else {
+        panic!("a shortcut result must lead to its own row");
+    };
+    assert!(catalog::shortcut_hits(&rt.state, "").is_empty());
+    send(&mut rt, Key::Command('f'));
+    send(&mut rt, Key::Text(query.into()));
+    send(&mut rt, Key::Enter);
+    assert_eq!(rt.state.pane, Pane::Shortcuts);
+    assert!(rt.state.shortcuts.text.is_empty());
+    assert!(rt.find(key).is_some());
+    assert_eq!(landing(&rt.state), Some(key));
+    assert!(sidebar::active(&rt.state));
+    assert!(rt.state.settings == before);
+    assert_eq!(rt.state.saved, 0);
+
+    let _stable = crate::dev_build::pretend_stable();
+    assert!(catalog::shortcut_hits(&rt.state, query).is_empty());
+    rt.update(move |ui, tx| {
+        assert!(!reveal(ui, tx, Link::Setting(Pane::Shortcuts, key)));
+    });
 }
 
 #[test]

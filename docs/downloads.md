@@ -9,8 +9,8 @@ anoma.ly/release/hex/                      the Anomaly release service (docs/rel
                                            hex-setup-<v>-windows-<arch>.exe,
                                            hex-<v>-linux-<x64|arm64>{,.deb,.rpm}
 anoma.ly/hex                               the one site: platform-aware download (Worker hex-production-site)
-├── download/<target>                      302 to anoma.ly/release/hex/desktop/stable/<target> once stable.json
-│                                          exists, else to .../dev/<target> (the newest dev build)
+├── download/<target>                      302 to anoma.ly/release/hex/desktop/stable/<target> unless stable.json
+│                                          answers 404, then to .../dev/<target> (the newest dev build)
 ├── install-linux.sh, install-windows.ps1  installers (copied from .github/release/ at the site build)
 └── files/…                                the one owner of every release file (same Worker)
     ├── install-linux.sh, install-windows.ps1, appcast.xml  built and served with the site
@@ -97,6 +97,13 @@ managed network:
   evaluated, so Hex passes over it to the next HTTP or HTTPS proxy in the list
   (#1235), and a PAC-only network needs `HTTPS_PROXY`. Linux: the environment only. A proxy that
   needs a sign-in (NTLM, Kerberos) fails with "the proxy needs a sign-in".
+  On Windows, Labs › Sign in to proxies with Windows (`labs.windows_proxy_sign_in`,
+  off by default, #4131) answers an HTTP proxy's 407 that offers `Negotiate`
+  or `NTLM` with the signed-in user's sign-in through SSPI (Kerberos or NTLM,
+  as Windows picks; `src/net/proxy_sign_in.rs`) and retries the CONNECT. It
+  asks first and signs in only when challenged, only to the proxy (never the
+  destination), keeps and logs no token, and leaves TLS checks unchanged. An
+  HTTPS proxy or a proxy URL with its own user name is handled as before.
 - TLS: the platform's own (SChannel, Security.framework, OpenSSL) with the
   system's trusted roots, so a TLS-inspecting firewall whose root certificate
   IT installed is trusted. A missing root shows as "the certificate isn't

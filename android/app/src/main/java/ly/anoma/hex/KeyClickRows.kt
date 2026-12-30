@@ -18,13 +18,20 @@ import ly.anoma.hex.keyboard.KeyClicks
 import ly.anoma.hex.keyboard.KeyLooks
 import ly.anoma.hex.typing.TypingPreferences
 
-/** Labs › Keyboard › Key click volume (#3005), inside the Keyboard group's card: the toggle and, while it is on, a
- * 5–100% slider that clicks at the level shown as it moves — in the click's own set, as the keys play it. This Hex's
- * click settings sit under it in the same block and nowhere else, whatever the toggle says: the set the keys click in
- * (Щелчок and its own sets, their page one tap away), and whether a phone in vibrate mode still clicks. */
+/** Labs › Keyboard › Silent keys (#4357) and Key click volume (#3005), inside the Keyboard group's card. Silent keys
+ * mutes the key click; while it is on, the rest has nothing to set and is hidden (its choices are kept). Key click
+ * volume is the toggle and, while it is on, a 5–100% slider that clicks at the level shown as it moves — in the click's
+ * own set, as the keys play it. This Hex's click settings sit under it in the same block and nowhere else: the set the
+ * keys click in (Щелчок and its own sets, their page one tap away), and whether a phone in vibrate mode still clicks. */
 @Composable
 internal fun KeyClickRows(typing: TypingPreferences, revision: Int, soundOn: Boolean, openSounds: () -> Unit) {
     val context = LocalContext.current
+    val silent = remember(revision) { typing.silentKeys }
+    Toggle(stringResource(R.string.silent_keys), stringResource(R.string.silent_keys_detail), silent) {
+        typing.silentKeys = it
+    }
+    if (silent) return
+    Rule()
     val on = remember(revision) { typing.keyClickVolume }
     val set = remember(revision) { typing.clickSet }
     val inVibrate = remember(revision) { typing.soundInVibrate }

@@ -789,87 +789,125 @@ impl HotkeyBinding {
         binding
     }
 
-    /// Command-Shift-4, macOS's own area screenshot (Labs › Screenshots):
-    /// the "4" key's ANSI position, as macOS binds it on every layout.
+    /// Control-Option-Command plus an ANSI digit: the macOS capture shortcut
+    /// fresh settings start with. The "1".."7" key codes are their ANSI
+    /// positions, as macOS binds them on every layout.
+    fn screenshot_mac_default(code: u16, label: &str) -> Self {
+        Self {
+            modifiers: HotkeyModifiers {
+                control: Some(ModifierSide::Either),
+                option: Some(ModifierSide::Either),
+                command: Some(ModifierSide::Either),
+                ..Default::default()
+            },
+            key: Some(HotkeyKey {
+                code,
+                label: label.into(),
+            }),
+        }
+    }
+
+    /// The Mac Command-Shift legacy default, or Control-Shift off macOS.
+    fn screenshot_stable_chord(_code: u16, label: &str) -> Self {
+        #[cfg(target_os = "macos")]
+        let binding = Self {
+            modifiers: HotkeyModifiers {
+                command: Some(ModifierSide::Either),
+                shift: Some(ModifierSide::Either),
+                ..Default::default()
+            },
+            key: Some(HotkeyKey {
+                code: _code,
+                label: label.into(),
+            }),
+        };
+        #[cfg(not(target_os = "macos"))]
+        let binding = Self::chord(
+            HotkeyModifiers {
+                control: Some(ModifierSide::Either),
+                shift: Some(ModifierSide::Either),
+                ..Default::default()
+            },
+            &label.to_ascii_lowercase(),
+        );
+        binding
+    }
+
+    /// A macOS default for an optional capture shortcut; None off macOS.
+    fn screenshot_optional_default(code: u16, label: &str) -> Option<Self> {
+        if cfg!(target_os = "macos") {
+            Some(Self::screenshot_mac_default(code, label))
+        } else {
+            None
+        }
+    }
+
+    /// Open capture toolbar: Control-Option-Command-1 on macOS
+    /// (Control-Shift-4 elsewhere).
     pub fn screenshot_default() -> Self {
-        #[cfg(target_os = "macos")]
-        let binding = Self {
-            modifiers: HotkeyModifiers {
-                command: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            key: Some(HotkeyKey {
-                code: 21,
-                label: "4".into(),
-            }),
-        };
-        #[cfg(not(target_os = "macos"))]
-        let binding = Self::chord(
-            HotkeyModifiers {
-                control: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            "4",
-        );
-        binding
+        if cfg!(target_os = "macos") {
+            Self::screenshot_mac_default(18, "1")
+        } else {
+            Self::screenshot_stable_chord(21, "4")
+        }
     }
 
-    /// Command-Shift-5, macOS's own screenshot toolbar (Labs › Screenshots
-    /// records with it): the "5" key's ANSI position. Elsewhere
-    /// Control-Shift-5, though nothing records there.
+    /// The Mac Command-Shift toolbar default, used by the unified capture
+    /// bar's annotate chord and the portable defaults.
+    pub(crate) fn screenshot_stable_default() -> Self {
+        Self::screenshot_stable_chord(21, "4")
+    }
+
+    /// Screen recording: Control-Option-Command-7 on macOS
+    /// (Control-Shift-5 elsewhere).
     pub fn screenshot_record_default() -> Self {
-        #[cfg(target_os = "macos")]
-        let binding = Self {
-            modifiers: HotkeyModifiers {
-                command: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            key: Some(HotkeyKey {
-                code: 23,
-                label: "5".into(),
-            }),
-        };
-        #[cfg(not(target_os = "macos"))]
-        let binding = Self::chord(
-            HotkeyModifiers {
-                control: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            "5",
-        );
-        binding
+        if cfg!(target_os = "macos") {
+            Self::screenshot_mac_default(26, "7")
+        } else {
+            Self::screenshot_stable_chord(23, "5")
+        }
     }
 
-    /// Command-Shift-2, the key before macOS's own screenshot shortcuts
-    /// (Labs › Screenshots reads the text on screen instead): the "2" key's
-    /// ANSI position. Elsewhere Control-Shift-2, though nothing reads there.
+    /// The Mac Command-Shift recording default, kept for the portable
+    /// defaults.
+    pub(crate) fn screenshot_record_stable_default() -> Self {
+        Self::screenshot_stable_chord(23, "5")
+    }
+
+    /// Copy text: Control-Option-Command-3 on macOS (Control-Shift-2
+    /// elsewhere).
     pub fn screenshot_text_default() -> Self {
-        #[cfg(target_os = "macos")]
-        let binding = Self {
-            modifiers: HotkeyModifiers {
-                command: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            key: Some(HotkeyKey {
-                code: 19,
-                label: "2".into(),
-            }),
-        };
-        #[cfg(not(target_os = "macos"))]
-        let binding = Self::chord(
-            HotkeyModifiers {
-                control: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            "2",
-        );
-        binding
+        if cfg!(target_os = "macos") {
+            Self::screenshot_mac_default(20, "3")
+        } else {
+            Self::screenshot_stable_chord(19, "2")
+        }
+    }
+
+    /// The Mac Command-Shift copy-text default, kept for the portable
+    /// defaults.
+    pub(crate) fn screenshot_text_stable_default() -> Self {
+        Self::screenshot_stable_chord(19, "2")
+    }
+
+    /// Capture area: Control-Option-Command-2 on macOS.
+    pub fn screenshot_area_default() -> Option<Self> {
+        Self::screenshot_optional_default(19, "2")
+    }
+
+    /// Capture window: Control-Option-Command-4 on macOS.
+    pub fn screenshot_window_default() -> Option<Self> {
+        Self::screenshot_optional_default(21, "4")
+    }
+
+    /// Capture full screen: Control-Option-Command-5 on macOS.
+    pub fn screenshot_screen_default() -> Option<Self> {
+        Self::screenshot_optional_default(23, "5")
+    }
+
+    /// Screenshot history: Control-Option-Command-6 on macOS.
+    pub fn screenshot_history_default() -> Option<Self> {
+        Self::screenshot_optional_default(22, "6")
     }
 
     /// Escape, with no modifier.

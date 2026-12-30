@@ -161,6 +161,19 @@ impl std::fmt::Display for BackendFailure {
 
 impl std::error::Error for BackendFailure {}
 
+/// Whether a BindShortcuts reply with Response code 2 still granted
+/// shortcuts. xdg-desktop-portal-gnome 48.0 (Debian 13) leaves the response
+/// code unset after a successful grab and lists the bound shortcuts anyway;
+/// treating that as a failure closes the session and releases them (#4675).
+fn granted_despite_failure(method: &str, results: &Results) -> bool {
+    method == "BindShortcuts"
+        && results
+            .get("shortcuts")
+            .and_then(|shortcuts| shortcuts.try_clone().ok())
+            .and_then(|shortcuts| Vec::<(String, Results)>::try_from(shortcuts).ok())
+            .is_some_and(|shortcuts| !shortcuts.is_empty())
+}
+
 /// Whether `error` is the portal's backend failing, not a refusal.
 pub(crate) fn is_backend_failure(error: &color_eyre::eyre::Report) -> bool {
     error.downcast_ref::<BackendFailure>().is_some()
@@ -404,6 +417,12 @@ impl PortalBus {
                     return match code {
                         0 => Ok(results),
                         1 => Err(eyre!("the {interface} request {method} was dismissed")),
+                        2 if granted_despite_failure(method, &results) => {
+                            tracing::warn!(
+                                "the {interface} portal answered {method} with code 2 but granted shortcuts; keeping them"
+                            );
+                            Ok(results)
+                        }
                         _ => Err(color_eyre::eyre::Report::new(BackendFailure(format!(
                             "the {interface} portal could not complete {method}"
                         )))),
@@ -648,11 +667,13 @@ impl DesktopEntries {
             tracing::info!(entry = %entry.display(), "removed Hex's fallback desktop entry");
         } else if let Entry::File(current) = &current
             && managed(current)
-            && with_icon(current) != *current
         {
-            write_entry(&self.applications, &entry, &with_icon(current))
-                .wrap_err_with(|| format!("could not write {}", entry.display()))?;
-            tracing::info!(entry = %entry.display(), "named Hex's icon in its desktop entry");
+            let updated = with_kwin_screenshot(&with_icon(current));
+            if updated != *current {
+                write_entry(&self.applications, &entry, &updated)
+                    .wrap_err_with(|| format!("could not write {}", entry.display()))?;
+                tracing::info!(entry = %entry.display(), "updated Hex's managed desktop entry");
+            }
         }
         Ok(None)
     }
@@ -669,9 +690,16 @@ impl DesktopEntries {
         let Some(program) = crate::linux::login_item::program(&current) else {
             return Ok(());
         };
-        if !managed(&current)
-            || !crate::linux::login_item::superseded(&program, Path::new(executable))
-        {
+        if !managed(&current) {
+            return Ok(());
+        }
+        let updated = with_kwin_screenshot(&current);
+        if updated != current {
+            write_entry(&self.applications, &entry, &updated)
+                .wrap_err_with(|| format!("could not write {}", entry.display()))?;
+            tracing::info!(entry = %entry.display(), "allowed KWin window screenshots in Hex's desktop entry");
+        }
+        if !crate::linux::login_item::superseded(&program, Path::new(executable)) {
             return Ok(());
         }
         // A package now ships Hex's entry: the stranded fallback only hid it.
@@ -766,6 +794,32 @@ pub(crate) fn with_icon(entry: &str) -> String {
     named
 }
 
+const KWIN_SCREENSHOT_FIELD: &str = "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2";
+
+/// Adds KWin's declaration without rebuilding a managed entry. Existing
+/// commands, icons, window classes, actions, and interface lists stay as they
+/// are; an entry that already declares restricted interfaces is not rewritten.
+fn with_kwin_screenshot(entry: &str) -> String {
+    if entry.lines().any(|line| {
+        line.trim_start()
+            .starts_with("X-KDE-DBUS-Restricted-Interfaces=")
+    }) {
+        return entry.to_owned();
+    }
+    let mut updated = String::with_capacity(entry.len() + KWIN_SCREENSHOT_FIELD.len() + 1);
+    let mut inserted = false;
+    for line in entry.lines() {
+        updated.push_str(line);
+        updated.push('\n');
+        if !inserted && line.trim() == "[Desktop Entry]" {
+            updated.push_str(KWIN_SCREENSHOT_FIELD);
+            updated.push('\n');
+            inserted = true;
+        }
+    }
+    if inserted { updated } else { entry.to_owned() }
+}
+
 /// An old managed entry under the new name, keeping its Exec lines, naming
 /// Hex's windows for X11 launchers, and showing Hex's icon.
 fn moved_entry(old: &str) -> String {
@@ -780,13 +834,13 @@ fn moved_entry(old: &str) -> String {
             entry.push_str(&format!("StartupWMClass={APP_ID}\n"));
         }
     }
-    with_icon(&entry)
+    with_kwin_screenshot(&with_icon(&entry))
 }
 
 /// `NoDisplay`, not `Hidden`: the portal refuses an app whose entry is Hidden.
 fn desktop_entry(executable: &str, hidden: bool) -> String {
     format!(
-        "[Desktop Entry]\nType=Application\nName=Hex\nComment=Local voice dictation\nExec={}\nIcon={APP_ID}\nTerminal=false\nCategories=Utility;Accessibility;\nStartupWMClass={APP_ID}\n{}{MANAGED_MARK}\n",
+        "[Desktop Entry]\nType=Application\nName=Hex\nComment=Local voice dictation\nExec={}\nIcon={APP_ID}\nTerminal=false\nCategories=Utility;Accessibility;\nStartupWMClass={APP_ID}\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n{}{MANAGED_MARK}\n",
         exec_argument(executable),
         if hidden { "NoDisplay=true\n" } else { "" }
     )
@@ -1307,6 +1361,10 @@ mod tests {
         assert!(!desktop_entry("/opt/hex", false).contains("NoDisplay"));
         assert!(desktop_entry("/opt/hex", true).contains("\nNoDisplay=true\n"));
         assert!(desktop_entry("/opt/hex", false).contains("\nStartupWMClass=anomaly.hex\n"));
+        assert!(
+            desktop_entry("/opt/hex", false)
+                .contains("\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n")
+        );
     }
 
     #[test]
@@ -1314,7 +1372,7 @@ mod tests {
         let old = "[Desktop Entry]\nName=Hex\nExec=\"/home/a/.local/bin/hex\"\nStartupWMClass=hex\nX-Hex-Managed=true\n\n[Desktop Action quit]\nExec=\"/home/a/.local/bin/hex\" quit\n";
         assert_eq!(
             moved_entry(old),
-            "[Desktop Entry]\nStartupWMClass=anomaly.hex\nName=Hex\nExec=\"/home/a/.local/bin/hex\"\nX-Hex-Managed=true\n\n[Desktop Action quit]\nExec=\"/home/a/.local/bin/hex\" quit\n"
+            "[Desktop Entry]\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\nStartupWMClass=anomaly.hex\nName=Hex\nExec=\"/home/a/.local/bin/hex\"\nX-Hex-Managed=true\n\n[Desktop Action quit]\nExec=\"/home/a/.local/bin/hex\" quit\n"
         );
     }
 
@@ -1367,6 +1425,57 @@ mod tests {
         let moved = std::fs::read_to_string(entries.entry()).unwrap();
         assert!(moved.contains("Exec=\"/home/a/.local/bin/hex\"\n"));
         assert!(moved.contains("StartupWMClass=anomaly.hex\n"));
+        assert!(moved.contains("X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_current_managed_entry_gains_only_the_kwin_screenshot_declaration() {
+        let (root, entries) = entries("kwin-upgrade");
+        let program = root.join("hex");
+        std::fs::write(&program, "").unwrap();
+        let program = program.to_str().unwrap();
+        let exec = exec_argument(program);
+        let original = format!(
+            "[Desktop Entry]\nName=Custom Hex\nExec={exec}\nIcon=anomaly.hex\nStartupWMClass=custom.hex\nX-Keep=unchanged\nX-Hex-Managed=true\n\n[Desktop Action quit]\nExec={exec} quit\n"
+        );
+        std::fs::write(entries.entry(), &original).unwrap();
+        let expected = original.replacen(
+            "[Desktop Entry]\n",
+            "[Desktop Entry]\nX-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2\n",
+            1,
+        );
+
+        // Exercise repoint directly: its old early return skipped upgrades
+        // whenever the existing executable was still present.
+        entries.repoint(program).unwrap();
+        assert_eq!(std::fs::read_to_string(entries.entry()).unwrap(), expected);
+        let upgraded = std::fs::metadata(entries.entry())
+            .unwrap()
+            .modified()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        entries.repoint(program).unwrap();
+        assert_eq!(
+            std::fs::metadata(entries.entry())
+                .unwrap()
+                .modified()
+                .unwrap(),
+            upgraded
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_unmanaged_current_entry_is_not_changed() {
+        let (root, entries) = entries("unmanaged-current");
+        let original =
+            "[Desktop Entry]\nName=Mine\nExec=\"/opt/hex\"\nIcon=mine\nStartupWMClass=mine\n";
+        std::fs::write(entries.entry(), original).unwrap();
+
+        entries.ensure("/opt/hex").unwrap();
+
+        assert_eq!(std::fs::read_to_string(entries.entry()).unwrap(), original);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1601,6 +1710,24 @@ mod tests {
         assert_eq!(triggers["dictation"], None);
         assert_eq!(triggers["paste-last"].as_deref(), Some("Ctrl+Alt+V"));
         assert_eq!(triggers["capture"], None);
+    }
+
+    /// xdg-desktop-portal-gnome 48.0 answers a granted bind with code 2 and
+    /// the bound shortcuts; Hex keeps them. A code 2 without shortcuts, or
+    /// for another request, stays a backend failure (#4675, #1014).
+    #[test]
+    fn a_failed_bind_that_lists_shortcuts_counts_as_granted() {
+        let listing = |shortcuts: Vec<(String, Results)>| {
+            HashMap::from([(
+                "shortcuts".to_string(),
+                OwnedVariant::try_from(Variant::from(shortcuts)).unwrap(),
+            )])
+        };
+        let bound = listing(vec![("dictation".into(), Results::new())]);
+        assert!(granted_despite_failure("BindShortcuts", &bound));
+        assert!(!granted_despite_failure("CreateSession", &bound));
+        assert!(!granted_despite_failure("BindShortcuts", &listing(vec![])));
+        assert!(!granted_despite_failure("BindShortcuts", &Results::new()));
     }
 
     #[test]

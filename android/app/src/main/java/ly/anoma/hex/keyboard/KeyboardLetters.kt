@@ -28,12 +28,19 @@ internal object KeyboardLetters {
         // Türkçe's Q, as iPhone Hex draws it: 12, 11 and 9 letters, so shift and delete are a key and a half wide.
         // Dotless ı stands where QWERTY's i is and dotted i ends row 2; shift gives them I and İ (LetterCase).
         "tr" to listOf("qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç"),
+        // Ελληνικά, the standard Greek layout: ; and ς where QWERTY has q and w, then the Greek
+        // letters in QWERTY's places, 10, 9 and 7 keys (English's shape). The tonos vowels are held (LetterFeedback).
+        "el" to listOf(";ςερτυθιοπ", "ασδφγηξκλ", "ζχψωβνμ"),
         // Labs › Keyboard › Hungarian QWERTY layout: iPhone Hex's "QWERTY – Magyar", Z and Y swapped back.
         HUNGARIAN_QWERTY to listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
         // Labs › Keyboard › Arabic layout: Apple's Arabic keyboard on iPhone, as iPhone Hex draws it (#2433),
         // 11, 11 and 9 letters. The hamza seats and the forms a letter takes are its held options
         // (LetterFeedback), and ، ؛ ؟ are its punctuation (KeyboardLayout).
         "ar" to listOf("ضصثقفغعهخحج", "شسيبلاتنمكة", "ءظطذدزروى"),
+        // Labs › Keyboard › Korean layout: the standard 두벌식 rows of Apple's Korean keyboard, as iPhone Hex draws them
+        // (#2339), 10, 9 and 7 jamo. Shift doubles ㅂㅈㄷㄱㅅ and gives ㅒ ㅖ (LetterCase), and HangulComposer joins the
+        // jamo into syllables as they are typed.
+        "ko" to listOf("ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ", "ㅁㄴㅇㄹㅎㅗㅓㅏㅣ", "ㅋㅌㅊㅍㅠㅜㅡ"),
     )
 
     /** Arabic's Eastern Arabic digits, in the same order as [DIGITS], as Apple's Arabic keyboard types them. */

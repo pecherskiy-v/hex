@@ -400,19 +400,16 @@ impl ChordCapture {
         })))
     }
 
-    /// While modifiers are down, reports the ones their release would
-    /// record. A Caps Lock press — its AlphaShift flag going on, `code` its
-    /// key — records Caps Lock as the chord's key with whatever else is
-    /// held, so Shift+Caps Lock is recordable (and Caps Lock alone, which
-    /// only the layout switch's field accepts; `validate_hotkey` refuses it
-    /// for every other shortcut, which could never fire on it).
+    /// While modifiers are down, reports the ones their release would record.
+    /// A Caps Lock press (`code` is its key, AlphaShift goes on) records it as
+    /// the chord's key with whatever else is held; only the layout switch may
+    /// use it (`validate_hotkey`).
     fn flags_changed(&mut self, code: u16, flags: u64) -> Option<Chord> {
         if code == crate::app_settings::CAPS_LOCK_KEY_CODE
             && flags & crate::caps_lock_dictation::ALPHA_SHIFT_MASK != 0
         {
             let mut modifiers = modifiers_from_flags(flags).without_side_constraints();
-            // Caps Lock is the chord's key; the flags' AlphaShift bit names
-            // it, and a chord never binds Fn.
+            // A chord never binds Fn.
             modifiers.function = false;
             self.keyed = !modifiers.is_empty();
             self.peak = HotkeyModifiers::default();
@@ -461,9 +458,8 @@ fn is_navigation_key(code: u16) -> bool {
 /// macOS accepts every binding the capture can produce, except that Paste
 /// Last and the screenshot shortcut fire only on a key press
 /// (`suppression::paste_action`), and the capture shortcut, pressed once to start and again to finish, and the
-/// send-to list's need a key. Caps Lock, which the recorder accepts for the
-/// layout switch's chord, is refused for every other shortcut: no key tap
-/// ever reports it, so nothing else could fire on it.
+/// send-to list's need a key. Caps Lock is for the layout switch alone: no key
+/// tap reports it, so nothing else could fire on it.
 pub(super) fn validate_hotkey(
     target: ShortcutTarget,
     binding: &HotkeyBinding,
@@ -475,6 +471,10 @@ pub(super) fn validate_hotkey(
             | ShortcutTarget::Meeting
             | ShortcutTarget::Cancel
             | ShortcutTarget::Screenshot
+            | ShortcutTarget::ScreenshotArea
+            | ShortcutTarget::ScreenshotWindow
+            | ShortcutTarget::ScreenshotScreen
+            | ShortcutTarget::ScreenshotHistory
             | ShortcutTarget::ScreenshotRecord
             | ShortcutTarget::ScreenshotText
     ) && binding.key.is_none()
@@ -659,9 +659,12 @@ impl MacHost {
             MeetingRequest::Stop => self
                 .runtime()?
                 .meeting(crate::meeting::MeetingRequest::Stop),
-            MeetingRequest::Import(path) => self
-                .runtime()?
-                .meeting(crate::meeting::MeetingRequest::Import(path)),
+            MeetingRequest::Import(path) => {
+                self.runtime()?
+                    .meeting(crate::meeting::MeetingRequest::Import(
+                        crate::meeting::import_request::ImportRequest::file(path),
+                    ))
+            }
             MeetingRequest::DeleteTranscript { id, entries } => self
                 .runtime()?
                 .meeting(crate::meeting::MeetingRequest::DeleteTranscript { id, entries }),
@@ -1517,6 +1520,34 @@ mod tests {
         );
         let chord = HotkeyBinding::paste_last_default();
         assert_eq!(validate_hotkey(ShortcutTarget::PasteLast, &chord), Ok(()));
+    }
+
+    #[test]
+    fn screenshot_shortcuts_need_a_key() {
+        let modifiers_only = HotkeyBinding {
+            modifiers: crate::app_settings::HotkeyModifiers::option_command(),
+            key: None,
+        };
+        for target in [
+            ShortcutTarget::Screenshot,
+            ShortcutTarget::ScreenshotArea,
+            ShortcutTarget::ScreenshotWindow,
+            ShortcutTarget::ScreenshotScreen,
+            ShortcutTarget::ScreenshotHistory,
+            ShortcutTarget::ScreenshotRecord,
+            ShortcutTarget::ScreenshotText,
+        ] {
+            assert_eq!(
+                validate_hotkey(target, &modifiers_only),
+                Err(tr("Add a key")),
+                "{target:?}"
+            );
+            assert_eq!(
+                validate_hotkey(target, &HotkeyBinding::screenshot_default()),
+                Ok(()),
+                "{target:?}"
+            );
+        }
     }
 
     const LEFT_OPTION: u64 = 0x0008_0020;

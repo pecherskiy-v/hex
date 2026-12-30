@@ -10,10 +10,13 @@ use crate::app_settings::{
     AppSettings, AppearanceTheme, CALENDAR_LEAD_MINUTES, CapsLockLight, ChineseScript,
     DictationStyle, ExportSize, HotkeyKey, HotkeySlot, IndicatorPosition,
     KEEP_MICROPHONE_OPEN_SECONDS, MaxResolution, MeetingIndicatorCorner, MeetingPolicy,
-    MeetingRetention, MeetingSummaries, RecordingAudioBehavior, RecordingCodec, RecordingQuality,
-    RewriteProvider, SCREENSHOT_FRAME_RATES, SCREENSHOT_TIMER_SECONDS, ScreenshotFormat,
+    MeetingRetention, MeetingSummaries, RECORD_CAMERA_FRAME_CHOICES, RecordingAudioBehavior,
+    RecordingCodec, RecordingQuality, RemoteTranscriptionBackend, RewriteProvider,
+    SCREENSHOT_FRAME_RATES, SCREENSHOT_HISTORY_DAYS, SCREENSHOT_TIMER_SECONDS, ScreenshotCorner,
+    ScreenshotDestination, ScreenshotFormat, ScreenshotStackOrder, ScreenshotToolbar,
     TranscriptionDevice, UNLOAD_IDLE_MINUTES, UpdateChannel,
 };
+use crate::console::RemoteModelApi;
 
 fn test_rules() -> ShortcutRules {
     ShortcutRules {
@@ -115,8 +118,16 @@ fn every_choice_key_matches_its_enum_serde_names() {
             "screenshots.format" => serde_names(&ScreenshotFormat::ALL),
             "screenshots.quality" => serde_names(&RecordingQuality::ALL),
             "screenshots.record_codec" => serde_names(&RecordingCodec::ALL),
+            "screenshots.record_camera_frame" => RECORD_CAMERA_FRAME_CHOICES
+                .iter()
+                .map(|choice| (*choice).to_owned())
+                .collect(),
             "screenshots.export_size" => serde_names(&ExportSize::ALL),
             "screenshots.record_kind" => serde_names(&crate::app_settings::RecordKind::ALL),
+            "screenshots.toolbar_position" => serde_names(&ScreenshotToolbar::ALL),
+            "screenshots.stack_corner" => serde_names(&ScreenshotCorner::ALL),
+            "screenshots.stack_order" => serde_names(&ScreenshotStackOrder::ALL),
+            "screenshots.destination" => serde_names(&ScreenshotDestination::ALL),
             "vocabulary_boost" => serde_names(&crate::dictation::vocabulary::VocabularyBoost::ALL),
             "dictation_processing.rewrite.provider" => {
                 serde_names(&[RewriteProvider::OpenCode, RewriteProvider::Local])
@@ -153,6 +164,13 @@ fn every_choice_key_matches_its_enum_serde_names() {
                 .collect(),
             "chinese_script" => serde_names(&ChineseScript::ALL),
             "transcription_device" => serde_names(&TranscriptionDevice::ALL),
+            "remote_transcription.backend" => serde_names(&RemoteTranscriptionBackend::ALL),
+            "remote_transcription.console.api"
+            | "remote_transcription.opencode.api"
+            | "remote_transcription.opencode_remote.api" => serde_names(&RemoteModelApi::ALL),
+            "remote_transcription.custom.protocol" => {
+                serde_names(&crate::app_settings::CustomProtocol::ALL)
+            }
             "indicator_position" => serde_names(&IndicatorPosition::ALL),
             "updates.channel" => serde_names(&UpdateChannel::ALL),
             #[cfg(hex_capture)]
@@ -184,6 +202,7 @@ fn every_number_choice_key_matches_its_backing_constant() {
         let expected: Vec<u32> = match key.key {
             "screenshots.frame_rate" => SCREENSHOT_FRAME_RATES.to_vec(),
             "screenshots.timer_seconds" => SCREENSHOT_TIMER_SECONDS.to_vec(),
+            "screenshots.history_days" => SCREENSHOT_HISTORY_DAYS.to_vec(),
             "labs.unload_idle_minutes" => UNLOAD_IDLE_MINUTES.to_vec(),
             "labs.keep_microphone_open_seconds" => KEEP_MICROPHONE_OPEN_SECONDS.to_vec(),
             "meetings.calendar.lead_minutes" => CALENDAR_LEAD_MINUTES.map(u32::from).to_vec(),
