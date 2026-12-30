@@ -814,7 +814,7 @@ mod tests {
             );
             assert!(plist_bool("TICapsLockLanguageSwitchCapable", dict));
             assert!(plist_bool("tsInputModeIsVisibleKey", dict));
-            assert!(plist_bool("tsInputModeDefaultStateKey", dict));
+            assert!(!plist_bool("tsInputModeDefaultStateKey", dict));
             assert!(plist_bool("tsInputModePrimaryInScriptKey", dict));
             assert!(
                 dict.contains(&format!("<string>{repertoire}</string>")),

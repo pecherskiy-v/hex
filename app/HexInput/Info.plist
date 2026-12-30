@@ -115,8 +115,11 @@
         <array>
           <string>Cyrl</string>
         </array>
+        <!-- Off by default in both modes: a mode marked on by default reads
+             as enabled while macOS never writes it to the list of enabled
+             sources, so it can be neither selected nor added. -->
         <key>tsInputModeDefaultStateKey</key>
-        <true/>
+        <false/>
         <key>tsInputModeIsVisibleKey</key>
         <true/>
         <key>tsInputModePrimaryInScriptKey</key>
@@ -148,7 +151,7 @@
           <string>Latn</string>
         </array>
         <key>tsInputModeDefaultStateKey</key>
-        <true/>
+        <false/>
         <key>tsInputModeIsVisibleKey</key>
         <true/>
         <key>tsInputModePrimaryInScriptKey</key>
