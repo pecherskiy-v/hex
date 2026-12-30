@@ -1,8 +1,70 @@
-> **Hex RU** — a Russian build of [Hex](https://github.com/anomalyco/hex) by [pecherskiy-v](https://github.com/pecherskiy-v).
-> The fork's changes live in the [`hexru`](https://github.com/pecherskiy-v/hex/tree/hexru) branch, described below.
->
-> **Hex RU** — русская сборка [Hex](https://github.com/anomalyco/hex) от [pecherskiy-v](https://github.com/pecherskiy-v).
-> Изменения этого форка лежат в ветке [`hexru`](https://github.com/pecherskiy-v/hex/tree/hexru), описание ниже.
+<div align="center">
+
+<img src="docs/hex-ru/hero.webp" alt="Живой ввод: фраза «Я приеду в 21:05, встретимся у третьего подъезда» появляется в поле вместе с голосом" width="100%">
+
+# Hex RU
+
+**Говоришь — и слова сразу появляются в поле.**<br>
+Диктовка на русском для Android и Mac. Речь распознаётся на твоём устройстве.
+
+<a href="https://github.com/pecherskiy-v/hex/releases"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK-ff6b3d?style=for-the-badge" alt="Скачать APK для Android"></a>&nbsp;
+<a href="#сборка-на-macos"><img src="https://img.shields.io/badge/%D0%A1%D0%BE%D0%B1%D1%80%D0%B0%D1%82%D1%8C%20%D0%BD%D0%B0%20Mac-1d1d22?style=for-the-badge" alt="Собрать на Mac"></a>&nbsp;
+<a href="#hex-ru-1"><img src="https://img.shields.io/badge/English-1d1d22?style=for-the-badge" alt="Read in English"></a>
+
+<sub>форк <a href="https://github.com/anomalyco/hex">Hex</a> &nbsp;·&nbsp; бесплатно, MIT &nbsp;·&nbsp; ветка <a href="https://github.com/pecherskiy-v/hex/tree/hexru"><code>hexru</code></a></sub>
+
+</div>
+
+## Живой ввод: что это за режим
+
+<a href="https://cdn.jsdelivr.net/gh/pecherskiy-v/hex@76ad1f4ce4311beb7cdae743d47ced6412e569f2/docs/hex-ru/live-typing.mp4"><img src="docs/hex-ru/live-typing.webp" alt="Ролик: сначала обычная диктовка, где текст приходит в конце, потом живой ввод, где слова появляются вместе с голосом" width="100%"></a>
+
+**[▶ Смотреть со звуком, 31 секунда](https://cdn.jsdelivr.net/gh/pecherskiy-v/hex@76ad1f4ce4311beb7cdae743d47ced6412e569f2/docs/hex-ru/live-typing.mp4)**
+
+ASR — это распознавание речи: ты говоришь, программа пишет текст. Работать оно может двумя способами:
+
+| | Обычная диктовка | Живой ввод (streaming ASR) |
+|---|---|---|
+| **Когда виден текст** | когда договоришь | пока говоришь |
+| **Что происходит** | модель слушает всю запись и отвечает один раз | модель пишет догадку и исправляет её, когда слышит продолжение |
+| **Что это даёт** | ошибку видно только в конце | видно, что тебя слышат, ошибку замечаешь сразу |
+
+Вот как догадка превращается в правильный ответ:
+
+<img src="docs/hex-ru/guess.webp" alt="Догадка уточняется: «сюда», «в 2:30», «в 2:10», «в 21:05»" width="100%">
+
+<sub>Настоящие промежуточные ответы TinyASR на фразу «Я приеду в двадцать один ноль пять…»; голос синтезирован.</sub>
+
+В Hex RU живой ввод делает [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) от команды Telegram: 33 МБ, работает на процессоре. Чтобы попробовать, выбери TinyASR и включи «Ввод в реальном времени» в настройках. Живой ввод и TinyASR пока есть только в исходниках, в готовый APK они ещё не вошли.
+
+## Модель на выбор
+
+<img align="right" width="300" src="docs/hex-ru/models.webp" alt="Экран выбора модели на телефоне с размерами">
+
+| Модель | Чем хороша | Размер |
+|---|---|---|
+| **TinyASR** | Живой ввод, русский и английский | 33 МБ |
+| **GigaAM-Dev** | Термины разработчиков латиницей | ~250 МБ |
+| **GigaAM v4** | Русский с пунктуацией | ~250 МБ |
+| **Fluid Speech Pro** | Русский и английский | ~600 МБ |
+
+Есть и другие, в том числе своя модель по ссылке. Размеры указаны для телефона.
+
+Модель скачивается один раз, дальше интернет для распознавания не нужен.
+
+<br clear="both">
+
+## И ещё
+
+- **Android.** Русская ЙЦУКЕН с подсказками, переводчик в клавиатуре, плавающая кнопка диктовки, темы и свой фон.
+- **Mac.** Живой ввод там, где печатаешь, раскладки «Русская — HexRU» и «Английская — HexRU», команды умному дому.
+- **Свой сервер.** Распознавать может домашний компьютер, а без него — само устройство.
+
+Подробнее: [Hex RU по-русски](#hex-ru-по-русски). Нашёл ошибку — [напиши нам](https://github.com/pecherskiy-v/hex/issues).
+
+---
+
+<sub>Ниже — описание оригинального Hex.</sub>
 
 # Hex
 
@@ -282,6 +344,8 @@ Hex RU is a Russian-first fork of Hex. What it adds:
 **macOS (build it yourself, no binaries published)**
 - Home Assistant voice commands: say "Алёша, …" or a short command-shaped phrase;
   ordinary short phrases are typed as text.
+- Live typing: words appear in the field while you speak (Labs).
+- Russian and English HexRU keyboard layouts; macOS itself switches between them.
 - Network ASR on a home PC (Fluid Speech Pro), local fallback when away.
 - TinyASR speech model: very small (33 MB), Russian, English and Ukrainian,
   writes while you talk on the CPU, no GPU needed.
@@ -334,8 +398,8 @@ Hex RU — русская версия Hex. Что добавлено:
 **macOS (собирается самостоятельно, готовых сборок нет)**
 - Команды умного дома Home Assistant: «Алёша, …» или короткая фраза, похожая на команду;
   обычные короткие фразы вставляются как текст.
-- Быстрое переключение раскладки по записанному сочетанию (например Shift+Caps Lock)
-  с памятью раскладки по приложениям (Лаборатория).
+- Ввод в реальном времени: слова появляются в поле, пока вы говорите (Лаборатория).
+- Раскладки «Русская — HexRU» и «Английская — HexRU», переключает их сама macOS.
 - Распознавание на домашнем ПК (Fluid Speech Pro), вне дома — на самом Mac.
 - Модель распознавания TinyASR: очень маленькая (33 МБ), русский, английский
   и украинский, пишет текст по ходу речи на процессоре, без GPU.
