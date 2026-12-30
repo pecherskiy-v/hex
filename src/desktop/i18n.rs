@@ -282,6 +282,10 @@ fn preferred_locale() -> String {
 /// The person's first preferred OS UI language as its primary subtag (such as
 /// `pl` or `zh`), for choosing a speech model; falls back to `en`.
 pub(crate) fn preferred_language() -> String {
+    // Tests expect the English defaults whatever language the Mac runs in.
+    if cfg!(test) {
+        return "en".into();
+    }
     primary_subtag(&preferred_locale()).unwrap_or_else(|| "en".into())
 }
 
