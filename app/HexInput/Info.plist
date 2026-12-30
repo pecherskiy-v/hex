@@ -13,15 +13,15 @@
        this bundle used to carry) it registers (TISRegisterInputSource
        returns noErr) yet never appears in any language.
        scripts/build-hex-input.sh rewrites every occurrence for a test build
-       (anomaly.inputmethod.HexTest), which is why the connection name and
-       the mode ID below derive from this one. -->
+       (anomaly.inputmethod.HexTest), which is why the connection name, the
+       mode IDs, and the private layouts' IDs below derive from this one. -->
   <key>CFBundleIdentifier</key>
   <string>anomaly.inputmethod.Hex</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <!-- What every list shows. ru.lproj and en.lproj InfoPlist.strings carry
-       the same names keyed by the component ID and the mode ID, which is
-       what TIS looks up: without them the mode is listed by its identifier. -->
+       the names keyed by the component ID and the two mode IDs, which is
+       what TIS looks up: without them a mode is listed by its identifier. -->
   <key>CFBundleName</key>
   <string>Hex</string>
   <key>CFBundleDisplayName</key>
@@ -43,45 +43,108 @@
   <true/>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
-  <!-- The language the input source list groups this method under: Hex is
-       added from the "Russian" list. The mode carries the same language. -->
+  <!-- The component: the parent of the two modes below, never listed or
+       selected itself (that list is built from the input modes in
+       ComponentInputModeDict). Its language is the Russian the fork is
+       made for; each mode carries its own. -->
   <key>TISIntendedLanguage</key>
   <string>ru</string>
-  <!-- The component's own ID, repeated for TIS. The person adds the mode
-       below, never the component: that list is built from the input modes
-       in ComponentInputModeDict, so a component without modes registers yet
-       never appears anywhere. -->
   <key>tsInputSourceID</key>
   <string>anomaly.inputmethod.Hex</string>
   <key>tsInputSourceLocalizedName</key>
   <string>Hex</string>
   <key>tsInputSourceType</key>
   <string>Input Method</string>
-  <!-- Cyrillic and Latin, so Russian text and the English inside it both
-       type through the method. -->
+  <!-- Cyrillic and Latin, so both modes type through the method. -->
   <key>tsInputMethodCharacterRepertoireKey</key>
   <array>
     <string>Cyrl</string>
     <string>Latn</string>
   </array>
+  <!-- What makes macOS's own Caps Lock switching apply to an input source:
+       the same key the owner's keyboard layouts carry in their KLInfo_
+       dictionaries. On the component and on both modes, since TIS reads
+       it from whichever it lists. Hex never changes the System Settings
+       checkbox that turns the switching on. -->
+  <key>TICapsLockLanguageSwitchCapable</key>
+  <true/>
+  <!-- The two keyboard layouts the input method types with, shipped in
+       Contents/Resources as HexRussian.keylayout and HexEnglish.keylayout
+       (Strata Markdown's, MIT; see Strata-Markdown-LICENSE.txt): private
+       to the input method, registered with it and never enable-capable,
+       used through overrideKeyboardWithKeyboardNamed: (main.swift), so
+       nothing depends on a layout installed on the Mac. Their IDs keep
+       the bundle ID so an installed Strata Markdown never collides. -->
+  <key>KLInfo_HexRussian</key>
+  <dict>
+    <key>TISInputSourceID</key>
+    <string>anomaly.inputmethod.Hex.keylayout.ru</string>
+    <key>TISIntendedLanguage</key>
+    <string>ru</string>
+    <key>TSMInvisibleKey</key>
+    <true/>
+  </dict>
+  <key>KLInfo_HexEnglish</key>
+  <dict>
+    <key>TISInputSourceID</key>
+    <string>anomaly.inputmethod.Hex.keylayout.en</string>
+    <key>TISIntendedLanguage</key>
+    <string>en</string>
+    <key>TSMInvisibleKey</key>
+    <true/>
+  </dict>
   <key>ComponentInputModeDict</key>
   <dict>
     <key>tsInputModeListKey</key>
     <dict>
-      <!-- The one mode, listed as "Hex". Its TISInputSourceID is the input
-           source ID Hex looks up and selects
-           (src/macos_live_typing/ipc.rs): the bundle ID plus .dictation,
-           so it keeps the ".inputmethod." component macOS lists it under,
-           and the build script's single rewrite renames it with the bundle. -->
-      <key>anomaly.inputmethod.Hex.dictation</key>
+      <!-- The Russian mode: listed as "Hex — Русский" under Russian. Its
+           TISInputSourceID is the bundle ID plus .ru, so it keeps the
+           ".inputmethod." component macOS lists it under, and the build
+           script's single rewrite renames it with the bundle. Cyrillic
+           alone, so password fields fall back to an ASCII layout and
+           Caps Lock switching has a Cyrillic source to switch from. -->
+      <key>anomaly.inputmethod.Hex.ru</key>
       <dict>
         <key>TISInputSourceID</key>
-        <string>anomaly.inputmethod.Hex.dictation</string>
+        <string>anomaly.inputmethod.Hex.ru</string>
         <key>TISIntendedLanguage</key>
         <string>ru</string>
+        <key>TICapsLockLanguageSwitchCapable</key>
+        <true/>
         <key>tsInputModeCharacterRepertoireKey</key>
         <array>
           <string>Cyrl</string>
+        </array>
+        <key>tsInputModeDefaultStateKey</key>
+        <true/>
+        <key>tsInputModeIsVisibleKey</key>
+        <true/>
+        <key>tsInputModePrimaryInScriptKey</key>
+        <true/>
+        <key>tsInputModeScriptKey</key>
+        <string>smCyrillic</string>
+        <!-- Strata Markdown's Russian icon, in colour: never a template, so
+             the icon-is-template key is deliberately absent. -->
+        <key>tsInputModeMenuIconFileKey</key>
+        <string>HexRussian.icns</string>
+        <key>tsInputModeAlternateMenuIconFileKey</key>
+        <string>HexRussian.icns</string>
+        <key>tsInputModePaletteIconFileKey</key>
+        <string>HexRussian.icns</string>
+      </dict>
+      <!-- The English mode: "Hex — English" under English. Latin script and
+           repertoire, so TIS reports it ASCII capable and a password field
+           accepts it. -->
+      <key>anomaly.inputmethod.Hex.en</key>
+      <dict>
+        <key>TISInputSourceID</key>
+        <string>anomaly.inputmethod.Hex.en</string>
+        <key>TISIntendedLanguage</key>
+        <string>en</string>
+        <key>TICapsLockLanguageSwitchCapable</key>
+        <true/>
+        <key>tsInputModeCharacterRepertoireKey</key>
+        <array>
           <string>Latn</string>
         </array>
         <key>tsInputModeDefaultStateKey</key>
@@ -89,14 +152,21 @@
         <key>tsInputModeIsVisibleKey</key>
         <true/>
         <key>tsInputModePrimaryInScriptKey</key>
-        <false/>
+        <true/>
         <key>tsInputModeScriptKey</key>
-        <string>smUnicodeScript</string>
+        <string>smRoman</string>
+        <key>tsInputModeMenuIconFileKey</key>
+        <string>HexEnglish.icns</string>
+        <key>tsInputModeAlternateMenuIconFileKey</key>
+        <string>HexEnglish.icns</string>
+        <key>tsInputModePaletteIconFileKey</key>
+        <string>HexEnglish.icns</string>
       </dict>
     </dict>
     <key>tsVisibleInputModeOrderedArrayKey</key>
     <array>
-      <string>anomaly.inputmethod.Hex.dictation</string>
+      <string>anomaly.inputmethod.Hex.ru</string>
+      <string>anomaly.inputmethod.Hex.en</string>
     </array>
   </dict>
 </dict>

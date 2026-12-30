@@ -1,23 +1,28 @@
 //! Live typing's channel to the HexInput input method: a user-only Unix
-//! socket in Hex's data folder plus the TIS calls that select HexInput while
-//! a capture records. A connection counts only after its peer proves it is
-//! HexInput — the executable it runs and the code signature it carries both
-//! match — so nothing else receives text or answers for it. Everything here
-//! runs on the live-typing owner thread — with the Text Input Sources calls
-//! dispatched onto the main thread macOS requires them on ([`on_main_thread`])
-//! — and is bounded: reads and writes carry deadlines, and a peer that breaks
-//! the protocol drops the connection, so the next dictation pastes normally.
+//! socket in Hex's data folder plus the TIS calls that surround a session.
+//! A connection counts only after its peer proves it is HexInput — the
+//! executable it runs and the code signature it carries both match — so
+//! nothing else receives text or answers for it. Everything here runs on the
+//! live-typing owner thread — with the Text Input Sources calls dispatched
+//! onto the main thread macOS requires them on ([`tis::on_main`]) — and is
+//! bounded: reads and writes carry deadlines, and a peer that breaks the
+//! protocol drops the connection, so the next dictation pastes normally.
 
+#[cfg(not(test))]
 use std::ffi::c_void;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+#[cfg(not(test))]
 use std::ptr;
-use std::sync::MutexGuard;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+#[cfg(not(test))]
+use super::tis::Owned;
+use super::tis::{self, Source};
 
 /// HexInput's bundle identifier, which is also its TIS component ID and the
 /// identity its code is signed with. macOS lists an input method under System
@@ -26,25 +31,40 @@ use serde::{Deserialize, Serialize};
 /// registered (TISRegisterInputSource returned noErr) yet never appeared in
 /// any language. `app/HexInput/Info.plist` carries the same ID, and the test
 /// `the_identities_match_the_plist_and_the_build_script` keeps them equal.
-const BUNDLE_ID: &str = "anomaly.inputmethod.Hex";
+pub(super) const BUNDLE_ID: &str = "anomaly.inputmethod.Hex";
 /// The test build's bundle, installed beside the released one.
 const TEST_BUNDLE_ID: &str = "anomaly.inputmethod.HexTest";
-/// The one input mode inside each bundle: the component ID plus `.dictation`,
-/// so it keeps the `.inputmethod.` component macOS lists it under. The input
-/// source list is built from a bundle's modes, never from the component
-/// itself, so these, not the bundle IDs, are what the person adds and what
-/// Hex finds and selects.
-const MODE_ID: &str = "anomaly.inputmethod.Hex.dictation";
-const TEST_MODE_ID: &str = "anomaly.inputmethod.HexTest.dictation";
+/// The two input modes inside each bundle, the component ID plus `.ru` and
+/// `.en`, so each keeps the `.inputmethod.` component macOS lists it under.
+/// The input source list is built from a bundle's modes, never from the
+/// component itself, so these, not the bundle IDs, are what the person adds
+/// and what Hex finds and selects: Russian before English.
+const RU_MODE_ID: &str = "anomaly.inputmethod.Hex.ru";
+const EN_MODE_ID: &str = "anomaly.inputmethod.Hex.en";
+const TEST_RU_MODE_ID: &str = "anomaly.inputmethod.HexTest.ru";
+const TEST_EN_MODE_ID: &str = "anomaly.inputmethod.HexTest.en";
 
-/// HexInput's input mode as a TIS input source ID: the shipping bundle's, or
-/// the test build's.
-pub(super) fn input_source_id() -> &'static str {
+/// This build's two input modes as TIS input source IDs, Russian first.
+pub(crate) fn mode_ids() -> [&'static str; 2] {
     if crate::app_paths::is_macos_test_build() {
-        TEST_MODE_ID
+        [TEST_RU_MODE_ID, TEST_EN_MODE_ID]
     } else {
-        MODE_ID
+        [RU_MODE_ID, EN_MODE_ID]
     }
+}
+
+/// Whether `id` names Hex's own input method: either build's component, one
+/// of its modes (the component ID plus `.` and the mode: `.ru`, `.en`, the
+/// retired `.dictation`), its private keyboard layouts (`.keylayout.`), or
+/// the IDs it shipped under before the rename. A mode is one of the person's
+/// keyboards, a legitimate thing to have selected; a real layout is any
+/// enabled source this leaves alone.
+pub(crate) fn is_hex_input(id: &str) -> bool {
+    is_hex_input_identifier(id)
+        || [BUNDLE_ID, TEST_BUNDLE_ID].iter().any(|bundle| {
+            id.strip_prefix(bundle)
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
 }
 
 /// The socket Hex listens on and HexInput connects to, both under the same
@@ -446,241 +466,114 @@ impl Connection {
     }
 }
 
+/// A CoreFoundation object reference, opaque here.
+#[cfg(not(test))]
 type Ref = *const c_void;
 
-#[link(name = "Carbon", kind = "framework")]
-unsafe extern "C" {
-    fn TISCopyCurrentKeyboardInputSource() -> Ref;
-    fn TISCreateInputSourceList(properties: Ref, include_all_installed: u8) -> Ref;
-    fn TISGetInputSourceProperty(source: Ref, key: Ref) -> Ref;
-    fn TISSelectInputSource(source: Ref) -> i32;
-    fn IsSecureEventInputEnabled() -> u8;
-    static kTISPropertyInputSourceID: Ref;
-    static kTISPropertyInputSourceIsSelectCapable: Ref;
+/// Selects the enabled keyboard source `id`
+/// ([`crate::keyboard_input_sources::select`]), here on the main thread the
+/// caller is on.
+fn select_layout(id: &str) -> bool {
+    objc2::MainThreadMarker::new().is_some_and(|mtm| crate::keyboard_input_sources::select(mtm, id))
 }
 
-#[link(name = "CoreFoundation", kind = "framework")]
-unsafe extern "C" {
-    fn CFRelease(value: Ref);
-    fn CFRetain(value: Ref) -> Ref;
-    fn CFBooleanGetValue(value: Ref) -> u8;
-    fn CFArrayGetCount(array: Ref) -> isize;
-    fn CFArrayGetValueAtIndex(array: Ref, index: isize) -> Ref;
+/// Hex's enabled input modes, as TIS lists them, in the order Hex prefers
+/// them: Russian before English. The caller holds the lock on the main
+/// thread.
+fn enabled_modes() -> Vec<Source> {
+    let wanted = mode_ids();
+    let mut modes: Vec<Source> = tis::sources(false)
+        .into_iter()
+        .filter(|source| source.select_capable() && wanted.contains(&source.id.as_str()))
+        .collect();
+    modes.sort_by_key(|source| wanted.iter().position(|id| *id == source.id));
+    modes
 }
 
-// libdispatch, to reach the main queue (rustdoc does not document extern
-// blocks, so this is a plain comment).
-#[link(name = "System", kind = "dylib")]
-unsafe extern "C" {
-    // `dispatch_get_main_queue()`: the header macro spells the main queue
-    // object's address, so only the address is taken here, never the value.
-    static _dispatch_main_q: Ref;
-    fn dispatch_sync_f(queue: Ref, context: *mut c_void, work: unsafe extern "C" fn(*mut c_void));
+/// Why a session could not take a Hex mode.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum NoMode {
+    /// The person has none of Hex's modes enabled yet.
+    NotEnabled,
+    /// macOS refused to select the mode.
+    Refused,
 }
 
-/// The main queue of this process, `dispatch_get_main_queue()`.
-fn main_queue() -> Ref {
-    // The extern static names the queue object's storage; only the address
-    // is read.
-    std::ptr::addr_of!(_dispatch_main_q).cast::<c_void>()
-}
-
-/// One TIS job for the main queue: the closure and, once it has run, its
-/// answer.
-struct Job<F, T> {
-    closure: Option<F>,
-    result: Option<T>,
-}
-
-/// The `dispatch_sync_f` work function: runs the closure and stores its
-/// answer for the waiting caller.
-unsafe extern "C" fn run_job<F: FnOnce() -> T + Send, T: Send>(raw: *mut c_void) {
-    // SAFETY: `raw` is the job the caller blocked in dispatch_sync_f owns,
-    // alive until that call returns, and libdispatch's hand-off orders this
-    // access before the caller's.
-    let job = unsafe { &mut *raw.cast::<Job<F, T>>() };
-    if let Some(closure) = job.closure.take() {
-        job.result = Some(closure());
-    }
-}
-
-/// Runs `closure` on the AppKit main thread and returns its answer. The Text
-/// Input Sources and secure-input APIs here assert they run on the main
-/// thread and abort the process anywhere else — `TISCreateInputSourceList`
-/// crashed through `islGetInputSourceListWithAdditions` exactly this way —
-/// so the owner thread never touches them directly: it blocks in
-/// `dispatch_sync_f` while the app's main queue runs the call, and the
-/// answer is ready when this returns. A caller already on the main thread
-/// (the Labs card, `hex labs`) runs inline instead, which dispatching onto
-/// the caller's own queue would never do.
-///
-/// The layout lock is taken inside the closure, never across the wait: the
-/// main thread itself takes the lock for its own layout reads, so a lock
-/// held across the hop could deadlock the queue this waits on.
-unsafe fn on_main_thread<T: Send, F: FnOnce() -> T + Send>(closure: F) -> T {
-    // SAFETY: `pthread_main_np` reads a per-process flag.
-    if unsafe { libc::pthread_main_np() } == 1 {
-        return closure();
-    }
-    let mut job = Box::new(Job {
-        closure: Some(closure),
-        result: None,
-    });
-    let raw = (&raw mut *job).cast::<c_void>();
-    // SAFETY: the synchronous dispatch keeps `job` alive on the caller's
-    // side, and `run_job` fills its result before returning.
-    unsafe { dispatch_sync_f(main_queue(), raw, run_job::<F, T>) };
-    job.result.take().expect("the main queue ran the closure")
-}
-
-/// Owns a +1 CF value.
-struct Owned(Ref);
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: only create/copy results are wrapped in Owned.
-            unsafe { CFRelease(self.0) };
+/// Starts a session on whatever is selected, on the main thread under the
+/// layout lock. A Hex mode selected already is kept as it is: nothing is
+/// selected and its end restores nothing — the session just talks to
+/// HexInput. A real layout selected is displaced by the Hex mode of its
+/// language (the first enabled one for a language Hex has no mode for), and
+/// the hold's end puts the layout back ([`super::Plan`]). `Err` when no
+/// mode is enabled or macOS refuses the switch.
+pub(super) fn begin_session() -> Result<Hold, NoMode> {
+    tis::on_main(|| {
+        let mut plan = super::plan();
+        let current = tis::current();
+        if current
+            .as_ref()
+            .is_some_and(|source| is_hex_input(&source.id))
+        {
+            // Already one of Hex's keyboards: the person's own choice, kept.
+            plan.begin(None);
+            return Ok(Hold);
         }
+        let modes = enabled_modes();
+        let Some(mode) = current
+            .as_ref()
+            .and_then(|source| {
+                super::Plan::same_language_mode(&source.languages(), &modes, |mode: &Source| {
+                    mode.languages()
+                })
+            })
+            .or_else(|| modes.first())
+        else {
+            return Err(NoMode::NotEnabled);
+        };
+        plan.begin(current.as_ref().map(|source| source.id.as_str()));
+        if mode.select() {
+            Ok(Hold)
+        } else {
+            plan.released();
+            Err(NoMode::Refused)
+        }
+    })
+}
+
+/// A session's hold on a Hex mode, taken by [`begin_session`] and ended by
+/// [`Hold::restore`], which puts the real layout back.
+pub(super) struct Hold;
+
+impl Hold {
+    /// Ends the hold: with a Hex mode still selected and a real layout from
+    /// before the dictation to put back, that layout goes back — never over
+    /// a source the person chose meanwhile, and nothing at all when the
+    /// session began on a Hex mode. The hold ends only after that, so the
+    /// pump, which the restore's own change wakes, never fights it.
+    pub(super) fn restore(&self) {
+        tis::on_main(|| {
+            let mut plan = super::plan();
+            let current = tis::current();
+            if let Some(layout) = plan.restoring(current.as_ref().map(|source| source.id.as_str()))
+            {
+                select_layout(&layout);
+            }
+            plan.released();
+        });
     }
 }
 
-unsafe fn string_property(source: Ref, key: Ref) -> Option<String> {
-    // SAFETY: the live TIS source owns a CFString for this property.
-    let value = unsafe { TISGetInputSourceProperty(source, key) };
-    (!value.is_null())
-        .then(|| unsafe { &*value.cast::<objc2_core_foundation::CFString>() }.to_string())
-}
-
-/// Whether HexInput is installed and enabled, for the Labs card and
-/// `hex labs`. Read under the layout lock; never selects or starts it.
-pub(super) fn input_method_enabled() -> bool {
-    InputSource::find().is_some()
+/// Whether at least one of Hex's modes is enabled, for the Labs card and
+/// `hex labs`. Read under the layout lock on the main thread; never selects
+/// or starts anything.
+pub(super) fn any_mode_enabled() -> bool {
+    tis::on_main(|| !enabled_modes().is_empty())
 }
 
 /// Whether a password field or the login window holds the keyboard, so an
 /// input method could never show text. Dictations paste normally then.
 pub(super) fn secure_input_active() -> bool {
-    // SAFETY: reads a global HIToolbox flag on the main thread.
-    unsafe { on_main_thread(|| IsSecureEventInputEnabled() != 0) }
-}
-
-/// The one TIS lock every layout lookup takes. Live typing holds it on the
-/// main thread, inside its hop there, so its reads still serialize with the
-/// background layout readers of a headless CLI process.
-fn layout_access() -> MutexGuard<'static, ()> {
-    crate::keyboard::layout_access()
-}
-
-/// HexInput's input source, when it is installed and enabled. The caller
-/// selects it; the return keeps the source alive to restore later.
-pub(super) struct InputSource(Ref);
-
-// SAFETY: a TISInputSourceRef is an immutable CoreFoundation object, safe to
-// move between threads and to share behind a reference; the owner thread
-// holds it while every TIS call on it goes back through [`on_main_thread`].
-unsafe impl Send for InputSource {}
-unsafe impl Sync for InputSource {}
-
-impl InputSource {
-    /// Finds enabled, selectable HexInput by its input mode's ID
-    /// ([`input_source_id`]), never by the bundle's component ID, which the
-    /// input source list never shows. `None` until the person adds Hex under
-    /// System Settings › Keyboard › Input Sources, or when TIS itself fails.
-    pub(super) fn find() -> Option<Self> {
-        // SAFETY: TIS calls run on the main thread under the shared layout
-        // lock; the array retains its source objects and is released here.
-        unsafe {
-            on_main_thread(|| {
-                let _access = layout_access();
-                let wanted = input_source_id();
-                let sources = Owned(TISCreateInputSourceList(ptr::null(), 0));
-                if sources.0.is_null() {
-                    return None;
-                }
-                for index in 0..CFArrayGetCount(sources.0) {
-                    let source = CFArrayGetValueAtIndex(sources.0, index);
-                    if source.is_null() {
-                        continue;
-                    }
-                    let capable =
-                        TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable);
-                    if capable.is_null() || CFBooleanGetValue(capable) == 0 {
-                        continue;
-                    }
-                    if string_property(source, kTISPropertyInputSourceID).as_deref() == Some(wanted)
-                    {
-                        CFRetain(source);
-                        return Some(Self(source));
-                    }
-                }
-                None
-            })
-        }
-    }
-
-    /// Selects HexInput, returning what was selected before so it can be
-    /// restored. `None` when macOS refuses the switch.
-    pub(super) fn select(&self) -> Option<Selected> {
-        // SAFETY: TIS calls run on the main thread under the shared layout
-        // lock; both refs are +1.
-        unsafe {
-            on_main_thread(|| {
-                let _access = layout_access();
-                let previous = TISCopyCurrentKeyboardInputSource();
-                if previous.is_null() || TISSelectInputSource(self.0) != 0 {
-                    if !previous.is_null() {
-                        CFRelease(previous);
-                    }
-                    return None;
-                }
-                Some(Selected(previous))
-            })
-        }
-    }
-}
-
-/// The input source selected before HexInput, restored when the capture
-/// ends. It stays retained until then, so it outlives any TIS cache.
-pub(super) struct Selected(Ref);
-
-// SAFETY: a TISInputSourceRef is an immutable CoreFoundation object, safe to
-// move between threads and to share behind a reference; the owner thread
-// holds it while every TIS call on it goes back through [`on_main_thread`].
-unsafe impl Send for Selected {}
-unsafe impl Sync for Selected {}
-
-impl Selected {
-    /// Puts this source back, but only when HexInput is still selected: a
-    /// person who switched keyboards mid-dictation keeps their choice.
-    pub(super) fn restore(&self) {
-        // SAFETY: TIS calls run on the main thread under the shared layout
-        // lock; the copy is +1.
-        unsafe {
-            on_main_thread(|| {
-                let _access = layout_access();
-                let current = Owned(TISCopyCurrentKeyboardInputSource());
-                if current.0.is_null() {
-                    return;
-                }
-                let still_hex_input = string_property(current.0, kTISPropertyInputSourceID)
-                    .as_deref()
-                    .is_some_and(|id| id == input_source_id());
-                if still_hex_input {
-                    let _ = TISSelectInputSource(self.0);
-                }
-            });
-        }
-    }
-}
-
-impl Drop for Selected {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: the +1 reference taken by `select`.
-            unsafe { CFRelease(self.0) };
-        }
-    }
+    tis::secure_input_active()
 }
 
 #[cfg(test)]
@@ -762,7 +655,7 @@ mod tests {
             "HexInput.app/Contents/MacOS/HexInput",
         )));
         assert!(!is_hex_input_executable(Path::new(
-            "/Applications/Hex.app/Contents/MacOS/HexInput",
+            "/Applications/Hex.app/Contents/HexInput",
         )));
         assert!(!is_hex_input_executable(Path::new(
             "/usr/local/bin/HexInput"
@@ -773,9 +666,73 @@ mod tests {
         assert!(is_hex_input_identifier(TEST_BUNDLE_ID));
         assert!(is_hex_input_identifier("anomaly.hex.input"));
         assert!(is_hex_input_identifier("anomaly.hex.test.input"));
-        assert!(!is_hex_input_identifier(MODE_ID));
+        assert!(!is_hex_input_identifier(RU_MODE_ID));
         assert!(!is_hex_input_identifier("anomaly.hex"));
         assert!(!is_hex_input_identifier("anomaly.inputmethod.Hex.evil"));
+    }
+
+    #[test]
+    fn both_builds_modes_components_and_private_layouts_are_hex_input_and_no_layout_is() {
+        let test_layout = format!("{TEST_BUNDLE_ID}.keylayout.en");
+        for id in [
+            BUNDLE_ID,
+            RU_MODE_ID,
+            EN_MODE_ID,
+            TEST_BUNDLE_ID,
+            TEST_RU_MODE_ID,
+            TEST_EN_MODE_ID,
+            "anomaly.inputmethod.Hex.dictation",
+            "anomaly.inputmethod.Hex.keylayout.ru",
+            test_layout.as_str(),
+        ] {
+            assert!(is_hex_input(id), "{id} is Hex's input method");
+        }
+        for id in [
+            "com.apple.keylayout.Russian",
+            "com.apple.keylayout.ABC",
+            "org.sil.ukelele.keyboardlayout.stratamarkdownlayout050.russian—stratamarkdown",
+            "anomaly.hex",
+            "anomaly.inputmethod.Hexagon",
+            "anomaly.inputmethod.Hexagon.ru",
+        ] {
+            assert!(!is_hex_input(id), "{id} is not Hex's input method");
+        }
+        assert_eq!(mode_ids(), [RU_MODE_ID, EN_MODE_ID]);
+    }
+
+    /// The `<string>` that follows the first `<key>{key}</key>` in `text`.
+    fn plist_string<'a>(key: &str, text: &'a str) -> &'a str {
+        text.split_once(&format!("<key>{key}</key>"))
+            .and_then(|(_, rest)| rest.split_once("<string>"))
+            .and_then(|(_, rest)| rest.split_once("</string>"))
+            .map(|(value, _)| value)
+            .unwrap_or_else(|| panic!("no <string> follows <key>{key}</key>"))
+    }
+
+    /// Whether the `<true/>` (or `<false/>`) that follows `<key>{key}</key>`
+    /// in `text` is true; panics when another element follows.
+    fn plist_bool(key: &str, text: &str) -> bool {
+        let after = text
+            .split_once(&format!("<key>{key}</key>"))
+            .map(|(_, rest)| rest.trim_start())
+            .unwrap_or_else(|| panic!("no <key>{key}</key>"));
+        if after.starts_with("<true/>") {
+            true
+        } else if after.starts_with("<false/>") {
+            false
+        } else {
+            panic!("neither <true/> nor <false/> follows <key>{key}</key>")
+        }
+    }
+
+    /// The `<dict>` that follows `<key>{key}</key>` in `text`, up to its
+    /// closing tag.
+    fn plist_dict<'a>(key: &str, text: &'a str) -> &'a str {
+        text.split_once(&format!("<key>{key}</key>"))
+            .and_then(|(_, rest)| rest.split_once("<dict>"))
+            .and_then(|(_, rest)| rest.split_once("</dict>"))
+            .map(|(within, _)| within)
+            .unwrap_or_else(|| panic!("no <dict> follows <key>{key}</key>"))
     }
 
     /// The identities the code carries are the ones the bundle, its localized
@@ -786,52 +743,45 @@ mod tests {
         const PLIST: &str = include_str!("../../app/HexInput/Info.plist");
         const SCRIPT: &str = include_str!("../../scripts/build-hex-input.sh");
         const SWIFT: &str = include_str!("../../app/HexInput/main.swift");
-        const NAMES: [&str; 2] = [
-            include_str!("../../app/HexInput/en.lproj/InfoPlist.strings"),
-            include_str!("../../app/HexInput/ru.lproj/InfoPlist.strings"),
+        const NAMES: [(&str, &str); 2] = [
+            (
+                "en",
+                include_str!("../../app/HexInput/en.lproj/InfoPlist.strings"),
+            ),
+            (
+                "ru",
+                include_str!("../../app/HexInput/ru.lproj/InfoPlist.strings"),
+            ),
         ];
-
-        /// The `<string>` that follows the first `<key>{key}</key>`.
-        fn plist_string<'a>(key: &str, text: &'a str) -> &'a str {
-            text.split_once(&format!("<key>{key}</key>"))
-                .and_then(|(_, rest)| rest.split_once("<string>"))
-                .and_then(|(_, rest)| rest.split_once("</string>"))
-                .map(|(value, _)| value)
-                .unwrap_or_else(|| panic!("no <string> follows <key>{key}</key>"))
-        }
-
-        /// The first `<string>` in `text`.
-        fn first_string(text: &str) -> &str {
-            text.split_once("<string>")
-                .and_then(|(_, rest)| rest.split_once("</string>"))
-                .map(|(value, _)| value)
-                .expect("a <string>")
+        fn bundled(name: &str) -> String {
+            std::fs::read_to_string(format!(
+                "{}/app/HexInput/layouts/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap_or_else(|error| panic!("app/HexInput/layouts/{name}: {error}"))
         }
 
         for id in [
             BUNDLE_ID,
             TEST_BUNDLE_ID,
-            MODE_ID,
-            TEST_MODE_ID,
-            input_source_id(),
+            RU_MODE_ID,
+            EN_MODE_ID,
+            TEST_RU_MODE_ID,
+            TEST_EN_MODE_ID,
         ] {
             assert!(
                 id.contains(".inputmethod."),
                 "{id} lacks the .inputmethod. component macOS lists an input method under"
             );
         }
-        assert_eq!(MODE_ID, format!("{BUNDLE_ID}.dictation"));
-        assert_eq!(TEST_MODE_ID, format!("{TEST_BUNDLE_ID}.dictation"));
-        assert_eq!(
-            input_source_id(),
-            if crate::app_paths::is_macos_test_build() {
-                TEST_MODE_ID
-            } else {
-                MODE_ID
-            }
-        );
+        assert_eq!(RU_MODE_ID, format!("{BUNDLE_ID}.ru"));
+        assert_eq!(EN_MODE_ID, format!("{BUNDLE_ID}.en"));
+        assert_eq!(TEST_RU_MODE_ID, format!("{TEST_BUNDLE_ID}.ru"));
+        assert_eq!(TEST_EN_MODE_ID, format!("{TEST_BUNDLE_ID}.en"));
 
-        // The shipping plist: the component, the mode, and the connection.
+        // The shipping plist: the component and the connection, with what
+        // lets macOS's own Caps Lock switching apply — on the component and
+        // on both modes.
         assert_eq!(plist_string("CFBundleIdentifier", PLIST), BUNDLE_ID);
         assert_eq!(plist_string("tsInputSourceID", PLIST), BUNDLE_ID);
         assert_eq!(plist_string("TISIntendedLanguage", PLIST), "ru");
@@ -839,41 +789,113 @@ mod tests {
             plist_string("InputMethodConnectionName", PLIST),
             format!("{BUNDLE_ID}_Connection")
         );
-        let (_, mode) = PLIST
-            .split_once(&format!("<key>{MODE_ID}</key>"))
-            .expect("the mode's entry in tsInputModeListKey");
-        let (mode, visible) = mode
-            .split_once("<key>tsVisibleInputModeOrderedArrayKey</key>")
-            .expect("the mode ends before the visible-mode list");
-        assert_eq!(plist_string("TISInputSourceID", mode), MODE_ID);
-        assert_eq!(plist_string("TISIntendedLanguage", mode), "ru");
-        for script in ["Cyrl", "Latn"] {
+        assert!(plist_bool("TICapsLockLanguageSwitchCapable", PLIST));
+        for (mode, language, script, repertoire, icon) in [
+            (RU_MODE_ID, "ru", "smCyrillic", "Cyrl", "HexRussian.icns"),
+            (EN_MODE_ID, "en", "smRoman", "Latn", "HexEnglish.icns"),
+        ] {
+            let dict = PLIST
+                .split_once(&format!("<key>{mode}</key>"))
+                .and_then(|(_, rest)| rest.split_once("</dict>"))
+                .map(|(dict, _)| dict)
+                .unwrap_or_else(|| panic!("the mode {mode} in tsInputModeListKey"));
+            assert_eq!(plist_string("TISInputSourceID", dict), mode);
+            assert_eq!(plist_string("TISIntendedLanguage", dict), language);
+            assert_eq!(plist_string("tsInputModeScriptKey", dict), script);
+            assert_eq!(
+                plist_string("tsInputModeCharacterRepertoireKey", dict),
+                repertoire
+            );
+            assert_eq!(plist_string("tsInputModeMenuIconFileKey", dict), icon);
+            assert_eq!(plist_string("tsInputModePaletteIconFileKey", dict), icon);
+            assert_eq!(
+                plist_string("tsInputModeAlternateMenuIconFileKey", dict),
+                icon
+            );
+            assert!(plist_bool("TICapsLockLanguageSwitchCapable", dict));
+            assert!(plist_bool("tsInputModeIsVisibleKey", dict));
+            assert!(plist_bool("tsInputModeDefaultStateKey", dict));
+            assert!(plist_bool("tsInputModePrimaryInScriptKey", dict));
             assert!(
-                mode.contains(&format!("<string>{script}</string>")),
-                "the mode does not type {script}"
+                dict.contains(&format!("<string>{repertoire}</string>")),
+                "the {language} mode does not type {repertoire}"
             );
         }
+        // The icons are colour images, never templates.
+        assert!(
+            !PLIST.contains("TISIconIsTemplate"),
+            "the icons must stay in colour"
+        );
+        let visible = PLIST
+            .split_once("<key>tsVisibleInputModeOrderedArrayKey</key>")
+            .and_then(|(_, rest)| rest.split_once("</array>"))
+            .map(|(array, _)| array)
+            .expect("the visible-mode list");
+        let visible: Vec<&str> = visible
+            .split("<string>")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("</string>").map(|(id, _)| id))
+            .collect();
         assert_eq!(
-            first_string(visible),
-            MODE_ID,
-            "the mode is the visible one"
+            visible,
+            [RU_MODE_ID, EN_MODE_ID],
+            "both modes are visible, Russian first"
         );
 
-        // Both languages name the component, the mode, and the bundle "Hex".
-        for (language, names) in ["en", "ru"].into_iter().zip(NAMES) {
-            for key in [BUNDLE_ID, MODE_ID, "CFBundleName", "CFBundleDisplayName"] {
+        // The private layouts the modes type with: declared, invisible, and
+        // named after the files main.swift asks the client for.
+        for (name, language, layout_id) in [
+            ("HexRussian", "ru", format!("{BUNDLE_ID}.keylayout.ru")),
+            ("HexEnglish", "en", format!("{BUNDLE_ID}.keylayout.en")),
+        ] {
+            let dict = plist_dict(&format!("KLInfo_{name}"), PLIST);
+            assert_eq!(plist_string("TISInputSourceID", dict), layout_id);
+            assert_eq!(plist_string("TISIntendedLanguage", dict), language);
+            assert!(plist_bool("TSMInvisibleKey", dict));
+            assert!(
+                bundled(&format!("{name}.keylayout")).contains(&format!("name=\"{name}\"")),
+                "{name}.keylayout does not name its keyboard {name}"
+            );
+            assert!(
+                std::path::Path::new(&format!(
+                    "{}/app/HexInput/layouts/{name}.icns",
+                    env!("CARGO_MANIFEST_DIR")
+                ))
+                .is_file(),
+                "{name}.icns is missing"
+            );
+        }
+
+        // Both languages name the component and the bundle "Hex", and each
+        // mode as macOS lists it under its language.
+        for (language, names) in NAMES {
+            for key in [BUNDLE_ID, "CFBundleName", "CFBundleDisplayName"] {
                 assert!(
                     names.contains(&format!("\"{key}\" = \"Hex\";")),
                     "{language}.lproj does not name {key} Hex"
                 );
             }
+            let (russian, english) = if language == "ru" {
+                ("Hex — Русский", "Hex — Английский")
+            } else {
+                ("Hex — Russian", "Hex — English")
+            };
+            assert!(
+                names.contains(&format!("\"{RU_MODE_ID}\" = \"{russian}\";")),
+                "{language}.lproj does not name the Russian mode"
+            );
+            assert!(
+                names.contains(&format!("\"{EN_MODE_ID}\" = \"{english}\";")),
+                "{language}.lproj does not name the English mode"
+            );
         }
 
         // The test build: the script renames the shipping component once and
-        // derives the mode and the connection from it, and HexInput picks its
-        // socket folder by the same ID.
+        // derives the modes, the layouts, and the connection from it, and
+        // HexInput picks its socket folder by the same ID.
         assert!(SCRIPT.contains(&format!("bundle_id={TEST_BUNDLE_ID}")));
-        assert!(SCRIPT.contains("mode_id=\"$bundle_id.dictation\""));
+        assert!(SCRIPT.contains("mode_ru=\"$bundle_id.ru\""));
+        assert!(SCRIPT.contains("mode_en=\"$bundle_id.en\""));
         assert!(SCRIPT.contains("connection=\"${bundle_id}_Connection\""));
         assert!(SWIFT.contains(&format!("\"{TEST_BUNDLE_ID}\"")));
     }
@@ -947,6 +969,41 @@ mod tests {
         assert!(
             code.contains("Darwin.read("),
             "main.swift no longer reads the socket with Darwin.read"
+        );
+    }
+
+    /// Keys are an ordinary layout's: every event passes through, and each
+    /// mode hands the client the bundle's own layout, falling back to an
+    /// installed one only when the bundle lacks it.
+    #[test]
+    fn hex_input_passes_keys_through_and_overrides_with_its_own_layouts() {
+        const SWIFT: &str = include_str!("../../app/HexInput/main.swift");
+        let code = swift_code(SWIFT);
+        assert!(
+            code.contains(
+                "override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {\n        false\n    }"
+            ),
+            "handle(_:client:) must return false so every key reaches the field"
+        );
+        assert!(code.contains("overrideKeyboard(withKeyboardNamed: name)"));
+        assert!(
+            code.contains("kTextServiceInputModePropertyTag"),
+            "the mode change is watched"
+        );
+        assert!(
+            code.contains("override func activateServer(")
+                && code.contains("overrideKeyboard(forMode:"),
+            "the override is asked for on activation and on every mode change"
+        );
+        assert!(code.contains(
+            "static let russian = HexKeyboard(layout: \"HexRussian\", fallback: \"com.apple.keylayout.Russian\")"
+        ));
+        assert!(code.contains(
+            "static let english = HexKeyboard(layout: \"HexEnglish\", fallback: \"com.apple.keylayout.ABC\")"
+        ));
+        assert!(
+            code.contains("HexLayouts.carries(keyboard.layout)"),
+            "the bundle is checked before the client is asked"
         );
     }
 

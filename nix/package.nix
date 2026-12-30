@@ -143,6 +143,14 @@ rustPlatform.buildRustPackage (finalAttrs: {
       ../app/HexInput/en.lproj/InfoPlist.strings
       ../app/HexInput/ru.lproj/InfoPlist.strings
       ../app/HexInput/main.swift
+      # HexInput's two private keyboard layouts and icons, and Strata
+      # Markdown's licence: tests check the layouts against the originals'
+      # digests and the icons' presence.
+      ../app/HexInput/layouts/HexEnglish.icns
+      ../app/HexInput/layouts/HexEnglish.keylayout
+      ../app/HexInput/layouts/HexRussian.icns
+      ../app/HexInput/layouts/HexRussian.keylayout
+      ../app/HexInput/layouts/Strata-Markdown-LICENSE.txt
       ../scripts/build-hex-input.sh
       # Built in: a 2.3.1 install moves itself into this installer's layout.
       ../.github/release/install-linux.sh

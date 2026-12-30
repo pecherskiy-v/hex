@@ -2,9 +2,11 @@
 //! bounded shape the Linux listener uses, with the Wayland connection
 //! replaced by the HexInput socket ([`super::ipc`]).
 //!
-//! The owner accepts HexInput's connection lazily, selects it as a capture
-//! begins (restoring the previous input source when the capture ends), and
-//! forwards preedits and the final commit. A Finish uses one shared claim so
+//! The owner accepts HexInput's connection lazily, takes a Hex mode as a
+//! capture begins (holding it: selecting the mode of the layout's language
+//! and restoring the real layout when the capture ends, or nothing at all
+//! when a Hex mode is selected already), and forwards preedits and the final
+//! commit. A Finish uses one shared claim so
 //! a caller that gives up never pastes over a commit the owner already owns;
 //! control commands are capped at [`CONTROL_QUEUE_LIMIT`] outstanding, past
 //! which the owner is treated as inert. Any failure is inert and silent
@@ -91,7 +93,7 @@ impl Session {
         }
     }
 
-    /// Begins the session, selecting HexInput for it. Callers start it at
+    /// Begins the session, taking a Hex mode for it. Callers start it at
     /// the hold threshold or the Toggle press, so short taps and chords
     /// never take the keyboard.
     pub(crate) fn start(&mut self) {
@@ -377,8 +379,9 @@ struct Owner {
     /// HexInput's connection, taken lazily as commands arrive.
     client: Option<Connection>,
     session: Option<Bound>,
-    /// What was selected before HexInput, restored when the capture ends.
-    selected: Option<ipc::Selected>,
+    /// The session's hold on HexInput, which restores the person's layout
+    /// when the capture ends.
+    hold: Option<ipc::Hold>,
     /// Whether the "input method unreachable" log line has been said since
     /// the last connection.
     logged_missing: bool,
@@ -390,7 +393,7 @@ impl Owner {
             server: ipc::Server::bind()?,
             client: None,
             session: None,
-            selected: None,
+            hold: None,
             logged_missing: false,
         })
     }
@@ -425,8 +428,10 @@ impl Owner {
         if !self.logged_missing {
             self.logged_missing = true;
             tracing::info!(
-                "Hex's input method isn't reachable; dictations paste normally. Install \
-                 Hex.app's HexInput and add it in System Settings › Keyboard › Input Sources"
+                "Hex's input method isn't reachable; dictations paste normally. Set it up \
+                 from Labs › Live typing (Set up Hex — Russian and Hex — English), then \
+                 log out and in if System Settings › Keyboard › Input Sources doesn't list \
+                 them yet"
             );
         }
     }
@@ -440,17 +445,14 @@ impl Owner {
             tracing::debug!("secure input is active; this dictation pastes");
             return;
         }
-        let Some(source) = ipc::InputSource::find() else {
-            self.log_missing();
-            return;
-        };
-        match source.select() {
-            Some(selected) => {
-                self.selected = Some(selected);
+        match ipc::begin_session() {
+            Ok(hold) => {
+                self.hold = Some(hold);
                 self.session = Some(Bound { id, shown: false });
                 self.send(message("begin", id, None));
             }
-            None => {
+            Err(ipc::NoMode::NotEnabled) => self.log_missing(),
+            Err(ipc::NoMode::Refused) => {
                 tracing::debug!(
                     "macOS would not switch to Hex's input method; this dictation pastes"
                 );
@@ -550,12 +552,14 @@ impl Owner {
         }
     }
 
-    /// Releases the keyboard: restores what was selected before HexInput,
-    /// but never over a source the person chose themselves meanwhile.
+    /// Releases the keyboard: ends the hold, which restores the real layout
+    /// from before the dictation, never over a source the person chose
+    /// themselves, and puts nothing back when a Hex mode was selected
+    /// already — that one is the person's own keyboard and stays.
     fn end(&mut self) {
         self.session = None;
-        if let Some(selected) = self.selected.take() {
-            selected.restore();
+        if let Some(hold) = self.hold.take() {
+            hold.restore();
         }
     }
 

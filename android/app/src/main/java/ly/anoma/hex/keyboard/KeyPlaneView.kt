@@ -298,6 +298,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         }
         spaceKey = newSpace(); spaceTwin = newSpace(); heldSpace = spaceKey
         for (k in listOf(spaceKey, spaceTwin)) spaceMarks[k] = addSpaceMarks(k)
+        // Splitting the keys narrows a bar while the board keeps its width: its marks settle again with its own.
+        for (k in listOf(spaceKey, spaceTwin)) k.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) post { refreshSpace() }
+        }
         // A press that leaves the key still types its space on lifting: a quick tap that drifts must
         // never lose it. Only a slide that moved the cursor or switched the language, the long press's menu, or
         // a hold (Labs), types none. Each space bar (two while split) follows its own finger.

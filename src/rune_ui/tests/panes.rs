@@ -4332,8 +4332,10 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
     assert!(rt.state.settings.labs.live_typing);
 }
 
-/// Labs › Live typing on macOS says when Hex's input method isn't added, and
-/// refuses to turn on; added, it turns on as usual.
+/// Labs › Live typing on macOS says when Hex's keyboards aren't added,
+/// refuses to turn on, and offers its Set up button; added, it turns on as
+/// usual.
+#[cfg(target_os = "macos")]
 #[test]
 fn live_typing_says_when_the_input_method_is_missing() {
     let mut rt = runtime("mac-labs", false, PANE_SIZE);
@@ -4343,26 +4345,68 @@ fn live_typing_says_when_the_input_method_is_missing() {
     tap(&mut rt, "lab-live-typing");
     assert!(
         !rt.state.settings.labs.live_typing,
-        "the switch stays off while the input method is missing"
+        "the switch stays off while Hex's keyboards are missing"
     );
     assert!(
         texts(&rt)
             .iter()
-            .any(|text| text.starts_with("Hex's input method isn't added yet")),
-        "its card says how to add it"
+            .any(|text| text.starts_with("Hex — Russian and Hex — English aren't set up yet")),
+        "its card says how to add them"
+    );
+    // The Set up button shows while the lab is off, says where Caps Lock
+    // switching is turned on, and only ever runs when clicked.
+    assert!(asked(&rt).is_empty(), "nothing is installed unasked");
+    tap_lab(&mut rt, "live-typing-set-up");
+    assert_eq!(asked(&rt), [PlatformRequest::InstallHexInput]);
+    assert!(
+        texts(&rt)
+            .iter()
+            .any(|text| text.starts_with("Caps Lock switches between them once")),
+        "the card names macOS's Caps Lock checkbox"
     );
 
-    // Already on, it can still be turned off.
-    rt.state.settings.labs.live_typing = true;
-    refresh(&mut rt);
-    tap(&mut rt, "lab-live-typing");
-    assert!(!rt.state.settings.labs.live_typing);
-
-    // An added input method turns it on.
+    // What a finished Set up found shows on the card, and unlocks it.
+    rt.state.platform.live_typing_setup =
+        crate::macos_live_typing::SetupState::Done(Ok(crate::macos_live_typing::Report {
+            outcome: crate::macos_live_typing::Outcome::Installed { replaced: false },
+            russian: true,
+            english: true,
+            listed: true,
+        }));
     rt.state.platform.live_typing_unsupported = false;
     refresh(&mut rt);
+    assert!(
+        texts(&rt).iter().any(|text| text
+            .contains("Installed HexInput · Both Hex — Russian and Hex — English are on")),
+        "the card reports what was installed and enabled: {:?}",
+        texts(&rt)
+    );
     tap(&mut rt, "lab-live-typing");
     assert!(rt.state.settings.labs.live_typing);
+
+    // Already on, it can still be turned off.
+    tap(&mut rt, "lab-live-typing");
+    assert!(!rt.state.settings.labs.live_typing);
+}
+
+/// A Set up that could not finish says why and offers itself again.
+#[cfg(target_os = "macos")]
+#[test]
+fn live_typing_says_why_setup_failed() {
+    let mut rt = runtime("mac-labs", false, PANE_SIZE);
+    rt.state.platform.live_typing_unsupported = true;
+    rt.state.platform.live_typing_setup =
+        crate::macos_live_typing::SetupState::Done(Err("this Hex.app carries no HexInput".into()));
+    refresh(&mut rt);
+    open_labs(&mut rt);
+    assert!(
+        texts(&rt).iter().any(|text| text
+            .contains("Couldn't set up Hex's keyboards: this Hex.app carries no HexInput")),
+        "the card says why: {:?}",
+        texts(&rt)
+    );
+    tap_lab(&mut rt, "live-typing-set-up");
+    assert_eq!(asked(&rt), [PlatformRequest::InstallHexInput]);
 }
 
 /// Labs › Clean up with Apple Intelligence says why Apple Intelligence can't

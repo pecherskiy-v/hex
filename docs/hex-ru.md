@@ -116,6 +116,8 @@ with modifiers; no other shortcut accepts it.
 Labs › Quick layout switch on                     // labs.quick_layout_switch
 ├── no shortcut recorded (the default, and Clear) -> nothing is intercepted, even with the lab on: no tap work, no Caps Lock machinery
 ├── the recorded chord pressed -> the next enabled, select-capable input source is selected (TISSelectInputSource), cycling from the current one, with no polling delay
+├── one of Hex's keyboards selected (Hex — Русский or Hex — Английский, Labs › Live typing's input method) -> the chord cycles the enabled Hex modes alone (two presses bring the first back); a mode the person picked by hand is remembered for an app like any layout, the one a Live typing session selected is not
+├── a real layout selected -> the chord cycles the other (real) layouts, as before: it never lands on a Hex mode unasked
 ├── one source enabled (or none, or the current one alone) -> nothing changes
 ├── the chord's key is Caps Lock -> a press whose flags match the chord's modifiers switches and then resets Caps Lock's state off; a press that doesn't match (plain Caps Lock against a Shift+Caps Lock chord) is left completely alone: no reset, no swallowing, so a utility like LangSwitch keeps working
 ├── the chord names no Caps Lock -> no Caps Lock machinery runs at all; the chord works through the key tap
@@ -126,6 +128,15 @@ Labs › Quick layout switch on                     // labs.quick_layout_switch
 ├── an app never seen before, or one whose source is gone or disabled -> no change; Hex's own window is never an app
 └── lab off -> no chord is watched, no frontmost application is observed, nothing changes
 ```
+
+A real layout is any enabled selectable keyboard source that is not one of
+Hex's two modes, the keyboards Labs › Live typing types through: with
+Russian, English and the two Hex modes enabled, the chord cycles the real
+layouts while a real layout is selected and the Hex modes while one of them
+is, and a session's own selection is never remembered for an app (the person's
+choice of a Hex mode is). The chord during a session switches Hex modes like
+any other time: the input method keeps the marked text through the change,
+and the session's end still puts the real layout from before back.
 
 Switching runs through TIS on the main thread: the session tap
 ([suppression.rs](../src/suppression.rs)) reports key presses and modifier
@@ -169,8 +180,11 @@ chord names Caps Lock. The switch, the chord, and the remembering have
 `plain_caps_lock_against_a_shift_caps_chord_is_left_alone`,
 `a_caps_chord_with_no_modifier_takes_plain_caps_lock`,
 `without_a_chord_every_caps_lock_press_is_left_alone`,
-`a_chord_whose_key_is_not_caps_lock_leaves_caps_lock_alone`, and
-`modifier_key_codes_map_to_their_keys` in
+`a_chord_whose_key_is_not_caps_lock_leaves_caps_lock_alone`,
+`modifier_key_codes_map_to_their_keys`,
+`the_chord_cycles_the_real_layouts_and_skips_hex_input`,
+`only_hex_input_enabled_leaves_nothing_to_switch_to`, and
+`hex_input_is_neither_remembered_for_an_app_nor_restored_to_one` in
 [layout_switch.rs](../src/layout_switch.rs) (pure, so they run on every
 OS),
 `the_quick_layout_switch_lab_is_a_macos_shortcuts_lab_off_by_default` in
@@ -266,42 +280,66 @@ Hex's own InputMethodKit input method, so the card's note and `hex labs` say
 when **HexInput** is missing.
 
 On macOS the same lab works through Hex's own InputMethodKit input method
-instead of the Wayland protocol, so the field sees ordinary marked text:
+instead of the Wayland protocol, so the field sees ordinary marked text.
+The input method is two of the person's keyboards, nothing else is switched:
 
 ```ts
 Labs › Live typing on (labs.live_typing, off by default)  // labs.live-typing
-HexInput.app in ~/Library/Input Methods, "Hex" added from the Russian list in Input Sources (no logout)
+HexInput.app in ~/Library/Input Methods; "Hex — Русский" added from the Russian list and "Hex — English" from the English list
+  (Labs › Live typing's Set up button, or `hex labs setup-input-method`, copies, registers, and enables both;
+   on macOS 27 System Settings listed them only after logging out and in)
+Each mode types with the layout HexInput carries itself (Strata Markdown's Russian and English, private to the
+  input method, never selectable alone): overrideKeyboardWithKeyboardNamed: on activation and on every mode change;
+  a bundle without the layout falls back to com.apple.keylayout.Russian / ABC and logs it
+A short Caps Lock press -> macOS itself switches between the modes (System Settings › Keyboard › Input Sources ›
+  Edit… › "Use the Caps Lock key to switch to and from …", the person's checkbox; Hex never changes it;
+  TICapsLockLanguageSwitchCapable in Info.plist is what lets it apply to Hex's modes)
 Capture becomes intentional (hold threshold, or the Toggle press)
   -> Takes a dictation::live_text::TypingDemand, then Begin over Hex's Unix socket
-  -> Remembers the current keyboard input source, selects Hex, and switches back at the end
+  -> A Hex mode selected already -> nothing is selected and nothing is restored: the session just talks to HexInput
+  -> A real layout selected, Hex's modes enabled -> the Hex mode of that layout's language is selected (the first
+     enabled one for a language Hex has none for), and the real layout goes back at the end
   -> Each stable + tentative change -> The newest marked text (setMarkedText, underlined,
   │   older ones coalesce), cursor after the words
+  │   A mode change meanwhile (Caps Lock) -> the marked text stays; the next preedit or the commit replaces it,
+  │     over the plain text a field unmarked, so the text lands exactly once
   -> Escape, a short tap, silence, a lost microphone, a failed job, or the listener quitting
-  │   -> Cancel: clear the marked text, switch back, commit nothing
+  │   -> Cancel: clear the marked text, put the real layout back, commit nothing
 Release -> Process the final text -> Finish
   ├── One line within 4000 bytes, the field still focused -> insertText, clipboard untouched
-  ├── HexInput missing or not selected, secure input (a password field), the switch failed,
+  ├── No Hex mode enabled, secure input (a password field), the switch failed,
   │   or no ack in time -> the ordinary paste, one log line
   └── CPU engine or non-streaming model -> No words while speaking; the final text still inserts
+Session end (commit, cancel, failure, shutdown) with a Hex mode still selected and a real layout from before -> that layout goes back
+  -> with another source selected meanwhile (the person's choice, the globe key, macOS restoring a window's own): that source stays
+A Hex mode selected outside any session (menu bar, globe key, macOS restoring it per window, at launch)
+  -> stays: it is one of the person's keyboards, nothing is bounced or reconciled
 ```
 
 The input method is `HexInput.app`, bundled in Hex.app's
-`Contents/Library/Input Methods` and copied to `~/Library/Input Methods`;
-**Hex** is then added at once from the Russian list under System Settings ›
-Keyboard › Input Sources, with no logout. Its bundle ID is
-`anomaly.inputmethod.Hex` and its one input mode — the TIS input source Hex
-looks up and selects — is `anomaly.inputmethod.Hex.dictation` (the test
-build's: `anomaly.inputmethod.HexTest` and `.dictation`); macOS lists an input
-method only under an ID with an `.inputmethod.` component, so the earlier
+`Contents/Library/Input Methods` and copied to `~/Library/Input Methods`
+(`macos_live_typing/setup.rs`: atomically, an earlier copy replaced when its
+version or signature differs; at launch, with the lab on, an installed copy
+is refreshed the same way and none is ever installed unasked; nothing else
+is ever removed or disabled). Its bundle ID is `anomaly.inputmethod.Hex`
+and its two input modes — the TIS input sources Hex finds and selects — are
+`anomaly.inputmethod.Hex.ru` and `.en` (the test build's:
+`anomaly.inputmethod.HexTest.ru` and `.en`); macOS lists an input method only
+under an ID with an `.inputmethod.` component, so the earlier
 `anomaly.hex.input` registered (TISRegisterInputSource returned noErr) yet
-never appeared in any language. `ru.lproj` and `en.lproj` `InfoPlist.strings`
-name the component and the mode "Hex", which is what every list shows. An
-earlier HexInput is still accepted on the socket as Hex's own, never looked
-up or selected. Without the input method the lab is inert
-and every dictation pastes as before. The commit claim is the same shared
-atomic state as Linux's, so a Finish that has already claimed a commit is
-never pasted over even if its ack is late. A newer capture's Begin takes over
-from an older job, which then pastes. Checks:
+never appeared in any language. The modes are listed under their languages
+with Strata Markdown's RU and EN icons (colour, never templates), and
+`ru.lproj`/`en.lproj` `InfoPlist.strings` name them "Hex — Русский"/
+"Hex — Английский" and "Hex — Russian"/"Hex — English". The private layouts
+are declared as `KLInfo_HexRussian`/`KLInfo_HexEnglish` (TIS IDs
+`anomaly.inputmethod.Hex.keylayout.ru`/`.en`, invisible, as KoreanIM's own
+`KLInfo_` dictionaries do) and live beside them in `Contents/Resources`.
+An earlier HexInput is still accepted on the socket as Hex's own, never
+looked up or selected. Without an enabled mode the lab is inert and every
+dictation pastes as before. The commit claim is the same shared atomic state
+as Linux's, so a Finish that has already claimed a commit is never pasted
+over even if its ack is late. A newer capture's Begin takes over from an
+older job, which then pastes. Checks:
 `provisional_words_become_one_preedit_line`,
 `a_preedit_stops_at_a_character_boundary`,
 `only_one_line_text_within_the_limit_commits_through_the_input_method`,
@@ -314,41 +352,78 @@ from an older job, which then pastes. Checks:
 `a_full_control_queue_stops_new_sessions_but_not_old_ones`, and
 `a_stopped_owner_still_finishes_and_cancels_a_session_that_began` in
 [macos_live_typing/session.rs](../src/macos_live_typing/session.rs);
-`only_hex_inputs_own_executable_and_identity_verify` and
+`only_hex_inputs_own_executable_and_identity_verify`,
+`both_builds_modes_components_and_private_layouts_are_hex_input_and_no_layout_is`,
 `the_identities_match_the_plist_and_the_build_script` (the Rust IDs equal the
-plist's, the localized names', and the build script's, and all carry
-`.inputmethod.`) in [macos_live_typing/ipc.rs](../src/macos_live_typing/ipc.rs);
-`live_typing_says_when_the_input_method_is_missing` in
-[rune_ui/tests/panes.rs](../src/rune_ui/tests/panes.rs). **Not verified
-end to end**: no run against a real `IMKServer` or a focused field.
+plist's, the localized names', and the build script's; both modes carry
+`TICapsLockLanguageSwitchCapable`, their icons, scripts, and repertoires; the
+private layouts are declared and name their keyboards; and all carry
+`.inputmethod.`), `hex_input_passes_keys_through_and_overrides_with_its_own_layouts`,
+and `hex_input_reads_socket_lines_as_they_arrive` in
+[macos_live_typing/ipc.rs](../src/macos_live_typing/ipc.rs);
+`the_shipped_layouts_type_exactly_what_strata_markdown_does` (every keyMapSet,
+action, and terminator hashed against the originals' recorded digests) in
+[macos_live_typing/keylayouts.rs](../src/macos_live_typing/keylayouts.rs);
+the install's copy, verify, swap, and same-build checks in
+[macos_live_typing/setup.rs](../src/macos_live_typing/setup.rs); and the pure
+`Plan` around a session —
+`a_session_over_a_hex_mode_selects_and_restores_nothing`,
+`a_session_over_a_real_layout_restores_that_layout`,
+`a_session_with_nothing_selected_yet_restores_nothing`,
+`a_person_who_chose_another_source_meanwhile_keeps_it`,
+`a_release_ends_the_hold_and_its_target`, and
+`a_real_layout_selects_the_hex_mode_of_its_language` in
+[macos_live_typing.rs](../src/macos_live_typing.rs); the chord and the
+per-app memory over Hex's modes in [layout_switch.rs](../src/layout_switch.rs);
+`live_typing_says_when_the_input_method_is_missing` and
+`live_typing_says_why_setup_failed` in
+[rune_ui/tests/panes.rs](../src/rune_ui/tests/panes.rs). **Not verified end
+to end**: no run against a real `IMKServer`, a focused field, or an installed
+HexInput — in particular whether TIS registers a legacy (non-appex) input
+method's private layouts from `KLInfo_` in its own Info.plist, and whether
+`overrideKeyboardWithKeyboardNamed:` finds them by their `<keyboard name>`,
+are taken from Apple's KoreanIM precedent and the TextInputSources.h
+documentation, not observed.
 
 - Live typing on macOS: the same lab through an InputMethodKit input method
   instead of the Wayland protocol. Hex.app bundles `HexInput.app` under
-  `Contents/Library/Input Methods`; copying it to `~/Library/Input Methods`
-  and adding **Hex** from the Russian list under System Settings › Keyboard ›
-  Input Sources (no logout: the input method shows up in that list as soon as
-  it is copied) makes
-  `macos_live_typing::input_method_enabled()` true, which is what the card
-  gates on: missing, the card stays listed, disabled while off, with a line
-  under its description saying how to add it and that dictations paste
-  normally until then, and `hex labs` prints the same note (never refusing
-  the toggle). The `HexInput` process connects back to a Unix socket in Hex's
+  `Contents/Library/Input Methods`; its **Set up Hex — Russian and Hex —
+  English** button on the Live typing card (also `hex labs
+  setup-input-method`) copies it to `~/Library/Input Methods`, registers it,
+  and enables both modes — only when clicked — after which the person adds
+  **Hex — Русский** from the Russian list and **Hex — English** from the
+  English list under System Settings › Keyboard › Input Sources (on macOS 27
+  that list showed them only after logging out and in). With at least one mode
+  enabled, `macos_live_typing::input_method_enabled()` is true, which is what
+  the card gates on: missing, the card stays listed, disabled while off, with
+  its Set up button, a line saying to log out and in if macOS doesn't list
+  them, and the line naming macOS's own Caps Lock checkbox (which Hex never
+  changes); `hex labs` prints the same note (never refusing the toggle). The
+  two modes are the person's keyboards: each types with the layout the bundle
+  carries (Strata Markdown's, private to the input method), the menu bar shows
+  RU or EN, and a short Caps Lock press switches between them through macOS
+  itself. The `HexInput` process connects back to a Unix socket in Hex's
   support folder (0600, one line of JSON per message) and keeps to itself
   otherwise. A hotkey dictation that becomes intentional (the hold threshold,
-  or at once in Toggle) takes the same `TypingDemand`, remembers the current
-  keyboard input source, selects Hex, and streams the newest partial as
+  or at once in Toggle) takes the same `TypingDemand` and begins a session:
+  over a Hex mode already selected it selects and restores nothing; over a real
+  layout it selects the Hex mode of that layout's language, holds it from
+  before the switch until after the restore, and streams the newest partial as
   marked text (`setMarkedText`, underlined, cursor at the end); Finish
-  replaces it with the processed text in one `insertText`, restores the
-  previous input source, and touches no clipboard. Cancel, a short tap, a
-  chord, or a failed job only clears the marked text. It falls back to
-  today's paste when the input method is not installed or selected (one log
-  line), a secure-input field has the keyboard (passwords), the switch to
-  Hex fails, or a commit is not acked in time — and never both types and
-  pastes the same text: the owner claims the commit before sending it, so
-  an ack that is merely late still counts as inserted. Checks in
+  replaces it with the processed text in one `insertText`, restores that
+  layout, and touches no clipboard. A Caps Lock press mid-dictation keeps the
+  marked text and the later commit lands the text exactly once. A Hex mode
+  selected outside a dictation is the person's choice and stays: nothing is
+  bounced or reconciled. Cancel, a short tap, a chord, or a failed job only
+  clears the marked text. It falls back to today's paste when no Hex mode is
+  enabled (one log line), a secure-input field has the keyboard (passwords),
+  the switch to a Hex mode fails, or a commit is not acked in time — and never
+  both types and pastes the same text: the owner claims the commit before
+  sending it, so an ack that is merely late still counts as inserted. Checks in
   [macos_live_typing/session.rs](../src/macos_live_typing/session.rs) and
   [macos_live_typing/ipc.rs](../src/macos_live_typing/ipc.rs) mirror the
-  Linux ones, plus `live_typing_says_when_the_input_method_is_missing` in
+  Linux ones, plus `live_typing_says_when_the_input_method_is_missing` and
+  `live_typing_says_why_setup_failed` in
   [rune_ui/tests/panes.rs](../src/rune_ui/tests/panes.rs). **Not verified
   end to end**: only unit tests and the build; no run against a real
 

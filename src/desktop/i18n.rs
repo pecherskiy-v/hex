@@ -46,6 +46,7 @@ mod italian;
 mod labs;
 mod last_session;
 mod layout_switch;
+mod live_typing;
 mod local_ocr;
 mod local_rewrite;
 mod meet_app;
@@ -464,6 +465,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         remote_transcription::TRANSLATIONS,
         models_dev::TRANSLATIONS,
         layout_switch::TRANSLATIONS,
+        live_typing::TRANSLATIONS,
         home_commands::TRANSLATIONS,
         network_asr::TRANSLATIONS,
         local_rewrite::TRANSLATIONS,

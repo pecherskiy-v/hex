@@ -1,5 +1,4 @@
-//! Italian and Dutch for the strings only this fork has, and the languages
-//! whose own tables are at the source cap for the longest of them.
+//! Italian and Dutch for the strings only this fork has.
 //!
 //! Not yet reviewed by native speakers, like their neighbouring tables.
 
@@ -19,7 +18,6 @@ pub(super) const ITALIAN: &[(&str, &str)] = &[
     ("Allow dictation rewrites through a configured Ollama server", "Consenti di riscrivere le dettature con un server Ollama configurato"),
     ("Network server", "Server di rete"),
     ("Caps Lock can only switch layouts", "Bloc Maiusc può solo cambiare layout"),
-    ("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally", "Il metodo di immissione di Hex non è ancora stato aggiunto: copia HexInput da Hex.app in ~/Library/Input Methods, poi aggiungi Hex dall'elenco Russo in Impostazioni di Sistema › Tastiera › Sorgenti di input (senza uscire dalla sessione). Fino ad allora le dettature vengono incollate normalmente"),
     ("Server address", "Indirizzo del server"),
     ("Server timeout (ms)", "Timeout del server (ms)"),
     ("Local rewrite", "Riscrittura locale"),
@@ -39,6 +37,20 @@ pub(super) const ITALIAN: &[(&str, &str)] = &[
     ("Could not load Ollama models. Check the server address and refresh.", "Impossibile caricare i modelli Ollama. Controlla l'indirizzo del server e aggiorna."),
     ("Russian for developers: IT terms in Latin script. Experimental, with more technical spellings", "Russo per sviluppatori: termini IT in caratteri latini. Sperimentale, con più grafie tecniche"),
     ("Nothing switches until a shortcut is recorded", "Non cambia nulla finché non registri una scorciatoia"),
+    ("Hex — Russian and Hex — English aren't set up yet: click Set up, then log out and in if macOS doesn't list them. Until then dictations paste normally", "Hex — Russian e Hex — English non sono ancora configurate: fai clic su Configura, poi esci e rientra se macOS non le elenca. Fino ad allora le dettature vengono incollate normalmente"),
+    ("Set up Hex — Russian and Hex — English", "Configura Hex — Russian e Hex — English"),
+    ("Setting up…", "Configurazione…"),
+    ("Couldn't set up Hex's keyboards: {}", "Impossibile configurare le tastiere di Hex: {}"),
+    ("Updated the earlier HexInput", "Aggiornato il precedente HexInput"),
+    ("Installed HexInput", "HexInput installato"),
+    ("HexInput is up to date", "HexInput è aggiornato"),
+    ("Both Hex — Russian and Hex — English are on", "Hex — Russian e Hex — English sono entrambe attive"),
+    ("Only Hex — Russian is on", "È attiva solo Hex — Russian"),
+    ("Only Hex — English is on", "È attiva solo Hex — English"),
+    ("Neither is on yet", "Nessuna delle due è ancora attiva"),
+    ("macOS doesn't list them yet: log out and in, then add them under System Settings › Keyboard › Input Sources", "macOS non le elenca ancora: esci e rientra, poi aggiungile in Impostazioni di Sistema › Tastiera › Sorgenti di input"),
+    ("Add the missing one under System Settings › Keyboard › Input Sources", "Aggiungi quella mancante in Impostazioni di Sistema › Tastiera › Sorgenti di input"),
+    ("Caps Lock switches between them once “Use the Caps Lock key to switch to and from …” is on under System Settings › Keyboard › Input Sources › Edit…", "Bloc Maiusc passa dall'una all'altra quando l'opzione per cambiare sorgente con il tasto Bloc Maiusc è attiva in Impostazioni di Sistema › Tastiera › Sorgenti di input › Modifica…"),
 ];
 
 #[rustfmt::skip]
@@ -57,7 +69,6 @@ pub(super) const DUTCH: &[(&str, &str)] = &[
     ("Allow dictation rewrites through a configured Ollama server", "Sta toe dat dictaties worden herschreven via een ingestelde Ollama-server"),
     ("Network server", "Netwerkserver"),
     ("Caps Lock can only switch layouts", "Caps Lock kan alleen van indeling wisselen"),
-    ("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally", "De invoermethode van Hex is nog niet toegevoegd: kopieer HexInput uit Hex.app naar ~/Library/Input Methods en voeg daarna Hex toe uit de lijst Russisch in Systeeminstellingen › Toetsenbord › Invoerbronnen (uitloggen is niet nodig). Tot die tijd worden dictaties gewoon geplakt"),
     ("Server address", "Serveradres"),
     ("Server timeout (ms)", "Time-out van server (ms)"),
     ("Local rewrite", "Lokaal herschrijven"),
@@ -77,19 +88,18 @@ pub(super) const DUTCH: &[(&str, &str)] = &[
     ("Could not load Ollama models. Check the server address and refresh.", "Ollama-modellen laden is niet gelukt. Controleer het serveradres en vernieuw."),
     ("Russian for developers: IT terms in Latin script. Experimental, with more technical spellings", "Russisch voor ontwikkelaars: IT-termen in Latijns schrift. Experimenteel, met meer technische schrijfwijzen"),
     ("Nothing switches until a shortcut is recorded", "Er wisselt niets totdat je een sneltoets opneemt"),
-];
-
-#[rustfmt::skip]
-pub(super) const FRENCH: &[(&str, &str)] = &[
-    ("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally", "La méthode de saisie de Hex n'est pas encore ajoutée : copiez HexInput de Hex.app dans ~/Library/Input Methods, puis ajoutez Hex depuis la liste « Russe » dans Réglages Système › Clavier › Sources de saisie (sans se déconnecter). D'ici là, les dictées sont collées normalement"),
-];
-
-#[rustfmt::skip]
-pub(super) const PORTUGUESE: &[(&str, &str)] = &[
-    ("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally", "O método de entrada do Hex ainda não foi adicionado: copie o HexInput do Hex.app para ~/Library/Input Methods e adicione o Hex na lista «Russo» em Ajustes do Sistema › Teclado › Fontes de Entrada (sem sair da sessão). Até lá, os ditados são colados normalmente"),
-];
-
-#[rustfmt::skip]
-pub(super) const RUSSIAN: &[(&str, &str)] = &[
-    ("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally", "Метод ввода Hex ещё не добавлен: скопируйте HexInput из Hex.app в ~/Library/Input Methods и добавьте Hex в списке «Русский» в Системных настройках › Клавиатура › Источники ввода (выход из системы не нужен). До тех пор диктовки вставляются как обычно"),
+    ("Hex — Russian and Hex — English aren't set up yet: click Set up, then log out and in if macOS doesn't list them. Until then dictations paste normally", "Hex — Russian en Hex — English zijn nog niet ingesteld: klik op Instellen en log uit en weer in als macOS ze niet toont. Tot die tijd worden dictaties gewoon geplakt"),
+    ("Set up Hex — Russian and Hex — English", "Hex — Russian en Hex — English instellen"),
+    ("Setting up…", "Bezig met instellen…"),
+    ("Couldn't set up Hex's keyboards: {}", "De toetsenborden van Hex konden niet worden ingesteld: {}"),
+    ("Updated the earlier HexInput", "De eerdere HexInput is bijgewerkt"),
+    ("Installed HexInput", "HexInput is geïnstalleerd"),
+    ("HexInput is up to date", "HexInput is up-to-date"),
+    ("Both Hex — Russian and Hex — English are on", "Hex — Russian en Hex — English staan allebei aan"),
+    ("Only Hex — Russian is on", "Alleen Hex — Russian staat aan"),
+    ("Only Hex — English is on", "Alleen Hex — English staat aan"),
+    ("Neither is on yet", "Ze staan nog geen van beide aan"),
+    ("macOS doesn't list them yet: log out and in, then add them under System Settings › Keyboard › Input Sources", "macOS toont ze nog niet: log uit en weer in en voeg ze dan toe in Systeeminstellingen › Toetsenbord › Invoerbronnen"),
+    ("Add the missing one under System Settings › Keyboard › Input Sources", "Voeg de ontbrekende toe in Systeeminstellingen › Toetsenbord › Invoerbronnen"),
+    ("Caps Lock switches between them once “Use the Caps Lock key to switch to and from …” is on under System Settings › Keyboard › Input Sources › Edit…", "Caps Lock wisselt ertussen zodra de optie om met Caps Lock van invoerbron te wisselen aanstaat in Systeeminstellingen › Toetsenbord › Invoerbronnen › Wijzig…"),
 ];

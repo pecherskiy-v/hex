@@ -401,16 +401,13 @@ impl ChordCapture {
     }
 
     /// While modifiers are down, reports the ones their release would record.
-    /// A Caps Lock press (`code` is its key, AlphaShift goes on) records it as
-    /// the chord's key with whatever else is held; only the layout switch may
-    /// use it (`validate_hotkey`).
+    /// A Caps Lock press records it as the key; only the layout switch may use it.
     fn flags_changed(&mut self, code: u16, flags: u64) -> Option<Chord> {
         if code == crate::app_settings::CAPS_LOCK_KEY_CODE
             && flags & crate::caps_lock_dictation::ALPHA_SHIFT_MASK != 0
         {
             let mut modifiers = modifiers_from_flags(flags).without_side_constraints();
-            // A chord never binds Fn.
-            modifiers.function = false;
+            modifiers.function = false; // a chord never binds Fn
             self.keyed = !modifiers.is_empty();
             self.peak = HotkeyModifiers::default();
             return Some(Chord::Captured(Ok(HotkeyBinding {
@@ -793,6 +790,7 @@ impl NativeHost for MacHost {
             | PlatformRequest::UninstallHexMicrophone
             | PlatformRequest::SetTuning(_)
             | PlatformRequest::HexMicrophoneDemo(_) => voice_filter_request(request),
+            PlatformRequest::InstallHexInput => crate::macos_live_typing::setup_async(),
             PlatformRequest::Meeting(request) => self.meeting(request)?,
             PlatformRequest::Calendar(CalendarRequest::Connect) => self.calendar.connect(),
             PlatformRequest::Calendar(CalendarRequest::OpenPrivacySettings) => {
@@ -875,6 +873,7 @@ impl NativeHost for MacHost {
         }
         let refresh = Instant::now() >= self.refresh_at;
         changed |= poll_voice_filter(state, refresh);
+        changed |= super::platform::poll_live_typing(state);
         #[cfg(hex_capture)]
         {
             changed |= self.scrawl.poll(state, Instant::now() >= self.refresh_at);

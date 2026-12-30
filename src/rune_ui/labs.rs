@@ -16,6 +16,8 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod layout_switch;
 mod live_text;
+#[cfg(target_os = "macos")]
+mod live_typing;
 mod new_settings;
 #[cfg(hex_capture)]
 pub(super) mod recording;
@@ -703,14 +705,15 @@ fn rows(ui: &Ui) -> Vec<Row> {
         if Feature::LiveTyping.managed().is_some() {
             rows.push(live_typing);
         } else {
-            // Hex's input method missing is fixable, so the note says how
-            // rather than only locking the card.
+            // Hex's keyboards missing is fixable from the card itself (its
+            // Set up button shows while the lab is off), so the note says
+            // that rather than only locking the card.
             let unsupported = ui.platform.live_typing_unsupported;
             let on = live_typing.on;
             rows.push(Row {
                 locked: unsupported && !on,
                 note: unsupported.then(|| {
-                    tr("Hex's input method isn't added yet: copy HexInput from Hex.app into ~/Library/Input Methods, then add Hex from the Russian list under System Settings › Keyboard › Input Sources (no logout needed). Until then dictations paste normally")
+                    tr("Hex — Russian and Hex — English aren't set up yet: click Set up, then log out and in if macOS doesn't list them. Until then dictations paste normally")
                         .to_owned()
                 }),
                 ..live_typing
@@ -1209,9 +1212,13 @@ fn flip(ui: &mut Ui, lab: Lab) {
 }
 
 /// A lab's own settings, on its card while it's on: how long the model sits
-/// unused before it unloads, or the screenshot shortcut and folder.
+/// unused before it unloads, or the screenshot shortcut and folder. Live
+/// typing's Set up button is the exception: the card stays locked until
+/// Hex's keyboards are enabled, so it shows while the lab is off too.
 fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
-    if !entry.on {
+    let setup_while_off =
+        cfg!(target_os = "macos") && entry.lab == Lab::Feature(Feature::LiveTyping);
+    if !entry.on && !setup_while_off {
         return None;
     }
     match entry.lab {
@@ -1305,6 +1312,10 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
         Lab::Feature(Feature::LocalOcr) => {
             super::screen_recording::row(ui, p, "local-ocr-screen-recording")
         }
+        // macOS's card carries its own Set up button (Linux's is the
+        // compositor's to offer).
+        #[cfg(target_os = "macos")]
+        Lab::Feature(Feature::LiveTyping) => Some(live_typing::body(ui, p)),
         _ => None,
     }
 }

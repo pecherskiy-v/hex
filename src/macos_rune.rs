@@ -343,6 +343,9 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     let settings_error = launch
         .note
         .map(crate::app_settings::LaunchNote::into_message);
+    // Labs › Live typing: an earlier HexInput already installed is brought up
+    // date on a thread of its own; none is installed unasked.
+    crate::macos_live_typing::refresh_installed();
     // Preload bundled feedback sounds on a worker so onboarding and the Sounds
     // sheet play immediately even before permissions let `recognition` start.
     // Opens no audio output device until a tone actually plays.

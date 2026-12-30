@@ -380,6 +380,11 @@ pub(super) struct PlatformState {
     /// remote Screenshot row shows its supported-desktops note. Fixtures keep
     /// it false.
     pub(super) remote_screenshot_unsupported: bool,
+    /// Labs › Live typing's Set up action on macOS: idle, running, or what
+    /// it found (crate::macos_live_typing::SetupState). Other systems have
+    /// no such action.
+    #[cfg(target_os = "macos")]
+    pub(super) live_typing_setup: crate::macos_live_typing::SetupState,
     /// This Wayland compositor offers `xx-hotkey-v1`, so Labs › Compositor
     /// shortcuts can bind there (Hyprland 0.57+). Fixtures keep it false.
     pub(super) compositor_hotkeys: bool,
@@ -493,6 +498,8 @@ impl PlatformState {
             clipboard_unrestorable: false,
             live_typing_unsupported: false,
             remote_screenshot_unsupported: false,
+            #[cfg(target_os = "macos")]
+            live_typing_setup: Default::default(),
             compositor_hotkeys: false,
             preview: false,
             developer: false,
@@ -723,6 +730,9 @@ pub(super) enum PlatformRequest {
     RefreshLoginItem,
     InstallHexMicrophone,
     UninstallHexMicrophone,
+    /// Labs › Live typing (macOS): copy Hex.app's HexInput into
+    /// ~/Library/Input Methods, register it, and enable both modes.
+    InstallHexInput,
     Meeting(MeetingRequest),
     Calendar(CalendarRequest),
     /// Quit and reopen Hex so macOS applies new permissions.
@@ -765,6 +775,26 @@ pub(super) fn voice_filter_request(request: PlatformRequest) {
         },
         _ => {}
     }
+}
+
+/// Labs › Live typing's Set up action (macOS): its progress from the
+/// worker, and once it is done, whether the modes are enabled now. Returns
+/// true when anything shown changed.
+#[cfg(target_os = "macos")]
+pub(super) fn poll_live_typing(state: &mut PlatformState) -> bool {
+    let setup = crate::macos_live_typing::setup_state();
+    let mut changed = false;
+    if setup != state.live_typing_setup {
+        if matches!(setup, crate::macos_live_typing::SetupState::Done(_)) {
+            let unsupported = !crate::macos_live_typing::input_method_enabled();
+            if unsupported != state.live_typing_unsupported {
+                state.live_typing_unsupported = unsupported;
+            }
+        }
+        state.live_typing_setup = setup;
+        changed = true;
+    }
+    changed
 }
 
 /// The Voice Filter pane's state from the Hex Microphone in this process:
