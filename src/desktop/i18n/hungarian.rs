@@ -1451,7 +1451,7 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Sort the speech model list by size or name and show only models for your language", "A beszédmodell-lista rendezése méret vagy név szerint, és csak az Ön nyelvéhez tartozó modellek mutatása"),
     ("The speech model list shows the model you're using first", "A beszédmodell-lista elsőként a használt modellt mutatja"),
     ("Show your words next to the small recording indicator (Dictation HUD) as you speak, before the text is pasted", "A szavait a kis felvételjelző (diktálás-kijelző) mellett mutatja beszéd közben, még a szöveg beillesztése előtt"),
-    ("Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)", "Beszéd közben megjeleníti a szavait a szövegmezőben, majd a Hex oda gépeli a szöveget (Wayland, vagy a Hex beviteli módjával kiegészített macOS)"),
+    ("Show your words in the text box as you speak, then Hex types the text there (Wayland, macOS)", "Beszéd közben megjeleníti a szavait a szövegmezőben, majd a Hex oda gépeli a szöveget (Wayland, macOS)"),
     ("§ key alone", "§ billentyű önmagában"),
     ("Double-tap Option, Command, or Globe", "Option, Command vagy Globe dupla koppintása"),
     ("In Double-tap mode, tap a shortcut made only of Option, Command, Shift, Control, or Globe, with no letter or number key, twice to dictate", "Dupla koppintás módban kétszer koppintson egy csak Option, Command, Shift, Control vagy Globe billentyűkből álló, betű vagy szám nélküli billentyűparancsra a diktáláshoz"),

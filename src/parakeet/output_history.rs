@@ -96,8 +96,8 @@ struct MacOutputAdapter<'a, F> {
     target: TranscriptionTarget,
     return_to: Option<i32>,
     send_gate: Option<crate::dictation::yolo_mode::SendGate>,
-    /// Labs › Live typing: the capture's input-method session, which commits
-    /// the final text instead of pasting.
+    /// Labs › Live typing: the capture's typed words, which become the final
+    /// text instead of a paste.
     typing: Option<crate::macos_live_typing::Session>,
     paste_audio: Option<Vec<f32>>,
     paste: &'a mut F,
@@ -138,28 +138,6 @@ impl<F: FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>> OutputAdapter
                 standalone: false,
             } => (PasteMode::Continue, false),
         };
-        if matches!(plan, InsertPlan::Paste { .. }) {
-            // Labs › Live typing: the final text is committed through the
-            // input method, marked text and all, after returning to its app;
-            // a failed or absent session falls back to the clipboard paste,
-            // which needs its own keystroke grant below. It never sends.
-            if let Err(error) = crate::paste::return_to_app::bring_to_front(self.return_to) {
-                tracing::warn!(
-                    %error,
-                    "a dictation found another app in front and couldn't return to its own"
-                );
-                self.cancel_pending();
-                return Err(error.to_string());
-            }
-            if let Some(session) = self.typing.take()
-                && session.finish(text)
-            {
-                return Ok(InsertResult::default());
-            }
-        } else {
-            // A copy-only dictation never types: its preedit clears.
-            self.cancel_pending();
-        }
         // A posting refusal means no keystroke can land, so say so before
         // another app is brought forward (macOS 27.3's keystroke grant).
         if !matches!(mode, PasteMode::CopyOnly) {
@@ -179,8 +157,21 @@ impl<F: FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>> OutputAdapter
         }
         let audio = self.paste_audio.take();
         let started = Instant::now();
-        let pasted =
-            (self.paste)(text, mode, audio.as_deref()).map_err(|error| error.to_string())?;
+        // Labs › Live typing: the words already in the field become the
+        // final text; without them it is pasted. A copy-only dictation
+        // leaves nothing typed.
+        let typed = match self.typing.take() {
+            Some(session) if !matches!(mode, PasteMode::CopyOnly) => {
+                session.finish(text, !matches!(mode, PasteMode::Standalone))
+            }
+            _ => None,
+        };
+        let pasted = match typed {
+            Some(typed) => typed,
+            None => {
+                (self.paste)(text, mode, audio.as_deref()).map_err(|error| error.to_string())?
+            }
+        };
         // The paste returns once ⌘V went, so this is when Return's settle
         // starts, counted once.
         let pasted_at = Instant::now();

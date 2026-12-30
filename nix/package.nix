@@ -136,22 +136,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
       # compile time by src/updater/macos.rs and src/audio/hex_microphone.rs.
       ../app/driver-requirement.txt
       ../app/update-requirement.txt
-      # HexInput's identities: a test in src/macos_live_typing/ipc.rs compares
-      # the plist, its localized names, the input method, and its build script
-      # to the IDs Hex selects.
-      ../app/HexInput/Info.plist
-      ../app/HexInput/en.lproj/InfoPlist.strings
-      ../app/HexInput/ru.lproj/InfoPlist.strings
-      ../app/HexInput/main.swift
-      # HexInput's two private keyboard layouts and icons, and Strata
-      # Markdown's licence: tests check the layouts against the originals'
-      # digests and the icons' presence.
-      ../app/HexInput/layouts/HexEnglish.icns
-      ../app/HexInput/layouts/HexEnglish.keylayout
-      ../app/HexInput/layouts/HexRussian.icns
-      ../app/HexInput/layouts/HexRussian.keylayout
-      ../app/HexInput/layouts/Strata-Markdown-LICENSE.txt
-      ../scripts/build-hex-input.sh
+      # Hex's macOS keyboard layouts: tests check them against the
+      # originals' digests and the bundle's declarations.
+      ../app/keyboards
       # Built in: a 2.3.1 install moves itself into this installer's layout.
       ../.github/release/install-linux.sh
     ];

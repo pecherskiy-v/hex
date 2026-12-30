@@ -79,9 +79,15 @@ cp "$root/app/Info.plist" "$bundle/Contents/Info.plist"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/"
 HEX_VERSION="$version" HEX_BUILD_NUMBER="$build_number" HEX_TEAM_ID="$team_id" HEX_CODESIGN_IDENTITY="${identity#-}" HEX_SKIP_INSTALL_SCRIPT=1 \
   "$root/scripts/build-hex-microphone-driver.sh" "$bundle/Contents/Library" >&2
-# Live typing's input method rides along for the person to install.
-HEX_VERSION="$version" HEX_BUILD_NUMBER="$build_number" HEX_TEAM_ID="$team_id" HEX_CODESIGN_IDENTITY="${identity#-}" HEX_TEST_BUILD="${HEX_TEST_BUILD:-0}" \
-  "$root/scripts/build-hex-input.sh" "$bundle/Contents/Library/Input Methods" >&2
+# Hex's keyboard layouts ride along for the person to install (macOS reads
+# them only from ~/Library/Keyboard Layouts). The test build's have their own
+# IDs, as src/macos_live_typing/setup.rs expects.
+mkdir -p "$bundle/Contents/Resources/Keyboard Layouts"
+cp -R "$root/app/keyboards/Hex.bundle" "$bundle/Contents/Resources/Keyboard Layouts/"
+if [ "${HEX_TEST_BUILD:-0}" = 1 ]; then
+  sed -i '' 's/anomaly\.keyboardlayout\.Hex/anomaly.keyboardlayout.HexTest/' \
+    "$bundle/Contents/Resources/Keyboard Layouts/Hex.bundle/Contents/Info.plist"
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$bundle/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$bundle/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$bundle/Contents/Info.plist"
@@ -112,9 +118,6 @@ xcrun actool "$root/app/AppIcon.icon" \
 cp "$icon_output/AppIcon.icns" "$icon_output/Assets.car" "$bundle/Contents/Resources/"
 
 sign "$bundle/Contents/Library/HexMicrophone.driver"
-# The input method runs as its own agent once installed, so it carries the
-# same signing identity as the app it came from.
-sign "$bundle/Contents/Library/Input Methods/HexInput.app"
 # The camera entitlement belongs to Hex as the helper's responsible process.
 sign --identifier "$bundle_id.scrawl-helper" "$bundle/Contents/MacOS/scrawl-helper"
 sign --entitlements "$root/.github/release/hex.entitlements" "$bundle"

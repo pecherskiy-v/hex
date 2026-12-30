@@ -243,6 +243,7 @@ pub fn listen(
     let (mut microphone_revision, microphone) = crate::app_settings::microphone_selection();
     #[cfg(hex_capture)]
     let paste_history = history.clone();
+    macos_live_typing::watch_activity(input_monitor.activity.clone());
     let dictation_worker = DictationWorker::start(
         input_monitor.activity.clone(),
         transformations.clone(),

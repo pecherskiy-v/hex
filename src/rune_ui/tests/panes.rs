@@ -4332,81 +4332,44 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
     assert!(rt.state.settings.labs.live_typing);
 }
 
-/// Labs › Live typing on macOS says when Hex's keyboards aren't added,
-/// refuses to turn on, and offers its Set up button; added, it turns on as
-/// usual.
+/// Labs › Live typing turns on without Hex's keyboards on macOS, and its
+/// card installs them only when clicked and says what is left to do.
 #[cfg(target_os = "macos")]
 #[test]
-fn live_typing_says_when_the_input_method_is_missing() {
+fn live_typing_offers_hexs_keyboards() {
+    use crate::macos_live_typing::{Report, SetupState};
     let mut rt = runtime("mac-labs", false, PANE_SIZE);
-    rt.state.platform.live_typing_unsupported = true;
-    refresh(&mut rt);
     open_labs(&mut rt);
-    tap(&mut rt, "lab-live-typing");
-    assert!(
-        !rt.state.settings.labs.live_typing,
-        "the switch stays off while Hex's keyboards are missing"
-    );
-    assert!(
-        texts(&rt)
-            .iter()
-            .any(|text| text.starts_with("Hex — Russian and Hex — English aren't set up yet")),
-        "its card says how to add them"
-    );
-    // The Set up button shows while the lab is off, says where Caps Lock
-    // switching is turned on, and only ever runs when clicked.
-    assert!(asked(&rt).is_empty(), "nothing is installed unasked");
-    tap_lab(&mut rt, "live-typing-set-up");
-    assert_eq!(asked(&rt), [PlatformRequest::InstallHexInput]);
-    assert!(
-        texts(&rt)
-            .iter()
-            .any(|text| text.starts_with("Caps Lock switches between them once")),
-        "the card names macOS's Caps Lock checkbox"
-    );
-
-    // What a finished Set up found shows on the card, and unlocks it.
-    rt.state.platform.live_typing_setup =
-        crate::macos_live_typing::SetupState::Done(Ok(crate::macos_live_typing::Report {
-            outcome: crate::macos_live_typing::Outcome::Installed { replaced: false },
-            russian: true,
-            english: true,
-            listed: true,
-        }));
-    rt.state.platform.live_typing_unsupported = false;
-    refresh(&mut rt);
-    assert!(
-        texts(&rt).iter().any(|text| text
-            .contains("Installed HexInput · Both Hex — Russian and Hex — English are on")),
-        "the card reports what was installed and enabled: {:?}",
-        texts(&rt)
-    );
     tap(&mut rt, "lab-live-typing");
     assert!(rt.state.settings.labs.live_typing);
-
-    // Already on, it can still be turned off.
-    tap(&mut rt, "lab-live-typing");
-    assert!(!rt.state.settings.labs.live_typing);
-}
-
-/// A Set up that could not finish says why and offers itself again.
-#[cfg(target_os = "macos")]
-#[test]
-fn live_typing_says_why_setup_failed() {
-    let mut rt = runtime("mac-labs", false, PANE_SIZE);
-    rt.state.platform.live_typing_unsupported = true;
-    rt.state.platform.live_typing_setup =
-        crate::macos_live_typing::SetupState::Done(Err("this Hex.app carries no HexInput".into()));
-    refresh(&mut rt);
-    open_labs(&mut rt);
     assert!(
-        texts(&rt).iter().any(|text| text
-            .contains("Couldn't set up Hex's keyboards: this Hex.app carries no HexInput")),
-        "the card says why: {:?}",
-        texts(&rt)
+        !asked(&rt).contains(&PlatformRequest::InstallKeyboards),
+        "nothing is installed unasked"
     );
     tap_lab(&mut rt, "live-typing-set-up");
-    assert_eq!(asked(&rt), [PlatformRequest::InstallHexInput]);
+    assert!(asked(&rt).contains(&PlatformRequest::InstallKeyboards));
+    let shows = |rt: &_, part: &str| texts(rt).iter().any(|text| text.contains(part));
+    assert!(shows(&rt, "Caps Lock switches between them once"));
+
+    let mut finished = |report| {
+        rt.state.platform.live_typing_setup = SetupState::Done(report);
+        refresh(&mut rt);
+        texts(&rt).join("\n")
+    };
+    let report = |on, listed| {
+        Ok(Report {
+            russian: on,
+            english: on,
+            listed,
+        })
+    };
+    assert!(finished(report(false, false)).contains("Neither is on yet · macOS doesn't list"));
+    assert!(finished(report(false, true)).contains("Neither is on yet · Add the missing"));
+    assert!(finished(report(true, true)).contains("Both Russian — HexRU and English — HexRU"));
+    assert!(
+        finished(Err("this Hex carries no keyboards".into()))
+            .contains("Couldn't set up Hex's keyboards: this Hex carries no keyboards")
+    );
 }
 
 /// Labs › Clean up with Apple Intelligence says why Apple Intelligence can't

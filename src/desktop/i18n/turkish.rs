@@ -1451,7 +1451,7 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Sort the speech model list by size or name and show only models for your language", "Konuşma modeli listesini boyuta veya ada göre sıralayın ve yalnızca dilinize uygun modelleri gösterin"),
     ("The speech model list shows the model you're using first", "Konuşma modeli listesi, kullandığınız modeli en başta gösterir"),
     ("Show your words next to the small recording indicator (Dictation HUD) as you speak, before the text is pasted", "Konuşurken, metin yapıştırılmadan önce kelimelerinizi küçük kayıt göstergesinin (dikte göstergesi) yanında gösterin"),
-    ("Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)", "Konuşurken kelimelerinizi metin kutusunda gösterin, ardından Hex metni oraya yazar (Wayland veya Hex'in giriş yöntemi eklenmiş macOS)"),
+    ("Show your words in the text box as you speak, then Hex types the text there (Wayland, macOS)", "Konuşurken kelimelerinizi metin kutusunda gösterin, ardından Hex metni oraya yazar (Wayland, macOS)"),
     ("§ key alone", "Yalnızca § tuşu"),
     ("Double-tap Option, Command, or Globe", "Option, Command veya Globe'a çift dokunma"),
     ("In Double-tap mode, tap a shortcut made only of Option, Command, Shift, Control, or Globe, with no letter or number key, twice to dictate", "Çift dokunma modunda, harf veya rakam tuşu içermeyen, yalnızca Option, Command, Shift, Control veya Globe'dan oluşan bir kısayola dikte etmek için iki kez dokunun"),

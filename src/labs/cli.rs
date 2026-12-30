@@ -29,19 +29,18 @@ pub enum LabsCommand {
     /// Print the link that opens Hex's Labs page at a feature's row (macOS).
     #[cfg(target_os = "macos")]
     Link { feature: String },
-    /// Copy Hex's keyboards (HexInput) into ~/Library/Input Methods, register
-    /// them, and enable Hex — Русский and Hex — Английский (macOS; Labs ›
-    /// Live typing). Never touches another input source.
+    /// Copy Hex's keyboard layouts, Русская — HexRU and Английская — HexRU,
+    /// into ~/Library/Keyboard Layouts (macOS). Never touches another one.
     #[cfg(target_os = "macos")]
-    SetupInputMethod,
+    SetupKeyboards,
 }
 
 /// `hex labs`: edits `settings.json`; a running Hex applies most changes
 /// when it next starts.
 pub fn run(command: Option<&LabsCommand>) -> Result<()> {
     #[cfg(target_os = "macos")]
-    if let Some(LabsCommand::SetupInputMethod) = command {
-        return setup_input_method();
+    if let Some(LabsCommand::SetupKeyboards) = command {
+        return setup_keyboards();
     }
     #[cfg(target_os = "macos")]
     if let Some(LabsCommand::Link { feature }) = command {
@@ -62,7 +61,7 @@ pub fn run(command: Option<&LabsCommand>) -> Result<()> {
             return Ok(());
         }
         #[cfg(target_os = "macos")]
-        Some(LabsCommand::Link { .. } | LabsCommand::SetupInputMethod) => {
+        Some(LabsCommand::Link { .. } | LabsCommand::SetupKeyboards) => {
             unreachable!("handled above")
         }
         Some(LabsCommand::On { feature }) => (feature, true),
@@ -129,8 +128,7 @@ fn announce_note(feature: Feature, on: bool) {
 }
 
 /// Why Labs › Live typing can't work here: on Linux, a Wayland compositor
-/// that offers no input method Hex can use (GNOME); on macOS, Hex's own
-/// input method not yet added to Input Sources. `None` when it can work.
+/// that offers no input method Hex can use (GNOME). `None` when it can work.
 #[cfg(target_os = "linux")]
 fn live_typing_note() -> Option<&'static str> {
     if !crate::linux::session::LinuxSession::detect().is_wayland() {
@@ -141,18 +139,11 @@ fn live_typing_note() -> Option<&'static str> {
     )
 }
 
+/// `hex labs setup-keyboards`: installs Hex's keyboard layouts and says what
+/// is left to do. The TIS calls run here, on the main thread `hex labs` runs
+/// on. Exit 1 when it could not.
 #[cfg(target_os = "macos")]
-fn live_typing_note() -> Option<&'static str> {
-    (!crate::macos_live_typing::input_method_enabled()).then_some(
-        "Hex — Русский and Hex — Английский aren't added, so dictations paste normally; run `hex labs setup-input-method` (or Set up on the Live typing card in Hex), then add them from the Russian and the English lists under System Settings › Keyboard › Input Sources if macOS doesn't list them until you log out and in",
-    )
-}
-
-/// `hex labs setup-input-method`: installs Hex's keyboards and says what is
-/// enabled afterwards. The TIS calls run here, on the main thread `hex labs`
-/// runs on. Exit 1 when it could not.
-#[cfg(target_os = "macos")]
-fn setup_input_method() -> Result<()> {
+fn setup_keyboards() -> Result<()> {
     let report = crate::macos_live_typing::setup().map_err(|reason| eyre!("{reason}"))?;
     println!("{}", setup_summary(&report));
     Ok(())
@@ -160,53 +151,17 @@ fn setup_input_method() -> Result<()> {
 
 /// What a finished Set up says, in English (the CLI's one language).
 #[cfg(target_os = "macos")]
-pub(crate) fn setup_summary(report: &crate::macos_live_typing::Report) -> String {
-    use crate::macos_live_typing::Outcome;
-    let modes = |report: &crate::macos_live_typing::Report| {
-        let mut on = Vec::new();
-        if report.russian {
-            on.push("Hex — Русский");
-        }
-        if report.english {
-            on.push("Hex — Английский");
-        }
-        if on.len() == 2 {
-            "both are on".to_owned()
-        } else if let [only] = on.as_slice() {
-            format!("only {only} is on")
-        } else {
-            "neither is on".to_owned()
-        }
-    };
-    let mut lines = Vec::new();
-    match report.outcome {
-        Outcome::Installed { replaced: true } => lines.push(
-            "Replaced the earlier HexInput in ~/Library/Input Methods with this Hex's.".to_owned(),
-        ),
-        Outcome::Installed { replaced: false } => {
-            lines.push("Installed HexInput into ~/Library/Input Methods.".to_owned())
-        }
-        Outcome::UpToDate => {
-            lines.push("HexInput in ~/Library/Input Methods is up to date.".to_owned())
-        }
-    }
-    lines.push(format!("Enabled: {}.", modes(report)));
+pub(crate) fn setup_summary(report: &crate::macos_live_typing::Report) -> &'static str {
     if !report.listed {
-        lines.push(
-            "macOS doesn't list Hex yet: log out and in, then add Hex — Русский from the Russian list and Hex — Английский from the English list under System Settings › Keyboard › Input Sources.".to_owned(),
-        );
-    } else if !(report.russian && report.english) {
-        lines.push(
-            "Add Hex — Русский from the Russian list and Hex — Английский from the English list under System Settings › Keyboard › Input Sources.".to_owned(),
-        );
+        "Installed. macOS doesn't list them yet: log out and in, then add Русская — HexRU and Английская — HexRU under System Settings › Keyboard › Input Sources."
+    } else if report.russian && report.english {
+        "Русская — HexRU and Английская — HexRU are installed and on."
+    } else {
+        "Installed. Add Русская — HexRU from the Russian list and Английская — HexRU from the English list under System Settings › Keyboard › Input Sources."
     }
-    lines.push(
-        "To switch between them with Caps Lock, turn on \"Use the Caps Lock key to switch to and from …\" under System Settings › Keyboard › Input Sources › Edit….".to_owned(),
-    );
-    lines.join("\n")
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(target_os = "linux"))]
 fn live_typing_note() -> Option<&'static str> {
     None
 }

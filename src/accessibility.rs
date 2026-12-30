@@ -611,6 +611,29 @@ pub fn char_before_caret(pid: i32) -> Option<char> {
     })
 }
 
+/// Up to `units` UTF-16 units of text before the insertion point of the
+/// application's focused text element. `None` when text is selected or the
+/// app doesn't say.
+pub fn text_before_caret(pid: i32, units: usize) -> Option<String> {
+    let application = foreign_application(pid)?;
+    let focused = copy_element(&application, c"AXFocusedUIElement")?;
+    let selection = copy_range(&focused, c"AXSelectedTextRange")?;
+    if selection.length != 0 || selection.location < 0 {
+        return None;
+    }
+    let length = isize::try_from(units).ok()?.min(selection.location);
+    if length == 0 {
+        return Some(String::new());
+    }
+    copy_string_for_range(
+        &focused,
+        CfRange {
+            location: selection.location - length,
+            length,
+        },
+    )
+}
+
 fn copy_range(element: &CfObject, name: &CStr) -> Option<CfRange> {
     let value = copy_attribute(element, name)?;
     if unsafe { CFGetTypeID(value.0) } != unsafe { AXValueGetTypeID() } {

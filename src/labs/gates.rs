@@ -20,9 +20,9 @@ pub fn faster_live_text() -> bool {
     feature_on(Feature::FasterLiveText)
 }
 
-/// Live typing: provisional words in the focused text field as an
-/// input-method preedit (Wayland's, or macOS's HexInput input method), and
-/// the final text typed there instead of pasted (read as each hotkey capture
+/// Live typing: provisional words in the focused text field (Wayland's
+/// input-method preedit, or macOS key presses), and the final text typed
+/// there instead of pasted (read as each hotkey capture
 /// starts).
 pub fn live_typing() -> bool {
     feature_on(Feature::LiveTyping)

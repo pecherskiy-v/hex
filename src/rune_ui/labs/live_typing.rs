@@ -1,9 +1,9 @@
-//! Labs › Live typing's card on macOS: the Set up button that copies
-//! Hex.app's HexInput into ~/Library/Input Methods, registers it, and enables
-//! "Hex — Русский" and "Hex — Английский" (crate::macos_live_typing::setup);
-//! what the last run found; and where macOS's own Caps Lock switching is
-//! turned on, which Hex never changes. The button shows while the lab is off
-//! too: the card stays locked until one of Hex's keyboards is enabled.
+//! Labs › Live typing's card on macOS also offers Hex's two keyboard
+//! layouts, "Russian — HexRU" and "English — HexRU"
+//! (crate::macos_live_typing::setup): the Set up button that installs them,
+//! what is left to do in System Settings, and where macOS's own Caps Lock
+//! switching is turned on, which Hex never changes. Live typing works
+//! without them.
 
 use rune::{El, col, row, text};
 
@@ -12,7 +12,7 @@ use super::super::controls::{ButtonKind, DESCRIPTION, Paint, note};
 use super::super::lists::row_button;
 use super::super::platform::PlatformRequest;
 use crate::desktop::i18n::{tr, tr_fill};
-use crate::macos_live_typing::{Outcome, Report, SetupState};
+use crate::macos_live_typing::{Report, SetupState};
 
 pub(super) fn body(ui: &Ui, p: Paint) -> El {
     let mut body = col().key("live-typing-setup").gap(8.0);
@@ -49,9 +49,9 @@ fn setup_button(p: Paint) -> El {
     row().key("set-up-row").child(row_button(
         p,
         "live-typing-set-up",
-        tr("Set up Hex — Russian and Hex — English"),
+        tr("Set up Russian — HexRU and English — HexRU"),
         ButtonKind::Secondary,
-        |ui: &mut Ui, _| ui.ask(PlatformRequest::InstallHexInput),
+        |ui: &mut Ui, _| ui.ask(PlatformRequest::InstallKeyboards),
     ))
 }
 
@@ -67,33 +67,23 @@ fn hint(p: Paint, copy: &str) -> El {
     )
 }
 
-/// What a finished Set up found: what it did to the installed copy, which
-/// modes are on, and what is left to do, if anything.
+/// What a finished Set up found: which layouts are on, and what is left to
+/// do, if anything.
 pub(super) fn report_line(report: &Report) -> String {
-    let what = match report.outcome {
-        Outcome::Installed { replaced: true } => tr("Updated the earlier HexInput"),
-        Outcome::Installed { replaced: false } => tr("Installed HexInput"),
-        Outcome::UpToDate => tr("HexInput is up to date"),
-    };
-    let modes = match (report.russian, report.english) {
-        (true, true) => tr("Both Hex — Russian and Hex — English are on"),
-        (true, false) => tr("Only Hex — Russian is on"),
-        (false, true) => tr("Only Hex — English is on"),
+    let on = match (report.russian, report.english) {
+        (true, true) => tr("Both Russian — HexRU and English — HexRU are on"),
+        (true, false) => tr("Only Russian — HexRU is on"),
+        (false, true) => tr("Only English — HexRU is on"),
         (false, false) => tr("Neither is on yet"),
     };
     let next = if !report.listed {
-        Some(tr(
+        tr(
             "macOS doesn't list them yet: log out and in, then add them under System Settings › Keyboard › Input Sources",
-        ))
+        )
     } else if !(report.russian && report.english) {
-        Some(tr(
-            "Add the missing one under System Settings › Keyboard › Input Sources",
-        ))
+        tr("Add the missing one under System Settings › Keyboard › Input Sources")
     } else {
-        None
+        return on.to_owned();
     };
-    match next {
-        Some(next) => format!("{what} · {modes} · {next}"),
-        None => format!("{what} · {modes}"),
-    }
+    format!("{on} · {next}")
 }

@@ -21,7 +21,7 @@ impl Feature {
                 "On Wayland, shortcuts bind through the compositor's xx-hotkey-v1 protocol where it offers it (Hyprland 0.57 and newer), else the shortcuts portal"
             }
             Self::LiveTyping => {
-                "Show your words in the text box as you speak (Wayland, or macOS with Hex's input method added), then Hex types the text there instead of pasting"
+                "Show your words in the text box as you speak (Wayland, macOS), then Hex types the text there instead of pasting"
             }
             Self::TerminalPaste => "Paste with Ctrl+Shift+V, for apps that ignore Ctrl+V",
             Self::KeyboardModelSwitching => {

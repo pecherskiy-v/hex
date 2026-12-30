@@ -700,24 +700,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
         }
     }
     if caps.os == super::platform::Os::Macos {
-        let live_typing = row(Feature::LiveTyping, Some(&KEYBOARD));
-        if Feature::LiveTyping.managed().is_some() {
-            rows.push(live_typing);
-        } else {
-            // Hex's keyboards missing is fixable from the card itself (its
-            // Set up button shows while the lab is off), so the note says
-            // that rather than only locking the card.
-            let unsupported = ui.platform.live_typing_unsupported;
-            let on = live_typing.on;
-            rows.push(Row {
-                locked: unsupported && !on,
-                note: unsupported.then(|| {
-                    tr("Hex — Russian and Hex — English aren't set up yet: click Set up, then log out and in if macOS doesn't list them. Until then dictations paste normally")
-                        .to_owned()
-                }),
-                ..live_typing
-            });
-        }
+        rows.push(row(Feature::LiveTyping, Some(&KEYBOARD)));
     }
     rows.push(row(Feature::Appearance, Some(&PANEL)));
     rows.push(row(Feature::RefinedNavigation, Some(&PANEL)));

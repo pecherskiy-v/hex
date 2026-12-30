@@ -1,26 +1,11 @@
-//! The two keyboard layouts HexInput ships and types with, Strata
-//! Markdown's (Mikhail Sannikov, MIT; THIRD_PARTY_NOTICES.md) with only the
-//! `<keyboard>` element's id and name changed: `app/HexInput/layouts/
-//! {HexRussian,HexEnglish}.keylayout`. [`keyboard_name`] reads the name
-//! main.swift asks the client for, so the Set up action can refuse a bundle
-//! whose layouts are not what its modes name. The tests hash every layout
-//! section — each keyMapSet, the actions, the terminators, and the layouts
-//! and modifier map around them — against the digests recorded from the
-//! originals, so an accidental edit to what a key types is caught.
-
-/// The name a `.keylayout` declares (`<keyboard … name="…">`), which is also
-/// the file's name and what IMK locates the layout by; `None` when the file
-/// declares no keyboard or no name.
-pub(super) fn keyboard_name(xml: &str) -> Option<&str> {
-    let open = xml.find("<keyboard ")?;
-    let tag = xml.get(open + "<keyboard ".len()..xml[open..].find('>')? + open)?;
-    let after = tag.split("name=\"").nth(1)?;
-    let name = after.split('"').next()?;
-    (!name.is_empty()).then_some(name)
-}
+//! Checks that Hex's two keyboard layouts (`app/keyboards/Hex.bundle`) type
+//! what Strata Markdown's do (Mikhail Sannikov, MIT;
+//! THIRD_PARTY_NOTICES.md): only each `<keyboard>`'s id and name were
+//! changed. Every section — the layouts, the modifier map, each keyMapSet,
+//! the actions, the terminators — is hashed against the digests recorded
+//! from the originals, so an accidental edit to a key is caught.
 
 /// One top-level section of a `.keylayout`, with the text that spells it.
-#[cfg(test)]
 struct Section {
     label: String,
     text: String,
@@ -29,7 +14,6 @@ struct Section {
 /// The document's top-level sections, in order: layouts, modifierMap, each
 /// keyMapSet (labelled by its id), actions, terminators. Tags are scanned by
 /// hand: the files carry no CDATA, and comments sit outside every section.
-#[cfg(test)]
 fn sections(xml: &str) -> Vec<Section> {
     const NAMES: [&str; 5] = [
         "layouts",
@@ -96,7 +80,6 @@ fn sections(xml: &str) -> Vec<Section> {
 
 /// `section` as a sequence of tokens that ignores indentation and comment:
 /// each tag with its attributes sorted by name, and each trimmed text node.
-#[cfg(test)]
 fn canonical(section: &str) -> String {
     let mut tokens = Vec::new();
     let mut rest = section;
@@ -158,7 +141,6 @@ fn canonical(section: &str) -> String {
 }
 
 /// The SHA-256 of `text`, as lowercase hex.
-#[cfg(test)]
 fn digest(text: &str) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(text.as_bytes())
@@ -230,8 +212,10 @@ mod tests {
     ];
 
     fn read(name: &str) -> String {
-        std::fs::read_to_string(format!("{ROOT}/app/HexInput/layouts/{name}"))
-            .unwrap_or_else(|error| panic!("app/HexInput/layouts/{name}: {error}"))
+        std::fs::read_to_string(format!(
+            "{ROOT}/app/keyboards/Hex.bundle/Contents/Resources/{name}"
+        ))
+        .unwrap_or_else(|error| panic!("app/keyboards: {name}: {error}"))
     }
 
     /// Only the id and the name may differ from the originals: every key
@@ -239,8 +223,8 @@ mod tests {
     #[test]
     fn the_shipped_layouts_type_exactly_what_strata_markdown_does() {
         for (file, recorded) in [
-            ("HexRussian.keylayout", &RUSSIAN),
-            ("HexEnglish.keylayout", &ENGLISH),
+            ("Hex Russian.keylayout", &RUSSIAN),
+            ("Hex English.keylayout", &ENGLISH),
         ] {
             let xml = read(file);
             let actual: Vec<(String, String)> = sections(&xml)
@@ -258,18 +242,12 @@ mod tests {
         }
     }
 
+    /// The bundle's Info.plist names each layout by this name.
     #[test]
-    fn the_keyboard_names_are_what_the_modes_ask_for() {
-        for name in ["HexRussian", "HexEnglish"] {
-            assert_eq!(
-                keyboard_name(&read(&format!("{name}.keylayout"))),
-                Some(name),
-                "{name}.keylayout names its keyboard"
-            );
+    fn each_file_names_its_keyboard() {
+        for name in ["Hex Russian", "Hex English"] {
+            assert!(read(&format!("{name}.keylayout")).contains(&format!(" name=\"{name}\" ")));
         }
-        assert_eq!(keyboard_name("<keyboard name=\"\" id=\"1\">"), None);
-        assert_eq!(keyboard_name("<foo/>"), None);
-        assert_eq!(keyboard_name("<keyboard id=\"1\">"), None);
     }
 
     fn digests(xml: &str) -> Vec<(String, String)> {
@@ -284,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_changed_key_output_changes_its_section_digest() {
-        let xml = read("HexRussian.keylayout");
+        let xml = read("Hex Russian.keylayout");
         assert!(
             xml.contains(YERY),
             "the layout carries the key this test edits"
@@ -306,7 +284,7 @@ mod tests {
 
     #[test]
     fn indentation_and_spacing_do_not_change_a_digest() {
-        let xml = read("HexRussian.keylayout");
+        let xml = read("Hex Russian.keylayout");
         assert!(xml.contains(YERY));
         let respaced = xml.replace(YERY, "<key code=\"1\"   action=\"ы\" />");
         assert_eq!(digests(&xml), digests(&respaced));

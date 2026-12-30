@@ -514,16 +514,13 @@ Upstream: https://gitlab.freedesktop.org/wayland/wayland-protocols
 
 ## Strata Markdown
 
-The two keyboard layouts Hex's input method types with, `app/HexInput/layouts/
-HexRussian.keylayout` and `HexEnglish.keylayout`, and the two menu bar icons
-beside them, `HexRussian.icns` and `HexEnglish.icns`, are Strata Markdown
-0.5.0 by Mikhail Sannikov. Only each layout's `<keyboard>` id and name were
-changed (the names are ASCII, and the files are renamed to match); every
-key map, action, and terminator is as shipped, which a test in
-`src/macos_live_typing/keylayouts.rs` checks against the originals'
-digests. The layouts ship inside HexInput.app as input-method-private
-layouts (never selectable on their own), and the licence travels with them
-as `Strata-Markdown-LICENSE.txt`.
+Hex's two macOS keyboard layouts, `Hex Russian.keylayout` and `Hex
+English.keylayout` in `app/keyboards/Hex.bundle`, and the menu bar icons beside
+them are Strata Markdown 0.5.0 by Mikhail Sannikov. Only each layout's
+`<keyboard>` id and name were changed; every key map, action, and terminator is
+as shipped, which a test in `src/macos_live_typing/keylayouts.rs` checks against
+the originals' digests. The licence travels with them as
+`Strata-Markdown-LICENSE.txt`.
 
 Upstream: https://github.com/Atarity/Strata
 

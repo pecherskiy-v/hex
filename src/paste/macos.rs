@@ -593,7 +593,7 @@ fn typing_for_frontmost(bundle_id: Option<&str>) -> Option<Typing> {
 }
 
 /// Whether the app in front is a remote desktop client that gets typed text.
-fn remote_desktop_client_in_front() -> bool {
+pub(crate) fn remote_desktop_client_in_front() -> bool {
     crate::dictation::context::frontmost_bundle_id()
         .as_deref()
         .is_some_and(|id| gets_typed_text(id, crate::labs::horizon_typing()))
@@ -914,8 +914,17 @@ fn with_smart_spacing(text: &str) -> String {
     let previous = crate::dictation::context::frontmost_pid()
         .and_then(crate::accessibility::char_before_caret);
     match previous {
-        Some(previous) if needs_leading_space(previous, text) => format!(" {text}"),
-        _ => text.to_string(),
+        Some(previous) => spaced_after(previous, text),
+        None => text.to_string(),
+    }
+}
+
+/// `text` with the leading space it needs after `previous`, if any.
+pub(crate) fn spaced_after(previous: char, text: &str) -> String {
+    if needs_leading_space(previous, text) {
+        format!(" {text}")
+    } else {
+        text.to_string()
     }
 }
 

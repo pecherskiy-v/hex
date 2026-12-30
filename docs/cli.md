@@ -97,7 +97,7 @@ hex
 ├── screenshot [--pick]           Labs (macOS): capture the display under the pointer using After capture actions; print the saved path or confirm capture if no file was exported. --pick opens the picker, where the timer can be armed for one shot
 ├── labs [on|off <feature>]       list Labs features or turn one on/off; edits settings.json
 │   ├── link <feature>             macOS: print hex://labs/<feature>, the link that opens Hex's Labs page on that lab's group
-│   └── setup-input-method         macOS: copy Hex.app's HexInput into ~/Library/Input Methods, register it, enable Hex — Русский and Hex — Английский
+│   └── setup-keyboards            macOS: copy Hex's two keyboard layouts into ~/Library/Keyboard Layouts
 ├── ha room [name]                 Labs (macOS): the area the saved home_assistant.device_id sits in, or move it to
 │                                  `name`, resolved as the "Алёша, я в …" wake word resolves it; runs in this process
 ├── check-for-updates              check for an update now
@@ -162,18 +162,11 @@ processing shortcut (`raw_dictation_hotkey`) does. History keeps it as `raw`,
 and Paste Last pastes it. `--raw` with `stop` is a usage error
 (exit 2); `stop --print` of a raw dictation prints the transcript as heard.
 
-`hex labs setup-input-method` (macOS) is the Live typing card's Set up button
-from the terminal: it copies the HexInput.app inside Hex.app into
-`~/Library/Input Methods` (an earlier copy is replaced when its version or
-signature differs), registers it with TIS, and enables both of its modes,
-**Hex — Русский** and **Hex — Английский**, then prints what is enabled and,
-when macOS doesn't list them yet, to log out and in before adding them under
-System Settings › Keyboard › Input Sources. It never removes or disables
-another input source, exits 1 when it could not, and only ever runs when
-asked. The modes type with the layouts HexInput carries itself and switch
-with a short Caps Lock press once System Settings › Keyboard › Input Sources ›
-Edit… has "Use the Caps Lock key to switch to and from …" turned on, which
-Hex never changes.
+`hex labs setup-keyboards` (macOS) is the Set up button on the Live typing card
+from the terminal: it copies Hex's keyboard layouts, **Русская — HexRU** and
+**Английская — HexRU**, into `~/Library/Keyboard Layouts` unless an identical
+copy is there, then says what is left to do under System Settings › Keyboard ›
+Input Sources. It turns no layout on or off, and exits 1 when it could not copy.
 
 On macOS 26 or later, dev builds only: `hex labs on translate` enables
 **Translate**. Assign its hold shortcut in Hex and choose a target language.

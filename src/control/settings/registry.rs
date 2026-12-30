@@ -479,7 +479,7 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "labs.live_typing",
         Kind::Bool,
-        "Labs: provisional words in the focused text field as an underlined input-method preedit, and the final text typed there instead of pasted (Linux Wayland; macOS with Hex's input method added)",
+        "Labs: provisional words in the focused text field as an underlined input-method preedit, and the final text typed there instead of pasted (Linux Wayland, macOS)",
     ),
     key(
         "labs.meeting_api_status",

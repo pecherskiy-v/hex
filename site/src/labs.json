@@ -35,7 +35,7 @@
         "macos",
         "linux"
       ],
-      "summary": "Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)",
+      "summary": "Show your words in the text box as you speak, then Hex types the text there (Wayland, macOS)",
       "title": "Live typing"
     },
     {

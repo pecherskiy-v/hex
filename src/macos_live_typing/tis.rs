@@ -1,10 +1,8 @@
-//! The Text Input Sources calls Live typing makes, each on the main thread
-//! macOS requires them on and under the one layout lock every layout lookup
-//! takes ([`crate::keyboard::layout_access`]), so they serialize with the
-//! background layout readers of a headless CLI process: reading the
-//! selection and the source list, selecting a source, and, for the Set up
-//! action, enabling and registering one. Callers compose them inside one
-//! [`on_main`] hop and never nest it: the lock is not reentrant.
+//! The Text Input Sources calls Hex's keyboards and Live typing make, each
+//! on the main thread macOS requires them on and under the one layout lock
+//! every layout lookup takes ([`crate::keyboard::layout_access`]). Callers
+//! compose them inside one [`on_main`] hop and never nest it: the lock is
+//! not reentrant.
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -14,24 +12,16 @@ type Ref = *const c_void;
 
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
-    fn TISCopyCurrentKeyboardInputSource() -> Ref;
     fn TISCreateInputSourceList(properties: Ref, include_all_installed: u8) -> Ref;
     fn TISGetInputSourceProperty(source: Ref, key: Ref) -> Ref;
-    fn TISSelectInputSource(source: Ref) -> i32;
-    fn TISEnableInputSource(source: Ref) -> i32;
     fn TISRegisterInputSource(location: Ref) -> i32;
     fn IsSecureEventInputEnabled() -> u8;
     static kTISPropertyInputSourceID: Ref;
-    static kTISPropertyInputSourceLanguages: Ref;
-    static kTISPropertyInputSourceIsEnabled: Ref;
-    static kTISPropertyInputSourceIsSelectCapable: Ref;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     fn CFRelease(value: Ref);
-    fn CFRetain(value: Ref) -> Ref;
-    fn CFBooleanGetValue(value: Ref) -> u8;
     fn CFArrayGetCount(array: Ref) -> isize;
     fn CFArrayGetValueAtIndex(array: Ref, index: isize) -> Ref;
     fn CFURLCreateFromFileSystemRepresentation(
@@ -118,7 +108,7 @@ pub(super) fn layout_access() -> MutexGuard<'static, ()> {
 }
 
 /// Owns a +1 CF value.
-pub(super) struct Owned(pub(super) Ref);
+struct Owned(Ref);
 
 impl Drop for Owned {
     fn drop(&mut self) {
@@ -136,112 +126,12 @@ unsafe fn string_property(source: Ref, key: Ref) -> Option<String> {
         .then(|| unsafe { &*value.cast::<objc2_core_foundation::CFString>() }.to_string())
 }
 
-unsafe fn boolean_property(source: Ref, key: Ref) -> bool {
-    // SAFETY: the live TIS source owns a CFBoolean for this property.
-    let value = unsafe { TISGetInputSourceProperty(source, key) };
-    !value.is_null() && unsafe { CFBooleanGetValue(value) } != 0
-}
-
-/// One TIS input source, retained for as long as it is used.
-pub(super) struct Source {
-    reference: Ref,
-    /// The reverse-DNS ID TIS lists it by.
-    pub(super) id: String,
-}
-
-// SAFETY: a TISInputSourceRef is an immutable CoreFoundation object, safe to
-// move between threads and to share behind a reference; every TIS call on it
-// goes back through [`on_main`].
-unsafe impl Send for Source {}
-unsafe impl Sync for Source {}
-
-impl Source {
-    /// Wraps a source the list lends (+0): retains it, and `None` when it has
-    /// no ID. The caller holds the lock on the main thread.
-    pub(super) fn retained(lent: Ref) -> Option<Self> {
-        if lent.is_null() {
-            return None;
-        }
-        // SAFETY: the caller runs on the main thread under the lock.
-        let id = unsafe { string_property(lent, kTISPropertyInputSourceID) }?;
-        // SAFETY: the +1 is released by the drop below.
-        unsafe { CFRetain(lent) };
-        Some(Self {
-            reference: lent,
-            id,
-        })
-    }
-
-    /// Its languages, the intended one first. The caller holds the lock on
-    /// the main thread.
-    pub(super) fn languages(&self) -> Vec<String> {
-        // SAFETY: the live TIS source owns a CFArray of CFStrings.
-        unsafe {
-            let array = TISGetInputSourceProperty(self.reference, kTISPropertyInputSourceLanguages);
-            if array.is_null() {
-                return Vec::new();
-            }
-            (0..CFArrayGetCount(array))
-                .map(|index| CFArrayGetValueAtIndex(array, index))
-                .filter(|value| !value.is_null())
-                .map(|value| (*value.cast::<objc2_core_foundation::CFString>()).to_string())
-                .collect()
-        }
-    }
-
-    /// Whether the person has it enabled. The caller holds the lock on the
-    /// main thread.
-    pub(super) fn enabled(&self) -> bool {
-        // SAFETY: the live TIS source owns its properties.
-        unsafe { boolean_property(self.reference, kTISPropertyInputSourceIsEnabled) }
-    }
-
-    /// Whether TIS may select it (enabled or not). The caller holds the lock
-    /// on the main thread.
-    pub(super) fn select_capable(&self) -> bool {
-        // SAFETY: the live TIS source owns its properties.
-        unsafe { boolean_property(self.reference, kTISPropertyInputSourceIsSelectCapable) }
-    }
-
-    /// Selects it; false when macOS refuses. The caller holds the lock on the
-    /// main thread.
-    pub(super) fn select(&self) -> bool {
-        // SAFETY: the caller runs on the main thread under the lock.
-        unsafe { TISSelectInputSource(self.reference) == 0 }
-    }
-
-    /// Enables it, so it can be selected and listed; false when macOS
-    /// refuses (a mode whose parent input method is not enabled). The caller
-    /// holds the lock on the main thread.
-    pub(super) fn enable(&self) -> bool {
-        // SAFETY: the caller runs on the main thread under the lock.
-        unsafe { TISEnableInputSource(self.reference) == 0 }
-    }
-}
-
-impl Drop for Source {
-    fn drop(&mut self) {
-        // SAFETY: `retained` took the +1 this releases.
-        unsafe { CFRelease(self.reference) };
-    }
-}
-
-/// The selected input source, when TIS reports one. The caller holds the
-/// lock on the main thread.
-pub(super) fn current() -> Option<Source> {
-    // SAFETY: the copy is +1 and released here by `Owned`.
-    unsafe {
-        let source = Owned(TISCopyCurrentKeyboardInputSource());
-        Source::retained(source.0)
-    }
-}
-
-/// Every source TIS knows: the enabled ones, or with `include_all` every
-/// installed one (private layouts and disabled modes included). The caller
-/// holds the lock on the main thread.
-pub(super) fn sources(include_all: bool) -> Vec<Source> {
+/// The IDs of every source TIS knows: the ones turned on, or with
+/// `include_all` every installed one. The caller holds the lock on the main
+/// thread.
+pub(super) fn source_ids(include_all: bool) -> Vec<String> {
     // SAFETY: TIS calls run on the main thread under the shared layout
-    // lock; the array retains its source objects and is released here.
+    // lock; the array owns its sources and is released here.
     unsafe {
         let sources = Owned(TISCreateInputSourceList(
             std::ptr::null(),
@@ -252,13 +142,13 @@ pub(super) fn sources(include_all: bool) -> Vec<Source> {
         }
         (0..CFArrayGetCount(sources.0))
             .map(|index| CFArrayGetValueAtIndex(sources.0, index))
-            .filter_map(Source::retained)
+            .filter(|source| !source.is_null())
+            .filter_map(|source| string_property(source, kTISPropertyInputSourceID))
             .collect()
     }
 }
 
-/// Registers the input method bundle at `path` so TIS lists its modes at
-/// once; false when macOS refuses. The caller holds the lock on the main
+/// Registers the keyboard layout bundle at `path` so TIS lists it at once; false when macOS refuses. The caller holds the lock on the main
 /// thread.
 pub(super) fn register(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
@@ -280,8 +170,8 @@ pub(super) fn register(path: &Path) -> bool {
     unsafe { TISRegisterInputSource(url.0) == 0 }
 }
 
-/// Whether a password field or the login window holds the keyboard, so an
-/// input method could never show text. Dictations paste normally then.
+/// Whether a password field or the login window holds the keyboard, where
+/// nothing is typed. Dictations paste normally then.
 pub(super) fn secure_input_active() -> bool {
     // SAFETY: reads a global HIToolbox flag on the main thread.
     on_main(|| unsafe { IsSecureEventInputEnabled() != 0 })

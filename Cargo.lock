@@ -1905,6 +1905,7 @@ dependencies = [
  "transcribe-rs",
  "tungstenite",
  "unicode-normalization",
+ "unicode-segmentation",
  "ureq",
  "url",
  "wayland-backend",

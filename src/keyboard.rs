@@ -26,6 +26,7 @@ const COMMAND_FLAG: u64 = 1 << 20;
 const SHIFT_KEY_CODE: u16 = 56;
 const SHIFT_FLAG: u64 = 1 << 17;
 const RETURN_KEY_CODE: u16 = 36;
+const BACKSPACE_KEY_CODE: u16 = 51;
 /// Right ⌘ through Fn: keys a real keyboard reports as flags-changed events.
 const MODIFIER_KEY_CODES: std::ops::RangeInclusive<u16> = 54..=63;
 const FLAGS_CHANGED_EVENT: u32 = 12;
@@ -435,6 +436,21 @@ pub fn type_text(text: &str) -> Result<()> {
         event.post();
     }
     Ok(())
+}
+
+/// Presses Backspace `deletes` times and types `text`, for Live typing's
+/// changing words. Every event says no modifier is held, so the dictation
+/// key still down (⌥) never turns a Backspace into a whole word. `text` is
+/// one line.
+pub(crate) fn retype(deletes: usize, text: &str) -> Result<()> {
+    let mut events = Vec::with_capacity(deletes * 2);
+    for down in std::iter::repeat_n([true, false], deletes).flatten() {
+        events.push(KeyboardEvent::new((BACKSPACE_KEY_CODE, down, 0))?);
+    }
+    for event in &events {
+        event.post();
+    }
+    type_text(text)
 }
 
 #[derive(Debug, PartialEq, Eq)]

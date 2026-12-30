@@ -1462,7 +1462,7 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Sort the speech model list by size or name and show only models for your language", "Triez la liste des modèles vocaux par taille ou par nom et n'affichez que les modèles de votre langue"),
     ("The speech model list shows the model you're using first", "La liste des modèles vocaux affiche d'abord le modèle que vous utilisez"),
     ("Show your words next to the small recording indicator (Dictation HUD) as you speak, before the text is pasted", "Affichez vos mots à côté du petit indicateur d'enregistrement (indicateur de dictée) pendant que vous parlez, avant que le texte soit collé"),
-    ("Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)", "Affichez vos mots dans le champ de texte pendant que vous parlez, puis Hex y tape le texte (Wayland, ou macOS avec la méthode de saisie de Hex ajoutée)"),
+    ("Show your words in the text box as you speak, then Hex types the text there (Wayland, macOS)", "Affichez vos mots dans le champ de texte pendant que vous parlez, puis Hex y tape le texte (Wayland, macOS)"),
     ("§ key alone", "Touche § seule"),
     ("Double-tap Option, Command, or Globe", "Double appui sur Option, Commande ou Globe"),
     ("In Double-tap mode, tap a shortcut made only of Option, Command, Shift, Control, or Globe, with no letter or number key, twice to dictate", "En mode « Appuyer deux fois », appuyez deux fois sur un raccourci fait uniquement d'Option, Commande, Majuscule, Control ou Globe, sans touche de lettre ni de chiffre, pour dicter"),

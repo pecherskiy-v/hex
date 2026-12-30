@@ -768,7 +768,7 @@ impl NativeHost for MacHost {
             | PlatformRequest::UninstallHexMicrophone
             | PlatformRequest::SetTuning(_)
             | PlatformRequest::HexMicrophoneDemo(_) => voice_filter_request(request),
-            PlatformRequest::InstallHexInput => crate::macos_live_typing::setup_async(),
+            PlatformRequest::InstallKeyboards => crate::macos_live_typing::setup_async(),
             PlatformRequest::Meeting(request) => self.meeting(request)?,
             PlatformRequest::Calendar(CalendarRequest::Connect) => self.calendar.connect(),
             PlatformRequest::Calendar(CalendarRequest::OpenPrivacySettings) => {

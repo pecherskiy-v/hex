@@ -373,8 +373,7 @@ pub(super) struct PlatformState {
     /// the clipboard back unless Labs › Restore clipboard on GNOME is on.
     pub(super) clipboard_unrestorable: bool,
     /// Live typing can't work here: this Wayland desktop offers no
-    /// input-method protocol (GNOME, KDE), or macOS hasn't added Hex's
-    /// input method. Its card says so. Fixtures keep it false.
+    /// input-method protocol (GNOME, KDE). Its card says so. Fixtures keep it false.
     pub(super) live_typing_unsupported: bool,
     /// This Linux desktop cannot silently capture a focused window, so the
     /// remote Screenshot row shows its supported-desktops note. Fixtures keep
@@ -730,9 +729,9 @@ pub(super) enum PlatformRequest {
     RefreshLoginItem,
     InstallHexMicrophone,
     UninstallHexMicrophone,
-    /// Labs › Live typing (macOS): copy Hex.app's HexInput into
-    /// ~/Library/Input Methods, register it, and enable both modes.
-    InstallHexInput,
+    /// Labs › Live typing (macOS): copy Hex's keyboard layouts into
+    /// ~/Library/Keyboard Layouts.
+    InstallKeyboards,
     Meeting(MeetingRequest),
     Calendar(CalendarRequest),
     /// Quit and reopen Hex so macOS applies new permissions.
@@ -778,22 +777,12 @@ pub(super) fn voice_filter_request(request: PlatformRequest) {
 }
 
 /// Labs › Live typing's Set up action (macOS): its progress from the
-/// worker, and once it is done, whether the modes are enabled now. Returns
-/// true when anything shown changed.
+/// worker. Returns true when anything shown changed.
 #[cfg(target_os = "macos")]
 pub(super) fn poll_live_typing(state: &mut PlatformState) -> bool {
     let setup = crate::macos_live_typing::setup_state();
-    let mut changed = false;
-    if setup != state.live_typing_setup {
-        if matches!(setup, crate::macos_live_typing::SetupState::Done(_)) {
-            let unsupported = !crate::macos_live_typing::input_method_enabled();
-            if unsupported != state.live_typing_unsupported {
-                state.live_typing_unsupported = unsupported;
-            }
-        }
-        state.live_typing_setup = setup;
-        changed = true;
-    }
+    let changed = setup != state.live_typing_setup;
+    state.live_typing_setup = setup;
     changed
 }
 

@@ -163,7 +163,7 @@ impl Feature {
                 "On Wayland desktops that offer it, such as Hyprland, the desktop binds the exact keys you record, without a config edit"
             }
             Self::LiveTyping => {
-                "Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)"
+                "Show your words in the text box as you speak, then Hex types the text there (Wayland, macOS)"
             }
             Self::TerminalPaste => "Paste with Ctrl+Shift+V so terminals accept it",
             Self::KeyboardModelSwitching => {
