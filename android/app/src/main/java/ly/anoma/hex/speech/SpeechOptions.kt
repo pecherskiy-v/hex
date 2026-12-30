@@ -9,11 +9,13 @@ import java.util.Locale
 internal enum class Style { Polished, Casual, Notes, Verbatim }
 /** A keyboard layout's language: its keys, accents and typing model. Dictation languages are
  * [DictationLanguage]; a language can be dictated without a layout of its own, and a layout can have keys
- * without a typing model of its own yet ([hasModel] false): Magyar's QWERTZ, Svenska's QWERTY and Türkçe's Q type
- * their letters as tapped. Русский's ЙЦУКЕН keys, which the language key beside space switches to (RussianLayout),
- * read Russian's own typing model (ru.hextm, Leipzig corpora): it completes words and offers next words, and never
- * autocorrects (KeyboardEngine). العربية is Labs › Keyboard › Arabic layout ([labs], off): its keys type as tapped too,
- * as iPhone Hex's Arabic does. */
+ * without a typing model of its own yet ([hasModel] false): Magyar's QWERTZ, Svenska's QWERTY, Türkçe's Q and
+ * Ελληνικά's Greek keys type their letters as tapped. Русский's ЙЦУКЕН keys, which the language key beside space
+ * switches to (RussianLayout), read Russian's own typing model (ru.hextm, Leipzig corpora): it completes words and
+ * offers next words, and never autocorrects (KeyboardEngine). العربية is Labs › Keyboard › Arabic layout ([labs], off):
+ * its keys type as tapped too, as iPhone Hex's Arabic does. 한국어 is Labs › Keyboard › Korean layout ([labs], off):
+ * 두벌식 keys whose jamo compose into syllables as typed ([ly.anoma.hex.keyboard.HangulComposer]), with no typing model
+ * either. */
 internal enum class Spoken(val code: String, val label: String, val hasModel: Boolean = true, val labs: Boolean = false) {
     English("en", "English"), Spanish("es", "Español"), German("de", "Deutsch"), Norwegian("no", "Norsk"),
     French("fr", "Français"), Italian("it", "Italiano"), Portuguese("pt", "Português"),
@@ -21,9 +23,12 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
     // (ru.hextm, Leipzig corpora) completes words and offers next words; it never autocorrects (KeyboardEngine).
     Russian("ru", "Русский"), Hungarian("hu", "Magyar", hasModel = false),
     Swedish("sv", "Svenska", hasModel = false), Turkish("tr", "Türkçe", hasModel = false),
+    Greek("el", "Ελληνικά", hasModel = false),
     // Apple's Arabic keyboard's rows and holds, as iPhone Hex draws them (iOS KeyboardLanguage.swift, #2433):
     // Arabic writes without capitals, so shift types the same letters, and its digits are Eastern Arabic.
-    Arabic("ar", "العربية", hasModel = false, labs = true);
+    Arabic("ar", "العربية", hasModel = false, labs = true),
+    // Apple's Korean 두벌식 rows, as iPhone Hex draws them (#2339): shift doubles ㅂㅈㄷㄱㅅ and gives ㅒ ㅖ.
+    Korean("ko", "한국어", hasModel = false, labs = true);
 
     // The dictation languages keep the codes the server's API asks for, where Bokmål is "no"; the keyboard and its
     // model use BCP 47 "nb".
@@ -33,10 +38,10 @@ internal enum class Spoken(val code: String, val label: String, val hasModel: Bo
             "no", "nb", "nn" -> Norwegian
             else -> entries.firstOrNull { it.code == code }
         }
-        /** The layouts Keyboard › Keyboard layout offers: the Arabic one only while Labs › Keyboard › Arabic
-         * layout is on, so the lab off hides it exactly as a shipped build does. */
-        fun available(arabicLayout: Boolean = false): List<Spoken> =
-            entries.filter { !it.labs || (it == Arabic && arabicLayout) }
+        /** The layouts Keyboard › Keyboard layout offers: the Arabic and Korean ones only while their Labs › Keyboard
+         * switch is on, so the lab off hides it exactly as a shipped build does. */
+        fun available(arabicLayout: Boolean = false, koreanLayout: Boolean = false): List<Spoken> =
+            entries.filter { !it.labs || (it == Arabic && arabicLayout) || (it == Korean && koreanLayout) }
     }
 }
 
@@ -52,13 +57,22 @@ internal enum class DictationLanguage(val code: String, val label: String, val l
     // No layouts of their own yet: Polish's letters are held on the English keys. Russian has Cyrillic
     // keys, but its layout is the language key's own choice (RussianLayout) rather than one dictation
     // follows, so dictating in Russian leaves whatever keys are showing. Hungarian has its QWERTZ, Swedish its
-    // QWERTY and Turkish its Q, but none of them has a typing model yet, so their letters type as tapped.
+    // QWERTY, Turkish its Q and Greek its Greek keys, but none of them has a typing model yet, so their letters type as tapped.
     Polish("pl", "Polski", null), Russian("ru", "Русский", null), Hungarian("hu", "Magyar", Spoken.Hungarian),
-    Swedish("sv", "Svenska", Spoken.Swedish), Turkish("tr", "Türkçe", Spoken.Turkish);
+    Swedish("sv", "Svenska", Spoken.Swedish), Turkish("tr", "Türkçe", Spoken.Turkish),
+    // One entry for Mandarin in either script: Whisper has a single "zh". No layout or typing model: the text goes in as
+    // the model writes it, and Polished closes it with "。" (SpokenText's ideographic ending).
+    Chinese("zh", "中文", null),
+    // Indonesian is typed on the English keys, with no typing model of its own yet, as Polski is. Its name is the one
+    // Android gives it in its own language.
+    Indonesian("id", "Indonesia", null),
+    Greek("el", "Ελληνικά", Spoken.Greek);
 
     companion object {
         fun matching(code: String?): DictationLanguage? = when (code) {
             "no", "nb", "nn" -> Norwegian
+            // Android's Locale still names Indonesian by its legacy ISO 639 code, "in".
+            "in" -> Indonesian
             else -> entries.firstOrNull { it.code == code }
         }
         /** Automatic: the keyboard's layout when one is chosen there, as iPhone dictation follows the
@@ -110,7 +124,7 @@ internal fun phoneLanguage(chosen: DictationLanguage?, pinned: Spoken?, system: 
 
 /** The layout whose typing model the keyboard reads: the one pinned in Keyboard › Keyboard layout, else the
  * dictation language's own. Null when the keys are only English's stand-in for a language with no layout
- * (Nederlands, Polski) or one whose layout has no model of its own yet (Magyar, Svenska, Türkçe): English's next
+ * (Nederlands, Polski, 中文, Indonesia) or one whose layout has no model of its own yet (Magyar, Svenska, Türkçe, Ελληνικά): English's next
  * words and autocorrections are not that language's, and a model-less layout's letters type as tapped. */
 internal fun typingLayout(pinned: Spoken?, spoken: DictationLanguage): Spoken? = (pinned ?: spoken.layout)?.takeIf { it.hasModel }
 
@@ -150,7 +164,10 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val fastEnglish: Boolean = false,
                                    /** Labs › Automatic listens for the language's candidates, [spoken] first: empty unless
                                     * Automatic is chosen with the lab on. One candidate decodes as the lab off does. */
-                                   val candidates: List<DictationLanguage> = emptyList()) {
+                                   val candidates: List<DictationLanguage> = emptyList(),
+                                   /** Labs › Dictation › Words in the field: terms read from the field as this dictation
+                                    * started ([FieldWords]), hints for it alone and never forced spellings. */
+                                   val fieldHints: List<String> = emptyList()) {
     /** The languages the chosen model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -158,7 +175,14 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
     fun writtenIn(heard: DictationLanguage) = copy(spoken = heard, translate = translate && heard == DictationLanguage.Spanish)
     /** The recognizer's hints: the custom terms, with the lab on, plus the learned spellings. A translated dictation gets
      * only the custom terms, as the lab's learned words are the language heard, not the one written. */
-    val recognitionHints get() = if (!learnFixes || translate) vocabulary else hints
+    val recognitionHints: List<String> get() {
+        val base = if (!learnFixes || translate) vocabulary else hints
+        if (translate || fieldHints.isEmpty()) return base
+        val seen = base.mapTo(HashSet()) { it.lowercase() }
+        return base + fieldHints.filter { seen.add(it.lowercase()) }
+    }
+    /** These options with the terms Words in the field read; a translated dictation hints none of them. */
+    fun withFieldHints(terms: List<String>) = if (translate) this else copy(fieldHints = terms)
 }
 
 /** The recognizers' hints: the custom terms alone unless the lab is on and the dictation isn't translated, then the
@@ -345,6 +369,10 @@ internal class SpeechPreferences(private val context: Context) {
     var soundSet: SoundSet
         get() = SoundSet.matching(prefs.getString("soundSet", null))
         set(value) { prefs.edit().putString("soundSet", value.name).apply() }
+    // Labs › Dictation › Words in the field, off by default (FieldWords): only the keyboard reads its field.
+    var fieldWords: Boolean
+        get() = prefs.getBoolean("fieldWords", false)
+        set(value) { prefs.edit().putBoolean("fieldWords", value).apply() }
     /** [nextEnglish]: whether the next dictation is asked in English — the keyboard's Translate key says so for the one
      * it starts (keyboard_space_translate); null keeps what the language says. */
     fun options(nextEnglish: Boolean? = null): SpeechOptions {

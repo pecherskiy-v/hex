@@ -448,7 +448,12 @@ impl ContextSnapshot {
         crate::windows::context::capture_for_meeting(canonical_bundle_id)
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_os = "linux")]
+    pub fn capture_for_meeting(canonical_bundle_id: &str) -> Result<Self> {
+        crate::linux::meeting_page::capture_for_meeting(canonical_bundle_id)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     pub fn capture_for_meeting(_canonical_bundle_id: &str) -> Result<Self> {
         Ok(Self::default())
     }
@@ -619,21 +624,6 @@ pub fn frontmost_bundle_id() -> Option<String> {
     })
 }
 
-/// The frontmost application's bundle identifier, keyed the way Labs › Quick
-/// layout switch remembers each app's input source. `None` while Hex's own
-/// window is frontmost (its layout is never remembered or restored) or when
-/// the app has no bundle id.
-#[cfg(target_os = "macos")]
-pub fn frontmost_other_bundle_id() -> Option<String> {
-    autoreleasepool(|_| {
-        let application = NSWorkspace::sharedWorkspace().frontmostApplication()?;
-        if application.processIdentifier() == std::process::id() as i32 {
-            return None;
-        }
-        application.bundleIdentifier().map(|id| id.to_string())
-    })
-}
-
 /// The frontmost application's names, as [`application_names`] reads them,
 /// without reading a page or a window title: what a dictation mode's
 /// application matches (Labs › Switch model with app). `None` when Hex itself
@@ -719,6 +709,7 @@ const SCRIPTABLE_BROWSERS: &[ScriptableBrowser] = browsers![
     ("com.vivaldi.Vivaldi", "Vivaldi", Chromium),
     ("company.thebrowser.Browser", "Arc", Chromium),
     ("company.thebrowser.dia", "Dia", Chromium),
+    ("dev.serafim.fast", "Yab", Chromium),
     ("net.imput.helium", "Helium", Chromium),
     ("org.chromium.Chromium", "Chromium", Chromium),
 ];

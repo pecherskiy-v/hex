@@ -12,6 +12,8 @@
 //! `Debug`, zeroizes on drop, and writes zero biometric bytes to disk.
 
 pub(super) mod cluster;
+pub(super) mod fuse;
+pub(super) mod multiturn;
 pub(super) mod resegment;
 pub(super) mod seeds;
 
@@ -34,7 +36,7 @@ use seeds::{SoloFloorHold, count_candidate_windows, extract_seeds};
 
 /// Recorded in `MeetingManifest::diarizer_version` when final audio diarization
 /// runs so future clustering changes never silently rewrite finished meetings.
-pub(in crate::meeting) const DIARIZER_VERSION: u8 = 1;
+pub(in crate::meeting) const DIARIZER_VERSION: u8 = 2;
 
 /// Minimum new remote timeline before live diarization re-runs AHC (`20 s`).
 const LIVE_RECLUSTER_MS: u64 = 20_000;
@@ -44,6 +46,10 @@ const LIVE_RECLUSTER_NEW_SEEDS: usize = 8;
 const LIVE_BUDGET: Duration = Duration::from_secs(4);
 /// Hard cancellable wall-clock budget for the final post-meeting diarization pass.
 const FINAL_BUDGET: Duration = Duration::from_secs(42);
+/// Share of the final budget for retrying abstained entries as multi-turn
+/// exchanges, spent only after every entry got its ordinary scoring. Live
+/// passes skip multi-turn splitting entirely.
+const MULTI_TURN_BUDGET: Duration = Duration::from_secs(8);
 
 /// Non-biometric temporal span history aligning `Speaker 1 … Speaker N` across
 /// live incremental passes and into finalization so late joiners or newly
@@ -84,9 +90,20 @@ impl VoiceSpanHistory {
                 .map(|(_, _, spans)| total_span_ms(spans))
                 .collect();
 
+            // A cluster id a call-app participant took over (`Labs › Name
+            // voices from call apps`) now means that participant: it is never
+            // reused for an anonymous voice, which takes a fresh id instead.
+            let bound: Vec<bool> = self
+                .entries
+                .iter()
+                .map(|(id, _, _)| known.find(id).is_some_and(|s| s.key.is_some()))
+                .collect();
             let mut pairs: Vec<(u64, usize, usize)> = Vec::new();
             for (i, &c) in active_clusters.iter().enumerate() {
                 for (j, (_, _, prev_spans)) in self.entries.iter().enumerate() {
+                    if bound[j] {
+                        continue;
+                    }
                     let ov = intervals_overlap_ms(&cluster_spans[c], prev_spans);
                     let min_tot = new_totals[i].min(prev_totals[j]).max(1);
                     if ov > 0 && ov * 4 >= min_tot {
@@ -231,6 +248,7 @@ impl LiveDiarizer {
             &mut wav,
             voice_cache,
             deadline,
+            None,
         );
         let named = apply_resegmentation(
             reseg,
@@ -302,6 +320,7 @@ pub(in crate::meeting::speakers) fn diarize_final(
         &mut wav,
         voice_cache,
         deadline,
+        Some(MULTI_TURN_BUDGET),
     );
     let mut history = carried_history.unwrap_or_default();
     let named = apply_resegmentation(reseg, voices.profiles.len(), &mut history, known);
@@ -443,3 +462,9 @@ fn log_diarization(meeting: &str, pass: &'static str, seeds: usize, named: &Name
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod multiturn_tests;
+
+#[cfg(test)]
+mod fuse_e2e_tests;

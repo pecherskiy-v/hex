@@ -11,7 +11,6 @@ upstream's own documentation applies to everything else.
   live streaming and an installed-local fallback.
 - [Speech models: GigaAM-Dev and GigaAM-Dev 10K](#speech-models-gigaam-dev-and-gigaam-dev-10k)
 - [Speech model: TinyASR](#speech-model-tinyasr)
-- [Labs › Quick layout switch (macOS)](#labs--quick-layout-switch-macos)
 - [Labs › Home Assistant commands (macOS)](#labs--home-assistant-commands-macos)
 - [Labs › Live typing on macOS](#labs--live-typing-on-macos)
 - [Android keyboard (Hex RU)](#android-keyboard-hex-ru)
@@ -96,92 +95,6 @@ speech outside its words, the recording is decoded whole through the file
 API as before, and the HexSpeech log says which way the text came (numbers
 only). Nothing was tried on a device or emulator; see the Android section.
 
-## Labs › Quick layout switch (macOS)
-
-Quick layout switch (`quick-layout-switch`, macOS): while on, the one
-recorded shortcut switches to the next enabled keyboard input source at
-once, replacing a utility like LangSwitch, and each app remembers the source
-it had. There is no list of keys to choose from: the card holds a single
-Switch shortcut field, the same recorder as General's dictation shortcut row
-(modifier-only chords with sides such as Right ⌘, F-keys, modifier+letter),
-with a Clear button beside it, stored in `labs.layout_switch_chord`. The
-default is the lab off and the field empty, and while the field is empty
-nothing is intercepted even with the lab on — no tap work, no Caps Lock
-machinery, no intercept. The retired `labs.layout_switch_key` choice is
-gone; a saved file that still carries it loads its chord and ignores the
-choice. Caps Lock may be the chord's key (key code 57), recorded alone or
-with modifiers; no other shortcut accepts it.
-
-```ts
-Labs › Quick layout switch on                     // labs.quick_layout_switch
-├── no shortcut recorded (the default, and Clear) -> nothing is intercepted, even with the lab on: no tap work, no Caps Lock machinery
-├── the recorded chord pressed -> the next enabled, select-capable input source is selected (TISSelectInputSource), cycling from the current one, with no polling delay
-├── one source enabled (or none, or the current one alone) -> nothing changes
-├── the chord's key is Caps Lock -> a press whose flags match the chord's modifiers switches and then resets Caps Lock's state off; a press that doesn't match (plain Caps Lock against a Shift+Caps Lock chord) is left completely alone: no reset, no swallowing, so a utility like LangSwitch keeps working
-├── the chord names no Caps Lock -> no Caps Lock machinery runs at all; the chord works through the key tap
-├── Labs › Caps Lock dictation on too -> it takes every Caps Lock press; this lab's Caps Lock chord waits until it's turned off (the card says so)
-├── the chord is modifier-only -> its modifiers alone switch on the first release; any key, or any modifier the chord doesn't watch, pressed in between cancels the tap
-├── the chord has a key -> the key press switches, its modifiers exactly the chord's
-├── Remember layout per app on (default; labs.layout_switch_remember_per_app) -> an app leaving the front keeps its source, the app arriving gets its own back, if that source is still enabled
-├── an app never seen before, or one whose source is gone or disabled -> no change; Hex's own window is never an app
-└── lab off -> no chord is watched, no frontmost application is observed, nothing changes
-```
-
-Switching runs through TIS on the main thread: the session tap
-([suppression.rs](../src/suppression.rs)) reports key presses and modifier
-edges, and the Caps Lock machinery
-([caps_lock_dictation.rs](../src/caps_lock_dictation.rs), reused, not
-duplicated: the HID press plus its AlphaShift edge confirm a press, with the
-edge's flags carried along) hands a confirmed Caps Lock press to the pure
-`caps_lock_press` decision, which says Switch — switch, then the IOKit
-worker resets Caps Lock's state off — or LeaveAlone, which touches nothing;
-each path asks [layout_switch/macos.rs](../src/layout_switch/macos.rs),
-which queues a request and wakes the pump
-([macos_rune/wake.rs](../src/macos_rune/wake.rs)) so the switch runs at
-once, where [keyboard_input_sources/macos.rs](../src/keyboard_input_sources/macos.rs)
-selects the next source from the enabled, select-capable ones it already
-lists. The tap rules, the Caps Lock decision, and the per-app memory (keyed
-by bundle id, in memory only) are the pure, unit-tested model in
-[layout_switch.rs](../src/layout_switch.rs); the runtime thread
-([macos_rune/runtime.rs](../src/macos_rune/runtime.rs)) reports each
-frontmost application while remembering is on
-([dictation/context.rs](../src/dictation/context.rs) skips Hex itself),
-and the listener reconciles the Caps Lock intercept on each pass
-([recognition.rs](../src/recognition.rs)): Caps Lock dictation takes the
-key while it's on, and the lab borrows it otherwise, only while its recorded
-chord names Caps Lock. The switch, the chord, and the remembering have
-`hex settings` keys (`labs.quick_layout_switch`, `labs.layout_switch_chord`,
-`labs.layout_switch_remember_per_app`), each refused off macOS. Checks:
-`the_next_source_cycles_and_wraps_around`,
-`the_next_source_starts_at_the_first_when_the_current_is_not_enabled`,
-`the_next_source_is_none_without_two_to_choose_among_or_at_all`,
-`an_app_remembered_on_leaving_is_restored_on_entering`,
-`an_unknown_app_restores_nothing`,
-`a_removed_or_disabled_source_restores_nothing`,
-`a_lone_right_command_tap_switches_on_its_release`,
-`a_key_pressed_while_the_tap_is_held_cancels_it`,
-`another_modifier_joining_the_tap_cancels_it`,
-`a_tap_that_never_went_down_alone_never_switches`,
-`a_modifier_chord_tap_fires_when_its_first_key_is_released`,
-`a_recorded_keyed_chord_matches_its_key_press`,
-`the_lone_modifier_chord_watches_its_own_side_only`,
-`shift_caps_lock_against_a_shift_caps_chord_switches`,
-`plain_caps_lock_against_a_shift_caps_chord_is_left_alone`,
-`a_caps_chord_with_no_modifier_takes_plain_caps_lock`,
-`without_a_chord_every_caps_lock_press_is_left_alone`,
-`a_chord_whose_key_is_not_caps_lock_leaves_caps_lock_alone`, and
-`modifier_key_codes_map_to_their_keys` in
-[layout_switch.rs](../src/layout_switch.rs) (pure, so they run on every
-OS),
-`the_quick_layout_switch_lab_is_a_macos_shortcuts_lab_off_by_default` in
-[labs.rs](../src/labs.rs), and
-`a_saved_file_with_the_retired_layout_key_choice_loads_its_chord` in
-[app_settings/labs.rs](../src/app_settings/labs.rs). Not yet observed: a
-real Mac switching sources with the lab on, the Caps Lock light with a Caps
-Lock chord recorded and dictation off, or another app joining while a chord
-is held; the `mac-labs` and `mac-labs-link`
-goldens still need regenerating on Linux with the new card.
-
 ## Labs › Home Assistant commands (macOS)
 
 Settings keys: `labs.home_assistant_commands`, `home_assistant.url`
@@ -259,99 +172,58 @@ keychain read is untested on a real keychain entry.
 
 ## Labs › Live typing on macOS
 
-Upstream's Labs › Live typing (`labs.live_typing`, off by default) commits the
-final text through the focused field's input method instead of pasting. Upstream
-documents the Linux Wayland side; this fork adds the same on macOS through
-Hex's own InputMethodKit input method, so the card's note and `hex labs` say
-when **HexInput** is missing.
-
-On macOS the same lab works through Hex's own InputMethodKit input method
-instead of the Wayland protocol, so the field sees ordinary marked text:
+Upstream's Labs › Live typing (`labs.live_typing`, off by default) shows a
+dictation's words in the focused field as they are heard. Upstream documents
+the Linux Wayland side; this fork adds macOS, where Hex types the words itself,
+as key presses. It needs no keyboard of Hex's and works with any layout:
 
 ```ts
-Labs › Live typing on (labs.live_typing, off by default)  // labs.live-typing
-HexInput.app in ~/Library/Input Methods, "Hex" added from the Russian list in Input Sources (no logout)
 Capture becomes intentional (hold threshold, or the Toggle press)
-  -> Takes a dictation::live_text::TypingDemand, then Begin over Hex's Unix socket
-  -> Remembers the current keyboard input source, selects Hex, and switches back at the end
-  -> Each stable + tentative change -> The newest marked text (setMarkedText, underlined,
-  │   older ones coalesce), cursor after the words
-  -> Escape, a short tap, silence, a lost microphone, a failed job, or the listener quitting
-  │   -> Cancel: clear the marked text, switch back, commit nothing
-Release -> Process the final text -> Finish
-  ├── One line within 4000 bytes, the field still focused -> insertText, clipboard untouched
-  ├── HexInput missing or not selected, secure input (a password field), the switch failed,
-  │   or no ack in time -> the ordinary paste, one log line
-  └── CPU engine or non-streaming model -> No words while speaking; the final text still inserts
+  -> Notes the app in front and its focused field
+  -> A password field, a remote desktop, Hex itself, or no permission to type -> the ordinary paste, one log line
+  -> Each stable + tentative change -> Backspaces over the end that changed, then the new end
+  │   (every event says no modifier is held, so a dictation key still down, ⌥, never deletes a whole word)
+  │   Another app or field in front -> nothing is typed until the first one is back
+  │   The person typed or clicked meanwhile -> goes on only if the field shows the words still sit before its cursor
+  -> Escape, a short tap, silence, a lost microphone, a failed job -> the typed words are deleted
+Release -> Process the final text
+  ├── One line -> the typed words become it in place, clipboard untouched; YOLO's Return and
+  │   Learn from corrections follow as they do after a paste
+  └── Line breaks, or the words can't be found at the cursor any more -> the ordinary paste
+Non-streaming model -> No words while speaking; the final text is still typed
 ```
 
-The input method is `HexInput.app`, bundled in Hex.app's
-`Contents/Library/Input Methods` and copied to `~/Library/Input Methods`;
-**Hex** is then added at once from the Russian list under System Settings ›
-Keyboard › Input Sources, with no logout. Its bundle ID is
-`anomaly.inputmethod.Hex` and its one input mode — the TIS input source Hex
-looks up and selects — is `anomaly.inputmethod.Hex.dictation` (the test
-build's: `anomaly.inputmethod.HexTest` and `.dictation`); macOS lists an input
-method only under an ID with an `.inputmethod.` component, so the earlier
-`anomaly.hex.input` registered (TISRegisterInputSource returned noErr) yet
-never appeared in any language. `ru.lproj` and `en.lproj` `InfoPlist.strings`
-name the component and the mode "Hex", which is what every list shows. An
-earlier HexInput is still accepted on the socket as Hex's own, never looked
-up or selected. Without the input method the lab is inert
-and every dictation pastes as before. The commit claim is the same shared
-atomic state as Linux's, so a Finish that has already claimed a commit is
-never pasted over even if its ack is late. A newer capture's Begin takes over
-from an older job, which then pastes. Checks:
-`provisional_words_become_one_preedit_line`,
-`a_preedit_stops_at_a_character_boundary`,
-`only_one_line_text_within_the_limit_commits_through_the_input_method`,
-`the_owner_wins_the_commit_before_queueing_it`,
-`a_waiting_caller_wins_abandonment_before_the_owner_claims`,
-`a_started_session_cancels_when_dropped`,
-`a_session_that_never_started_sends_nothing`,
-`finishing_a_session_never_sends_cancel`,
-`only_the_newest_preedit_waits_and_it_wakes_once`,
-`a_full_control_queue_stops_new_sessions_but_not_old_ones`, and
-`a_stopped_owner_still_finishes_and_cancels_a_session_that_began` in
-[macos_live_typing/session.rs](../src/macos_live_typing/session.rs);
-`only_hex_inputs_own_executable_and_identity_verify` and
-`the_identities_match_the_plist_and_the_build_script` (the Rust IDs equal the
-plist's, the localized names', and the build script's, and all carry
-`.inputmethod.`) in [macos_live_typing/ipc.rs](../src/macos_live_typing/ipc.rs);
-`live_typing_says_when_the_input_method_is_missing` in
-[rune_ui/tests/panes.rs](../src/rune_ui/tests/panes.rs). **Not verified
-end to end**: no run against a real `IMKServer` or a focused field.
+The text joins the dictation before it and follows Labs › Smart spacing as a
+paste does. When the person typed into the field during the dictation, the words
+already there stay and the final text is pasted after them, so nothing said is
+lost. Selected text is replaced by the first word, and a cancel doesn't bring it
+back (the app's Undo does). The caller and the owner thread share one claim, so a
+text being typed is never also pasted. The edits and their tests are in
+[macos_live_typing/typist.rs](../src/macos_live_typing/typist.rs), the session in
+[macos_live_typing/session.rs](../src/macos_live_typing/session.rs), and the
+capture lifecycle in [macos_live_typing.rs](../src/macos_live_typing.rs).
 
-- Live typing on macOS: the same lab through an InputMethodKit input method
-  instead of the Wayland protocol. Hex.app bundles `HexInput.app` under
-  `Contents/Library/Input Methods`; copying it to `~/Library/Input Methods`
-  and adding **Hex** from the Russian list under System Settings › Keyboard ›
-  Input Sources (no logout: the input method shows up in that list as soon as
-  it is copied) makes
-  `macos_live_typing::input_method_enabled()` true, which is what the card
-  gates on: missing, the card stays listed, disabled while off, with a line
-  under its description saying how to add it and that dictations paste
-  normally until then, and `hex labs` prints the same note (never refusing
-  the toggle). The `HexInput` process connects back to a Unix socket in Hex's
-  support folder (0600, one line of JSON per message) and keeps to itself
-  otherwise. A hotkey dictation that becomes intentional (the hold threshold,
-  or at once in Toggle) takes the same `TypingDemand`, remembers the current
-  keyboard input source, selects Hex, and streams the newest partial as
-  marked text (`setMarkedText`, underlined, cursor at the end); Finish
-  replaces it with the processed text in one `insertText`, restores the
-  previous input source, and touches no clipboard. Cancel, a short tap, a
-  chord, or a failed job only clears the marked text. It falls back to
-  today's paste when the input method is not installed or selected (one log
-  line), a secure-input field has the keyboard (passwords), the switch to
-  Hex fails, or a commit is not acked in time — and never both types and
-  pastes the same text: the owner claims the commit before sending it, so
-  an ack that is merely late still counts as inserted. Checks in
-  [macos_live_typing/session.rs](../src/macos_live_typing/session.rs) and
-  [macos_live_typing/ipc.rs](../src/macos_live_typing/ipc.rs) mirror the
-  Linux ones, plus `live_typing_says_when_the_input_method_is_missing` in
-  [rune_ui/tests/panes.rs](../src/rune_ui/tests/panes.rs). **Not verified
-  end to end**: only unit tests and the build; no run against a real
+## Hex's keyboard layouts on macOS
 
+Hex.app carries two ordinary keyboard layouts, **Русская — HexRU** and
+**Английская — HexRU** ("Russian — HexRU" and "English — HexRU" in English):
+Strata Markdown's keys and its RU and EN icons, in
+[app/keyboards/Hex.bundle](../app/keyboards/Hex.bundle). Being layouts rather
+than an input method, macOS shows their icons in the menu bar, switches them with
+Caps Lock (its own "Use the Caps Lock key to switch to and from …", which Hex
+never changes), and counts the English one as a Latin layout. They are
+independent of Live typing.
+
+**Set up** on the Live typing card, or `hex labs setup-keyboards`, copies the
+bundle into `~/Library/Keyboard Layouts`; the person then adds both under System
+Settings › Keyboard › Input Sources, after logging out and in if macOS doesn't
+list them yet. macOS lets no app turn on a third-party layout, so Hex doesn't
+try. Nothing is installed unasked, and an identical copy is never replaced:
+swapping the files of the selected layout makes macOS fall back to its own. The
+test build's layouts have their own IDs (`anomaly.keyboardlayout.HexTest.*`).
+Checks: [macos_live_typing/setup.rs](../src/macos_live_typing/setup.rs), and
+[macos_live_typing/keylayouts.rs](../src/macos_live_typing/keylayouts.rs), which
+compares every key with Strata Markdown's.
 
 ## Android keyboard (Hex RU)
 

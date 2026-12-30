@@ -29,7 +29,9 @@ use macos::{
 #[cfg(target_os = "macos")]
 pub use macos::{PasteMode, Paster};
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{audio_fits_wav_cap, note_paste, paste_generation};
+pub(crate) use macos::{
+    audio_fits_wav_cap, note_paste, paste_generation, remote_desktop_client_in_front, spaced_after,
+};
 
 /// Whether a paste must be refused because macOS 27.3 split posting key events
 /// out of Accessibility and this process has not been granted it. Below 27.3

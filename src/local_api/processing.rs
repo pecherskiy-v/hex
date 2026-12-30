@@ -266,8 +266,11 @@ pub(super) mod tests {
         connection
             .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
-        connection.write_all(request.as_bytes()).unwrap();
-        connection.write_all(body).unwrap();
+        // One write: a refusal closes without reading a body still on its
+        // way, and the reset that follows can take the answer with it.
+        connection
+            .write_all(&[request.as_bytes(), body].concat())
+            .unwrap();
         let mut response = Vec::new();
         connection.read_to_end(&mut response).unwrap();
         let response = String::from_utf8(response).unwrap();

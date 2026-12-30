@@ -172,6 +172,7 @@ impl TinyAsr {
         Ok(Heard {
             text: joined(&transcript),
             language: None,
+            ocr_prompt: None,
         })
     }
 

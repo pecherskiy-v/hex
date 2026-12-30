@@ -1,9 +1,0 @@
-/* What System Settings › Keyboard › Input Sources, the input menu, and
-   Finder show for the input method and its one mode: the component ID and
-   the mode ID are the keys TIS looks the names up by (without them the mode
-   is listed by its identifier). The build script rewrites both keys for a
-   test build. */
-"anomaly.inputmethod.Hex" = "Hex";
-"anomaly.inputmethod.Hex.dictation" = "Hex";
-"CFBundleName" = "Hex";
-"CFBundleDisplayName" = "Hex";

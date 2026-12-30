@@ -1,14 +1,13 @@
 //! Live typing's owner thread and one capture's session over it: the same
-//! bounded shape the Linux listener uses, with the Wayland connection
-//! replaced by the HexInput socket ([`super::ipc`]).
+//! bounded shape the Linux listener uses, with the Wayland preedit replaced
+//! by ordinary key presses in the focused field ([`super::typist`]).
 //!
-//! The owner accepts HexInput's connection lazily, selects it as a capture
-//! begins (restoring the previous input source when the capture ends), and
-//! forwards preedits and the final commit. A Finish uses one shared claim so
-//! a caller that gives up never pastes over a commit the owner already owns;
-//! control commands are capped at [`CONTROL_QUEUE_LIMIT`] outstanding, past
-//! which the owner is treated as inert. Any failure is inert and silent
-//! apart from one log line.
+//! The owner notes the focused field as a capture begins, types each newest
+//! partial there, and turns the words into the final text at the end. A
+//! Finish uses one shared claim so a caller that gives up never pastes over
+//! text the owner is typing; control commands are capped at
+//! [`CONTROL_QUEUE_LIMIT`] outstanding, past which the owner is treated as
+//! inert. A session that can't type is inert, and its dictation pastes.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
@@ -16,24 +15,24 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use super::ipc::{self, Connection, Message};
+use crate::accessibility::paste_target::PasteTarget;
+use crate::continuation::{Continuation, InputActivity};
 
-/// The largest text the protocol carries, matching HexInput's line limit.
-pub(crate) const MAX_TEXT: usize = 4_000;
+use super::typist::{Field, Typist};
+
 /// How long Finish waits for the owner's decision.
-const FINISH_TIMEOUT: Duration = Duration::from_millis(350);
+const FINISH_TIMEOUT: Duration = Duration::from_millis(1_000);
 /// How long a caller waits once the owner has won the commit, so it never
 /// pastes over it.
-const COMMIT_WAIT: Duration = Duration::from_millis(750);
+const COMMIT_WAIT: Duration = Duration::from_millis(1_500);
 /// How long a caller that won the abandonment waits for the preedit to clear
 /// before pasting.
 const CLEAR_WAIT: Duration = Duration::from_millis(250);
 /// Control commands allowed while the owner has not taken one. Past this the
 /// owner is treated as inert rather than growing memory unboundedly.
 const CONTROL_QUEUE_LIMIT: usize = 64;
-/// How long the owner waits for HexInput's commit ack before answering a
-/// Finish with a paste fallback.
-const COMMIT_ACK: Duration = Duration::from_millis(250);
+/// The pause before the field is read again while its app catches up.
+const READ_GAP: Duration = Duration::from_millis(25);
 
 /// A Finish's hand-off: whoever changes Pending first decides it.
 const PENDING: u8 = 0;
@@ -64,16 +63,17 @@ enum Command {
     Finish {
         id: u64,
         text: String,
+        joinable: bool,
         claim: Arc<AtomicU8>,
-        reply: SyncSender<bool>,
+        reply: SyncSender<Option<String>>,
     },
     Cancel(u64),
     Wake,
 }
 
-/// One capture's hold on the input method. It starts at the hold threshold
-/// (or the Toggle press), and dropping it without `finish` clears the
-/// preedit: every failed job and dropped queue entry ends here.
+/// One capture's typing. It starts at the hold threshold
+/// (or the Toggle press), and dropping it without `finish` deletes
+/// the typed words: every failed job and dropped queue entry ends here.
 pub(crate) struct Session {
     live: Arc<LiveTyping>,
     id: u64,
@@ -91,7 +91,7 @@ impl Session {
         }
     }
 
-    /// Begins the session, selecting HexInput for it. Callers start it at
+    /// Begins the session in the focused field. Callers start it at
     /// the hold threshold or the Toggle press, so short taps and chords
     /// never take the keyboard.
     pub(crate) fn start(&mut self) {
@@ -107,14 +107,18 @@ impl Session {
         }
     }
 
-    /// Commits `text` through the input method. The guard is consumed so
-    /// its drop never cancels a finished session.
-    pub(crate) fn finish(mut self, text: &str) -> bool {
+    /// Turns the typed words into `text` and returns what the field now
+    /// holds of this dictation; `None` means the caller pastes as usual.
+    /// `joinable` is whether it may continue the dictation before it.
+    pub(crate) fn finish(mut self, text: &str, joinable: bool) -> Option<String> {
         self.committed = true;
-        self.started && self.live.finish(self.id, text)
+        if !self.started {
+            return None;
+        }
+        self.live.finish(self.id, text, joinable)
     }
 
-    /// Clears the preedit now, when the caller needs it gone before a paste.
+    /// Deletes the typed words now, when the caller needs it gone before a paste.
     pub(crate) fn cancel(mut self) {
         self.committed = true;
         if self.started {
@@ -132,9 +136,9 @@ impl Drop for Session {
 }
 
 impl LiveTyping {
-    /// Starts the owner thread without binding: the socket binds when the
-    /// thread starts, and both flags turn false if it cannot.
-    pub(crate) fn start() -> Arc<Self> {
+    /// Starts the owner thread; both flags turn false if it cannot.
+    /// `activity` says when the person typed or clicked.
+    pub(crate) fn start(activity: InputActivity) -> Arc<Self> {
         let (commands, receiver) = mpsc::channel();
         let preedit = Arc::new(Mutex::new(None));
         let wake = Arc::new(AtomicBool::new(false));
@@ -149,7 +153,10 @@ impl LiveTyping {
                 let connected = connected.clone();
                 let accepting = accepting.clone();
                 let queued = queued.clone();
-                move || run(receiver, preedit, wake, connected, accepting, queued)
+                move || {
+                    let _alive = Alive(connected, accepting);
+                    run(receiver, preedit, wake, queued, Owner::new(activity));
+                }
             })
         {
             tracing::info!(%error, "live typing is unavailable; dictations paste normally");
@@ -196,34 +203,34 @@ impl LiveTyping {
         self.send_control(Command::Cancel(id));
     }
 
-    /// Commits `text` through the input method when its session is active,
-    /// and says whether it did. False means the caller pastes as usual.
-    fn finish(&self, id: u64, text: &str) -> bool {
+    /// Has the owner turn the typed words into `text`. `None` means the
+    /// caller pastes as usual.
+    fn finish(&self, id: u64, text: &str, joinable: bool) -> Option<String> {
         clear_slot(&self.preedit, id);
         let claim = Arc::new(AtomicU8::new(PENDING));
         let (reply, answer) = mpsc::sync_channel(1);
         if !self.send_control(Command::Finish {
             id,
             text: text.to_owned(),
+            joinable,
             claim: claim.clone(),
             reply,
         }) {
-            return false;
+            return None;
         }
         match answer.recv_timeout(FINISH_TIMEOUT) {
             Ok(inserted) => inserted,
-            Err(RecvTimeoutError::Disconnected) => false,
+            Err(RecvTimeoutError::Disconnected) => None,
             Err(RecvTimeoutError::Timeout) => {
                 if caller_abandons(&claim) {
-                    // The owner did not decide in time: stop starting new
-                    // sessions, and wait briefly so the preedit is gone
-                    // before this caller pastes. A session that already
-                    // began still cancels and finishes below.
-                    self.accepting.store(false, Ordering::Release);
-                    answer.recv_timeout(CLEAR_WAIT).unwrap_or(false)
+                    // The owner did not decide in time: wait briefly so the
+                    // typed words are gone before this caller pastes.
+                    answer.recv_timeout(CLEAR_WAIT).unwrap_or(None)
                 } else {
-                    // The owner owns the commit: never paste over it.
-                    answer.recv_timeout(COMMIT_WAIT).unwrap_or(true)
+                    // The owner is typing the text: never paste over it.
+                    answer
+                        .recv_timeout(COMMIT_WAIT)
+                        .unwrap_or_else(|_| Some(text.to_owned()))
                 }
             }
         }
@@ -289,18 +296,9 @@ fn run(
     commands: Receiver<Command>,
     preedit: Arc<Mutex<Option<(u64, String)>>>,
     wake: Arc<AtomicBool>,
-    connected: Arc<AtomicBool>,
-    accepting: Arc<AtomicBool>,
     queued: Arc<AtomicUsize>,
+    mut owner: Owner,
 ) {
-    let _alive = Alive(connected, accepting);
-    let mut owner = match Owner::start() {
-        Ok(owner) => owner,
-        Err(error) => {
-            tracing::info!(%error, "live typing is unavailable; dictations paste normally");
-            return;
-        }
-    };
     while let Ok(command) = commands.recv() {
         match command {
             Command::Begin(id) => {
@@ -310,9 +308,12 @@ fn run(
             Command::Finish {
                 id,
                 text,
+                joinable,
                 claim,
                 reply,
-            } => owner.finish(id, &text, &claim, &reply),
+            } => {
+                let _ = reply.send(owner.finish(id, &text, joinable, &claim));
+            }
             Command::Cancel(id) => owner.cancel(id),
             Command::Wake => {
                 queued.fetch_sub(1, Ordering::AcqRel);
@@ -323,7 +324,7 @@ fn run(
             }
         }
     }
-    owner.shutdown();
+    owner.end();
 }
 
 /// Marks the owner unavailable however the thread ends, panics included.
@@ -365,219 +366,165 @@ fn caller_abandons(claim: &AtomicU8) -> bool {
         .is_ok()
 }
 
-/// One capture as the owner sees it: which id owns the keyboard, and
-/// whether HexInput still owes the field a cleared preedit.
+/// The field that had the keyboard when the capture began, edited with key
+/// presses.
+struct FocusedField {
+    pid: i32,
+    target: PasteTarget,
+    activity: InputActivity,
+}
+
+impl Field for FocusedField {
+    fn focused(&self) -> bool {
+        crate::dictation::context::frontmost_pid() == Some(self.pid) && self.target.unchanged()
+    }
+
+    fn revision(&self) -> u64 {
+        self.activity.revision()
+    }
+
+    fn before_cursor(&self, units: usize) -> Option<String> {
+        crate::accessibility::text_before_caret(self.pid, units)
+    }
+
+    fn wait(&self) {
+        thread::sleep(READ_GAP);
+    }
+
+    fn edit(&mut self, deletes: usize, text: &str) -> bool {
+        match crate::keyboard::retype(deletes, text) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(%error, "live typing could not type");
+                false
+            }
+        }
+    }
+}
+
+/// One capture as the owner sees it: which id owns the field, and how its
+/// words follow the text already there.
 struct Bound {
     id: u64,
-    shown: bool,
+    typist: Typist<FocusedField>,
+    /// The input session the capture began in, for joining the dictation
+    /// before it.
+    revision: u64,
+    /// The character before the cursor when it began (Labs › Smart spacing).
+    previous: Option<char>,
 }
 
 struct Owner {
-    server: ipc::Server,
-    /// HexInput's connection, taken lazily as commands arrive.
-    client: Option<Connection>,
+    activity: InputActivity,
     session: Option<Bound>,
-    /// What was selected before HexInput, restored when the capture ends.
-    selected: Option<ipc::Selected>,
-    /// Whether the "input method unreachable" log line has been said since
-    /// the last connection.
-    logged_missing: bool,
+    continuation: Continuation,
 }
 
 impl Owner {
-    fn start() -> std::io::Result<Self> {
-        Ok(Self {
-            server: ipc::Server::bind()?,
-            client: None,
+    fn new(activity: InputActivity) -> Self {
+        Self {
+            activity,
             session: None,
-            selected: None,
-            logged_missing: false,
-        })
-    }
-
-    /// Takes a queued HexInput connection. A send failure drops it so the
-    /// next dictation can find it again after HexInput reconnects.
-    fn client(&mut self) -> Option<&mut Connection> {
-        if self.client.is_none()
-            && let Ok(Some(connection)) = self.server.accept()
-        {
-            self.client = Some(connection);
-            self.logged_missing = false;
-        }
-        self.client.as_mut()
-    }
-
-    fn drop_client(&mut self) {
-        self.client = None;
-    }
-
-    fn send(&mut self, message: Message) {
-        let Some(client) = self.client() else {
-            self.log_missing();
-            return;
-        };
-        if client.send(&message).is_err() {
-            self.drop_client();
-        }
-    }
-
-    fn log_missing(&mut self) {
-        if !self.logged_missing {
-            self.logged_missing = true;
-            tracing::info!(
-                "Hex's input method isn't reachable; dictations paste normally. Install \
-                 Hex.app's HexInput and add it in System Settings › Keyboard › Input Sources"
-            );
+            continuation: Continuation::default(),
         }
     }
 
     fn begin(&mut self, id: u64) {
-        self.clear_preedit();
         self.end();
-        // A password field or the login window owns the keyboard: leave it
-        // alone and let the finish paste (nothing shows while it is held).
-        if ipc::secure_input_active() {
-            tracing::debug!("secure input is active; this dictation pastes");
-            return;
+        if let Err(reason) = self.start(id) {
+            tracing::info!(reason, "live typing sits this dictation out; it pastes");
         }
-        let Some(source) = ipc::InputSource::find() else {
-            self.log_missing();
-            return;
-        };
-        match source.select() {
-            Some(selected) => {
-                self.selected = Some(selected);
-                self.session = Some(Bound { id, shown: false });
-                self.send(message("begin", id, None));
-            }
-            None => {
-                tracing::debug!(
-                    "macOS would not switch to Hex's input method; this dictation pastes"
-                );
-            }
+    }
+
+    fn start(&mut self, id: u64) -> Result<(), &'static str> {
+        if super::tis::secure_input_active() {
+            return Err("a password field has the keyboard");
         }
+        if crate::paste::ensure_keystroke_access().is_err() {
+            return Err("macOS hasn't allowed Hex to type");
+        }
+        if crate::paste::remote_desktop_client_in_front() {
+            return Err("a remote desktop is in front");
+        }
+        let field = crate::dictation::context::frontmost_pid()
+            .and_then(|pid| {
+                Some(FocusedField {
+                    pid,
+                    target: PasteTarget::capture(pid)?,
+                    activity: self.activity.clone(),
+                })
+            })
+            .ok_or("no other app has the keyboard")?;
+        // A watch still reading an earlier paste may only learn from text
+        // taken before these words.
+        crate::paste::note_paste();
+        self.session = Some(Bound {
+            id,
+            revision: self.activity.revision(),
+            previous: crate::labs::smart_spacing()
+                .then(|| crate::accessibility::char_before_caret(field.pid))
+                .flatten(),
+            typist: Typist::new(field),
+        });
+        Ok(())
     }
 
     fn preedit(&mut self, id: u64, text: &str) {
-        if !self
-            .session
-            .as_ref()
-            .is_some_and(|session| session.id == id)
-        {
+        let Some(bound) = self.session.as_mut().filter(|bound| bound.id == id) else {
             return;
-        }
-        self.send(message("preedit", id, Some(text)));
-        if let Some(session) = &mut self.session {
-            session.shown = true;
-        }
+        };
+        let text = fitted(&self.continuation, bound, text, true);
+        bound.typist.show(&text);
     }
 
-    fn finish(&mut self, id: u64, text: &str, claim: &AtomicU8, reply: &SyncSender<bool>) {
-        if !self
-            .session
-            .as_ref()
-            .is_some_and(|session| session.id == id)
-        {
-            let _ = reply.send(false);
-            return;
-        }
-        let commit = commits_through_input_method(text);
-        if commit && !owner_claims(claim) {
-            // The caller gave up while its finish waited: clear, never
-            // commit after its paste.
-            self.clear_preedit();
-            let _ = reply.send(false);
-            self.end();
-            return;
-        }
-        let mut landed = false;
-        if commit {
-            let sent = self
-                .client()
-                .is_some_and(|client| client.send(&message("commit", id, Some(text))).is_ok());
-            if sent && let Some(client) = self.client.as_mut() {
-                landed = match client.expect_ack(id, COMMIT_ACK) {
-                    Ok(answer) => answer,
-                    Err(_) => {
-                        // The commit already left: HexInput may still land
-                        // it, so this dictation never pastes over it.
-                        self.drop_client();
-                        true
-                    }
-                };
-            } else {
-                self.drop_client();
+    fn finish(&mut self, id: u64, text: &str, joinable: bool, claim: &AtomicU8) -> Option<String> {
+        let bound = self.session.as_mut().filter(|bound| bound.id == id)?;
+        // The caller gave up while its finish waited: delete, never type
+        // after its paste.
+        let typed = (stays_typed(text) && owner_claims(claim))
+            .then(|| fitted(&self.continuation, bound, text, joinable))
+            .filter(|text| bound.typist.show(text));
+        match &typed {
+            Some(text) => {
+                let revision = bound.revision;
+                self.session = None;
+                self.continuation.record(revision, joinable, text.clone());
+            }
+            None => {
+                tracing::info!("live typing could not finish this dictation; it pastes");
+                self.end();
+                self.continuation.clear();
             }
         }
-        if landed {
-            if let Some(session) = &mut self.session {
-                session.shown = false;
-            }
-            self.end();
-            let _ = reply.send(true);
-            return;
-        }
-        self.clear_preedit();
-        let _ = reply.send(false);
-        self.end();
+        typed
     }
 
     fn cancel(&mut self, id: u64) {
-        if !self
-            .session
-            .as_ref()
-            .is_some_and(|session| session.id == id)
-        {
-            return;
-        }
-        self.clear_preedit();
-        self.end();
-    }
-
-    /// Clears any preedit this capture left in the focused field.
-    fn clear_preedit(&mut self) {
-        let Some(id) = self
-            .session
-            .as_ref()
-            .filter(|session| session.shown)
-            .map(|session| session.id)
-        else {
-            return;
-        };
-        self.send(message("cancel", id, None));
-        if let Some(session) = &mut self.session {
-            session.shown = false;
+        if self.session.as_ref().is_some_and(|bound| bound.id == id) {
+            self.end();
         }
     }
 
-    /// Releases the keyboard: restores what was selected before HexInput,
-    /// but never over a source the person chose themselves meanwhile.
+    /// Ends the session and deletes what it typed.
     fn end(&mut self) {
-        self.session = None;
-        if let Some(selected) = self.selected.take() {
-            selected.restore();
+        if let Some(mut bound) = self.session.take() {
+            bound.typist.show("");
         }
     }
-
-    fn shutdown(&mut self) {
-        self.clear_preedit();
-        self.end();
-    }
 }
 
-/// One protocol message to HexInput.
-fn message<'a>(kind: &'a str, id: u64, text: Option<&'a str>) -> Message<'a> {
-    Message {
-        v: 1,
-        t: kind,
-        id,
-        s: text,
-    }
+/// `text` as a paste would insert it here: joined onto the dictation just
+/// before it, or spaced from the character before the cursor.
+fn fitted(continuation: &Continuation, bound: &Bound, text: &str, joinable: bool) -> String {
+    continuation
+        .join(bound.revision, joinable, text)
+        .unwrap_or_else(|| match bound.previous {
+            Some(previous) => crate::paste::spaced_after(previous, text),
+            None => text.to_owned(),
+        })
 }
 
-/// The single-line preedit for provisional words, or None when they are
-/// blank. The protocol carries at most [`MAX_TEXT`] bytes of text, so longer
-/// text is cut at a character boundary.
+/// The provisional words on one line, or None when they are blank.
 fn preedit_text(stable: &str, tentative: &str) -> Option<String> {
     let stable = stable.trim();
     let tentative = tentative.trim();
@@ -587,31 +534,15 @@ fn preedit_text(stable: &str, tentative: &str) -> Option<String> {
         text.push(' ');
     }
     text.push_str(tentative);
-    if text.is_empty() {
-        return None;
-    }
-    let end = char_boundary(&text, MAX_TEXT);
-    text.truncate(end);
-    Some(text)
+    // A typed line break could send the message.
+    let text = text.replace(['\r', '\n'], " ");
+    (!text.is_empty()).then_some(text)
 }
 
-/// Whether the final text is committed through the input method rather than
-/// pasted: non-empty, one line, and within the protocol's message limit.
-fn commits_through_input_method(text: &str) -> bool {
-    !text.trim().is_empty()
-        && text.len() <= MAX_TEXT
-        && !text
-            .chars()
-            .any(|character| character == '\n' || character == '\r')
-}
-
-/// The largest index at or below `limit` that is a character boundary.
-fn char_boundary(text: &str, limit: usize) -> usize {
-    let mut end = limit.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    end
+/// Whether the final text stays typed rather than pasted: a line break goes
+/// through the clipboard, as typing one could send the message.
+fn stays_typed(text: &str) -> bool {
+    !text.trim().is_empty() && !text.contains(['\r', '\n'])
 }
 
 #[cfg(test)]
@@ -630,25 +561,12 @@ mod tests {
     }
 
     #[test]
-    fn a_preedit_stops_at_a_character_boundary() {
-        let long = "a".repeat(MAX_TEXT + 10);
-        assert_eq!(preedit_text(&long, "").unwrap().len(), MAX_TEXT);
-        let text = format!("{}é", "a".repeat(MAX_TEXT - 1));
-        let fitted = preedit_text(&text, "").unwrap();
-        assert_eq!(fitted.len(), MAX_TEXT - 1);
-        assert!(fitted.ends_with('a'));
-    }
-
-    #[test]
-    fn only_one_line_text_within_the_limit_commits_through_the_input_method() {
-        assert!(commits_through_input_method("hello"));
-        assert!(commits_through_input_method(" a "));
-        assert!(!commits_through_input_method(""));
-        assert!(!commits_through_input_method("   "));
-        assert!(!commits_through_input_method("two\nlines"));
-        assert!(!commits_through_input_method("two\rlines"));
-        assert!(commits_through_input_method(&"a".repeat(MAX_TEXT)));
-        assert!(!commits_through_input_method(&"a".repeat(MAX_TEXT + 1)));
+    fn a_line_break_is_never_typed() {
+        assert_eq!(preedit_text("one\ntwo", "").as_deref(), Some("one two"));
+        assert!(stays_typed("hello"));
+        assert!(!stays_typed("   "));
+        assert!(!stays_typed("two\nlines"));
+        assert!(!stays_typed("two\rlines"));
     }
 
     #[test]
@@ -699,10 +617,10 @@ mod tests {
                 panic!("a finish");
             };
             assert!(owner_claims(&claim));
-            let _ = reply.send(true);
+            let _ = reply.send(Some("hello".into()));
             commands
         });
-        assert!(session.finish("hello"));
+        assert_eq!(session.finish("hello", true).as_deref(), Some("hello"));
         let commands = responder.join().unwrap();
         assert!(commands.try_recv().is_err(), "finish replaced cancel");
     }
@@ -738,9 +656,9 @@ mod tests {
                 panic!("a finish");
             };
             assert!(owner_claims(&claim));
-            let _ = reply.send(true);
+            let _ = reply.send(Some("hello".into()));
         });
-        assert!(finish.finish("hello"));
+        assert_eq!(finish.finish("hello", true).as_deref(), Some("hello"));
         responder.join().unwrap();
     }
 

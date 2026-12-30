@@ -47,7 +47,7 @@ class KeyPressFeedbackTest {
 
     @Test fun aKeyPressedSoundsAndVibrates() {
         val ime = Robolectric.buildService(HexKeyboard::class.java).create().get()
-        val key = views(ime.onCreateInputView()).filterIsInstance<KeyCap>().first()
+        val key = views(ime.onCreateInputView()).filterIsInstance<KeyCap>().first { it.visibility == View.VISIBLE }
         // The key pressed as a finger would: down, held a moment, lifted.
         val downAt = SystemClock.uptimeMillis()
         key.dispatchTouchEvent(MotionEvent.obtain(downAt, downAt, MotionEvent.ACTION_DOWN, 5f, 5f, 0))

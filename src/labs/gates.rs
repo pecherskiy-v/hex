@@ -20,9 +20,9 @@ pub fn faster_live_text() -> bool {
     feature_on(Feature::FasterLiveText)
 }
 
-/// Live typing: provisional words in the focused text field as an
-/// input-method preedit (Wayland's, or macOS's HexInput input method), and
-/// the final text typed there instead of pasted (read as each hotkey capture
+/// Live typing: provisional words in the focused text field (Wayland's
+/// input-method preedit, or macOS key presses), and the final text typed
+/// there instead of pasted (read as each hotkey capture
 /// starts).
 pub fn live_typing() -> bool {
     feature_on(Feature::LiveTyping)
@@ -53,9 +53,22 @@ pub fn meeting_microphone_mute() -> bool {
     feature_on(Feature::MeetingMicrophoneMute)
 }
 
+/// A meeting recording can pause from its capsule without ending: both
+/// tracks keep their packets' length and go silent until Resume (macOS; read
+/// as each packet reaches its track, so turning the lab off resumes at once).
+pub fn meeting_pause() -> bool {
+    feature_on(Feature::MeetingPause)
+}
+
+/// `hex meetings import` hands an audio file to the running Hex (macOS; read
+/// when the command arrives).
+pub fn meeting_import_cli() -> bool {
+    feature_on(Feature::MeetingImportCli)
+}
+
 /// While a meeting records, a dictation's capture leaves the microphone out
-/// of the meeting's track (macOS; read as each microphone packet reaches the
-/// track, so turning the lab off restores audio at once).
+/// of the meeting's track (macOS and Windows; read as each microphone packet
+/// reaches the track, so turning the lab off restores audio at once).
 pub fn meeting_exclude_dictation() -> bool {
     feature_on(Feature::MeetingExcludeDictation)
 }
@@ -97,6 +110,14 @@ pub fn meeting_retranscribe() -> bool {
 /// meeting start, on live rolling naming passes, and at finalization).
 pub fn speaker_diarization() -> bool {
     feature_on(Feature::SpeakerDiarization)
+}
+
+/// Labs › Name voices from call apps: with Speaker names and Speaker
+/// diarization on, cluster voices even after the call app named someone and
+/// lend a cluster's consistent call-app name to its unnamed lines (macOS and
+/// Windows; read on live naming passes and at finalization).
+pub fn speaker_voice_names() -> bool {
+    feature_on(Feature::SpeakerVoiceNames)
 }
 
 /// Labs › Meeting radar: mute call playback to your ears while Hex keeps
@@ -165,7 +186,7 @@ pub fn copy_capture_zip() -> bool {
 
 /// Labs › Shortcut pastes a capture: pressing the Annotate shortcut while a
 /// finished capsule shows Paste (and no list is open) pastes, as clicking
-/// Paste does (macOS; read on every poll of the capsule).
+/// Paste does (macOS and Windows; read on every poll of the capsule).
 #[cfg_attr(not(hex_capture), allow(dead_code))]
 pub fn annotate_shortcut_pastes() -> bool {
     feature_on(Feature::AnnotateShortcutPastes)
@@ -445,6 +466,19 @@ pub fn keep_recordings() -> bool {
     feature_on(Feature::KeepRecordings)
 }
 
+/// How many dictations keep their audio while Labs › Keep recordings is on
+/// (`labs.dictation_audio_max_count`; read at each History prune). `None`
+/// leaves only the recordings' byte cap.
+pub fn dictation_audio_max_count() -> Option<usize> {
+    if !keep_recordings() {
+        return None;
+    }
+    match DICTATION_AUDIO_MAX_COUNT.load(Ordering::Acquire) {
+        0 => None,
+        count => usize::try_from(count).ok(),
+    }
+}
+
 /// The menu-bar icon is hidden while nothing records (macOS; read each
 /// time the status item refreshes, about twice a second).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -623,34 +657,21 @@ pub fn annotate_pointer_screen() -> bool {
     feature_on(Feature::AnnotatePointerScreen)
 }
 
-/// The screenshot shortcut takes an area or a window (macOS; read by the
-/// session tap on each key press, so nothing runs while it is off).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn screenshots() -> bool {
-    feature_on(Feature::Screenshots)
+/// Labs › Capture: screenshots, OCR text copy, and screen recording with the
+/// unified capture bar and 30-second auto-close cards on macOS; screen
+/// recording on Windows and Linux (read where capture and recording start,
+/// in the toolbar, and by settings pages and shortcuts).
+#[cfg_attr(not(hex_capture), allow(dead_code))]
+pub fn capture() -> bool {
+    feature_on(Feature::Capture)
 }
 
-/// Labs › Auto-close screenshot cards: a screenshot card left alone closes
-/// by itself (macOS; read on every poll of the cards, so turning it off
-/// keeps every card from then on).
+/// Labs › Draw with Shift alone: holding Shift alone during a HUD screen
+/// recording draws timed ink as the pointer moves, without a click (macOS;
+/// read as the recording overlay publishes each scene).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn screenshot_auto_close() -> bool {
-    feature_on(Feature::ScreenshotAutoClose)
-}
-
-/// Labs › Unified capture: one capture bar for screenshots and recordings,
-/// a finer crosshair, Shift to annotate, and a Trash target for cards (macOS).
-/// Needs Labs › Screenshots, which owns the picker, shortcuts, and cards; a
-/// dev build carries it with Screenshots alone, while a stable build keeps its
-/// saved switch independent.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn unified_capture() -> bool {
-    screenshots() && unified_picker(feature_on(Feature::UnifiedCapture))
-}
-
-/// The picker and its shortcut must agree without changing the stable preference.
-pub(crate) fn unified_picker(saved: bool) -> bool {
-    saved || crate::dev_build::is_dev_build()
+pub fn recording_shift_ink() -> bool {
+    capture() && feature_on(Feature::RecordingShiftInk)
 }
 
 /// Annotate's rolling 15 s display replay buffer (`SCClipBufferingOutput`,
@@ -702,6 +723,13 @@ pub fn hide_unanswered_invites() -> bool {
     feature_on(Feature::HideUnansweredInvites)
 }
 
+/// Google Meet calls joined from Hex name the calendar's Google account
+/// (macOS; read each time a call is opened).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn meet_calendar_account() -> bool {
+    feature_on(Feature::MeetCalendarAccount)
+}
+
 /// A physical Caps Lock press starts and stops dictation, and its light
 /// follows Hex's recording and processing (macOS; read by the listener on
 /// every pass and by the event tap and HID tracker through their own flag).
@@ -742,40 +770,6 @@ pub fn auto_languages() -> Option<Vec<String>> {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn middle_mouse_dictation() -> bool {
     feature_on(Feature::MiddleMouseDictation)
-}
-
-/// Labs › Quick layout switch: the recorded chord switches at once to the
-/// next enabled keyboard input source (macOS; read by the event tap on each
-/// key and flags edge, by the Caps Lock machinery on each press, and where
-/// the frontmost app is observed).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn quick_layout_switch() -> bool {
-    feature_on(Feature::QuickLayoutSwitch)
-}
-
-/// The one recorded chord Labs › Quick layout switch switches on, or `None`
-/// while the lab is off or nothing is recorded (macOS; read by the event tap
-/// on each key and flags edge and by the Caps Lock machinery on each press).
-/// While it is `None` nothing is intercepted at all, even with the lab on.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn layout_switch_chord() -> Option<crate::app_settings::RuntimeHotkey> {
-    feature_on(Feature::QuickLayoutSwitch)
-        .then(|| {
-            LAYOUT_SWITCH_CHORD
-                .read()
-                .unwrap_or_else(|error| error.into_inner())
-                .clone()
-        })
-        .flatten()
-        .map(|binding| binding.runtime())
-}
-
-/// Whether each app keeps the input source it had while Labs › Quick layout
-/// switch is on (macOS; read where the frontmost app is observed).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn layout_switch_remember_per_app() -> bool {
-    ensure_loaded();
-    LAYOUT_SWITCH_REMEMBER.load(Ordering::Acquire)
 }
 
 /// A spoken trigger phrase inside a dictation turns what follows it into a
@@ -910,6 +904,20 @@ pub fn dictation_style() -> Option<crate::app_settings::DictationStyle> {
 pub fn caps_lock_slow_blink() -> bool {
     ensure_loaded();
     CAPS_LOCK_SLOW_BLINK.load(Ordering::Acquire)
+}
+
+/// Labs › Read text from screen: read text from the focused window
+/// screenshot locally and add it as dictation context (every OS; read as each
+/// dictation capture starts).
+pub fn local_ocr() -> bool {
+    feature_on(Feature::LocalOcr)
+}
+
+/// A proxy that answers 407 with Negotiate or NTLM gets the signed-in
+/// Windows user's sign-in (Windows; read as each proxy connection opens).
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn windows_proxy_sign_in() -> bool {
+    feature_on(Feature::WindowsProxySignIn)
 }
 
 /// A service running in the default WSL distribution is used ahead of a

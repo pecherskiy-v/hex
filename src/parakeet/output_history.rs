@@ -1,12 +1,13 @@
 //! macOS insertion and Paste Last adapter over the shared finished-dictation
-//! output policy (`crate::dictation::modes::output`), and the output
-//! worker's [`finish_output`], which turns a finished job into its event.
+//! output policy (`crate::dictation::modes::output`).
 use super::pending_return::{PendingReturn, PendingSend};
 use super::*;
 use crate::dictation::modes::output::{
     DeliveryInput, DeliveryOutcome, InsertPlan, InsertResult, OutputAdapter, deliver,
     resolve_paste_last,
 };
+use crate::dictation::paste_last::LastDictation;
+use crate::paste::PasteMode;
 
 /// Labs › Home Assistant commands: one taken command on its way to the
 /// output worker, boxed to keep `OutputJob` small.
@@ -18,95 +19,12 @@ pub(super) struct CommandJob {
     pub(super) recording: Option<crate::history::Recording>,
 }
 
-/// The output worker's finished job as the event it reports: a completed
-/// dictation delivered (or its YOLO Return left in `pending`), a Paste
-/// Last, or a Home Assistant command's reply.
-pub(super) fn finish_output(
-    job: OutputJob,
-    paste: &mut impl FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>,
-    last_transcript: &mut Option<LastDictation>,
-    history: Option<&History>,
-    pending: &mut PendingSend,
-) -> WorkerEvent {
-    match job {
-        OutputJob::PreparePaste => unreachable!("paste preparation bypasses ordered output"),
-        OutputJob::Skipped { .. } => unreachable!("skipped sequences never reach finish_output"),
-        #[cfg(hex_capture)]
-        OutputJob::Recent { .. } => unreachable!("a recent paste uses its own insertion adapter"),
-        OutputJob::Completed {
-            ticket,
-            job_id,
-            control,
-            target,
-            result,
-            typing,
-        } => {
-            let result = *result;
-            let processing = result
-                .as_ref()
-                .ok()
-                .and_then(|result| result.processing.clone());
-            let result = result.and_then(|completed| {
-                output_history::deliver_completed(
-                    target,
-                    completed,
-                    paste,
-                    last_transcript,
-                    history,
-                    pending,
-                    typing,
-                )
-            });
-            if target.is_print() {
-                control.answer_print(match &result {
-                    Ok(text) if text.trim().is_empty() => {
-                        crate::control::PrintedTranscript::NoSpeech
-                    }
-                    Ok(text) => crate::control::PrintedTranscript::Text(text.clone()),
-                    Err(error) => crate::control::PrintedTranscript::Failed(error.clone()),
-                });
-            }
-            ticket.settle();
-            WorkerEvent::Completed {
-                job_id,
-                target,
-                result,
-                processing,
-            }
-        }
-        OutputJob::Paste { ticket, kind } => {
-            let result = match kind {
-                PasteKind::LastTranscript => output_history::paste_last(
-                    last_transcript.as_ref(),
-                    history.and_then(History::recovered_output),
-                    &mut |text, mode| paste(text, mode, None),
-                ),
-            };
-            ticket.settle();
-            WorkerEvent::Pasted { kind, result }
-        }
-        OutputJob::Command { ticket, job } => {
-            let CommandJob {
-                job_id,
-                command,
-                context,
-                timings,
-                recording,
-            } = *job;
-            let event = output_history::deliver_command(
-                job_id, *command, context, timings, recording, history,
-            );
-            ticket.settle();
-            event
-        }
-    }
-}
-
 /// Delivers a finished dictation. A YOLO send leaves its Return in
 /// `pending` for the output worker to press once its window ends.
 pub(super) fn deliver_completed(
     target: TranscriptionTarget,
     completed: CompletedTranscript,
+    remote_model: Option<String>,
     paste: &mut impl FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>,
     last_transcript: &mut Option<LastDictation>,
     history: Option<&History>,
@@ -121,6 +39,7 @@ pub(super) fn deliver_completed(
         target,
         raw_text: completed.raw,
         text: completed.text,
+        ocr_prompt: completed.ocr_prompt,
         nothing: completed.nothing,
         application: completed.application,
         bundle_name: completed.bundle_name,
@@ -129,6 +48,7 @@ pub(super) fn deliver_completed(
         inference_ms: timings.inference_ms as u64,
         total_started: timings.total_started,
         recording: completed.recording,
+        remote_model,
         allow_yolo: timings.send_gate.is_some(),
     };
     let mut adapter = MacOutputAdapter {
@@ -176,8 +96,8 @@ struct MacOutputAdapter<'a, F> {
     target: TranscriptionTarget,
     return_to: Option<i32>,
     send_gate: Option<crate::dictation::yolo_mode::SendGate>,
-    /// Labs › Live typing: the capture's input-method session, which commits
-    /// the final text instead of pasting.
+    /// Labs › Live typing: the capture's typed words, which become the final
+    /// text instead of a paste.
     typing: Option<crate::macos_live_typing::Session>,
     paste_audio: Option<Vec<f32>>,
     paste: &'a mut F,
@@ -218,28 +138,6 @@ impl<F: FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>> OutputAdapter
                 standalone: false,
             } => (PasteMode::Continue, false),
         };
-        if matches!(plan, InsertPlan::Paste { .. }) {
-            // Labs › Live typing: the final text is committed through the
-            // input method, marked text and all, after returning to its app;
-            // a failed or absent session falls back to the clipboard paste,
-            // which needs its own keystroke grant below. It never sends.
-            if let Err(error) = crate::paste::return_to_app::bring_to_front(self.return_to) {
-                tracing::warn!(
-                    %error,
-                    "a dictation found another app in front and couldn't return to its own"
-                );
-                self.cancel_pending();
-                return Err(error.to_string());
-            }
-            if let Some(session) = self.typing.take()
-                && session.finish(text)
-            {
-                return Ok(InsertResult::default());
-            }
-        } else {
-            // A copy-only dictation never types: its preedit clears.
-            self.cancel_pending();
-        }
         // A posting refusal means no keystroke can land, so say so before
         // another app is brought forward (macOS 27.3's keystroke grant).
         if !matches!(mode, PasteMode::CopyOnly) {
@@ -247,7 +145,7 @@ impl<F: FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>> OutputAdapter
         }
         // Labs › Return to app: the app the capture started in comes back
         // first. When it can't, nothing is pasted; the shared delivery policy
-        // keeps the text for Paste last dictation and skips History.
+        // records the text in History for Paste last dictation.
         if !matches!(mode, PasteMode::CopyOnly)
             && let Err(error) = crate::paste::return_to_app::bring_to_front(self.return_to)
         {
@@ -259,8 +157,21 @@ impl<F: FnMut(&str, PasteMode, Option<&[f32]>) -> Result<String>> OutputAdapter
         }
         let audio = self.paste_audio.take();
         let started = Instant::now();
-        let pasted =
-            (self.paste)(text, mode, audio.as_deref()).map_err(|error| error.to_string())?;
+        // Labs › Live typing: the words already in the field become the
+        // final text; without them it is pasted. A copy-only dictation
+        // leaves nothing typed.
+        let typed = match self.typing.take() {
+            Some(session) if !matches!(mode, PasteMode::CopyOnly) => {
+                session.finish(text, !matches!(mode, PasteMode::Standalone))
+            }
+            _ => None,
+        };
+        let pasted = match typed {
+            Some(typed) => typed,
+            None => {
+                (self.paste)(text, mode, audio.as_deref()).map_err(|error| error.to_string())?
+            }
+        };
         // The paste returns once ⌘V went, so this is when Return's settle
         // starts, counted once.
         let pasted_at = Instant::now();
@@ -305,6 +216,7 @@ pub(super) fn record_history(
         target,
         raw_text: completed.raw.clone(),
         text: completed.text.clone(),
+        ocr_prompt: completed.ocr_prompt.clone(),
         nothing: completed.nothing,
         application: completed.application.clone(),
         bundle_name: completed.bundle_name.clone(),
@@ -313,6 +225,7 @@ pub(super) fn record_history(
         inference_ms: completed.timings.inference_ms as u64,
         total_started: completed.timings.total_started,
         recording: completed.recording.take(),
+        remote_model: None,
         allow_yolo: completed.timings.send_gate.is_some(),
     };
     crate::dictation::modes::output::record_history(history, target, sent, &mut input)
@@ -351,6 +264,7 @@ pub(super) fn deliver_command(
         kind: crate::history::HistoryKind::Command,
         raw_text: text.clone(),
         final_text: text.clone(),
+        ocr_prompt: None,
         application: context.application,
         processing: None,
         audio_ms: timings.audio_ms,

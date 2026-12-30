@@ -96,7 +96,8 @@ fn shown(ui: &Ui) -> Vec<(&'static str, Vec<Row>)> {
     let all = entries(ui);
     let mut groups: Vec<(&'static str, Vec<Row>)> = Vec::new();
     let mut labs = 0;
-    for entry in rank(&all, query(ui)) {
+    let shortcuts = catalog::shortcut_hits(ui, query(ui));
+    for entry in rank(&all, query(ui)).into_iter().chain(&shortcuts) {
         if matches!(entry.link, Link::Lab(_)) {
             labs += 1;
             if labs > LAB_CAP {
@@ -171,7 +172,7 @@ fn changed(ui: &mut Ui, tx: &mut Tx) {
     if query(ui).is_empty() {
         return;
     }
-    let found = rank(&entries(ui), query(ui)).len();
+    let found = rank(&entries(ui), query(ui)).len() + catalog::shortcut_hits(ui, query(ui)).len();
     let said = match found {
         0 => tr("No matching settings or labs").to_owned(),
         1 => tr("1 result").to_owned(),
@@ -220,7 +221,7 @@ pub(super) fn field(ui: &Ui, p: Paint) -> El {
     } else {
         None
     };
-    let height = tune!(p, search_h, sidebar_v2::ITEM_H);
+    let height = tune!(p, search_h, sidebar_v2::SEARCH_H);
     let mut input = TextInput::new(&find.field)
         .plain()
         .placeholder(tr("Search"))
@@ -260,7 +261,7 @@ pub(super) fn field(ui: &Ui, p: Paint) -> El {
                 .key("hint")
                 .font(p.meta())
                 .color(p.muted())
-                .group_opacity(0.0, 1.0)
+                .group_opacity(0.7, 1.0)
                 .a11y_hidden(),
         );
     }

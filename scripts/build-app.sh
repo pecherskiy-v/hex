@@ -79,9 +79,15 @@ cp "$root/app/Info.plist" "$bundle/Contents/Info.plist"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$bundle/Contents/Resources/"
 HEX_VERSION="$version" HEX_BUILD_NUMBER="$build_number" HEX_TEAM_ID="$team_id" HEX_CODESIGN_IDENTITY="${identity#-}" HEX_SKIP_INSTALL_SCRIPT=1 \
   "$root/scripts/build-hex-microphone-driver.sh" "$bundle/Contents/Library" >&2
-# Live typing's input method rides along for the person to install.
-HEX_VERSION="$version" HEX_BUILD_NUMBER="$build_number" HEX_TEAM_ID="$team_id" HEX_CODESIGN_IDENTITY="${identity#-}" HEX_TEST_BUILD="${HEX_TEST_BUILD:-0}" \
-  "$root/scripts/build-hex-input.sh" "$bundle/Contents/Library/Input Methods" >&2
+# Hex's keyboard layouts ride along for the person to install (macOS reads
+# them only from ~/Library/Keyboard Layouts). The test build's have their own
+# IDs, as src/macos_live_typing/setup.rs expects.
+mkdir -p "$bundle/Contents/Resources/Keyboard Layouts"
+cp -R "$root/app/keyboards/Hex.bundle" "$bundle/Contents/Resources/Keyboard Layouts/"
+if [ "${HEX_TEST_BUILD:-0}" = 1 ]; then
+  sed -i '' 's/anomaly\.keyboardlayout\.Hex/anomaly.keyboardlayout.HexTest/' \
+    "$bundle/Contents/Resources/Keyboard Layouts/Hex.bundle/Contents/Info.plist"
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$bundle/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$bundle/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle_id" "$bundle/Contents/Info.plist"
@@ -94,8 +100,9 @@ url_scheme=hex
 [ "${HEX_TEST_BUILD:-}" = 1 ] && url_scheme=hex-test
 /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLName $bundle_id" "$bundle/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 $url_scheme" "$bundle/Contents/Info.plist"
-# The helper mirrors a cabled iPhone as a camera; macOS asks on Hex's behalf.
-plutil -replace NSCameraUsageDescription -string "Hex mirrors and records a cabled iPhone's screen for a capture." "$bundle/Contents/Info.plist"
+# Camera access by the helper is attributed to Hex, its responsible process;
+# cover the optional recording overlay and cabled iPhone mirroring.
+plutil -replace NSCameraUsageDescription -string "Hex uses your camera when you add it to a screen recording. Camera access also lets Hex mirror and record a connected iPhone's screen." "$bundle/Contents/Info.plist"
 rm -rf "$icon_output"
 mkdir -p "$icon_output"
 xcrun actool "$root/app/AppIcon.icon" \
@@ -111,12 +118,7 @@ xcrun actool "$root/app/AppIcon.icon" \
 cp "$icon_output/AppIcon.icns" "$icon_output/Assets.car" "$bundle/Contents/Resources/"
 
 sign "$bundle/Contents/Library/HexMicrophone.driver"
-# The input method runs as its own agent once installed, so it carries the
-# same signing identity as the app it came from.
-sign "$bundle/Contents/Library/Input Methods/HexInput.app"
-# Hex runs it only to decode the capture's movie, which needs no
-# entitlement; anything it touches is attributed to Hex, its responsible
-# process.
+# The camera entitlement belongs to Hex as the helper's responsible process.
 sign --identifier "$bundle_id.scrawl-helper" "$bundle/Contents/MacOS/scrawl-helper"
 sign --entitlements "$root/.github/release/hex.entitlements" "$bundle"
 codesign --verify --deep --strict --verbose=2 "$bundle"

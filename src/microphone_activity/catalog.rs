@@ -13,6 +13,7 @@ pub(crate) fn is_browser_id(canonical_bundle_id: Option<&str>) -> bool {
                 | "com.microsoft.edgemac"
                 | "company.thebrowser.Browser"
                 | "company.thebrowser.dia"
+                | "dev.serafim.fast"
                 | "com.vivaldi.Vivaldi"
                 | "net.imput.helium"
                 | "com.ardia.browser"
@@ -61,6 +62,7 @@ const EXECUTABLES: &[(&str, &str)] = &[
     ("teams", "com.microsoft.teams2"),
     ("teams-for-linux", "com.microsoft.teams2"),
     ("slack", "com.tinyspeck.slackmacgap"),
+    ("blood-slack", "com.tinyspeck.slackmacgap"),
     // Enterprise phone, video, and team call apps.
     ("ringcentral", "com.ringcentral.glip"),
     ("ringcentralvideo", "com.ringcentral.glip"),
@@ -147,6 +149,7 @@ pub(crate) fn canonical_bundle_id_for(bundle_id: &str, name: Option<&str>) -> Op
         ("com.microsoft.teams2", "com.microsoft.teams2"),
         ("com.microsoft.teams", "com.microsoft.teams2"),
         ("com.tinyspeck.slackmacgap", "com.tinyspeck.slackmacgap"),
+        ("anomaly.blood-slack", "com.tinyspeck.slackmacgap"),
         ("com.apple.facetime", "com.apple.FaceTime"),
         // The native (Catalyst) app, and the older Electron one.
         ("net.whatsapp.whatsapp", "net.whatsapp.WhatsApp"),
@@ -221,6 +224,9 @@ pub(crate) fn canonical_bundle_id_for(bundle_id: &str, name: Option<&str>) -> Op
         ("company.thebrowser.browser", "company.thebrowser.Browser"),
         // Dia, also by The Browser Company; Arc's prefix does not cover it.
         ("company.thebrowser.dia", "company.thebrowser.dia"),
+        // Yab: its embedded Chromium app (`dev.serafim.fast.core`, YabCore)
+        // and helpers hold the microphone; the main app owns the tabs.
+        ("dev.serafim.fast", "dev.serafim.fast"),
         ("com.vivaldi.vivaldi", "com.vivaldi.Vivaldi"),
         ("net.imput.helium", "net.imput.helium"),
         // Ardia's Chromium audio service reports `com.ardia.browser.helper`.
@@ -308,6 +314,7 @@ pub(crate) fn canonical_application_name(canonical_bundle_id: &str) -> Option<&'
         "com.microsoft.edgemac" => Some("Microsoft Edge"),
         "company.thebrowser.Browser" => Some("Arc"),
         "company.thebrowser.dia" => Some("Dia"),
+        "dev.serafim.fast" => Some("Yab"),
         "com.vivaldi.Vivaldi" => Some("Vivaldi"),
         "net.imput.helium" => Some("Helium"),
         "com.ardia.browser" => Some("Ardia"),
@@ -572,6 +579,18 @@ mod tests {
                 canonical_bundle_id_for(vesktop, None),
                 Some("com.hnc.Discord"),
                 "{vesktop}"
+            );
+        }
+        for blood_slack in [
+            "anomaly.blood-slack",
+            "anomaly.blood-slack.helper",
+            "blood-slack",
+            "blood-slack.exe",
+        ] {
+            assert_eq!(
+                canonical_bundle_id_for(blood_slack, None),
+                Some("com.tinyspeck.slackmacgap"),
+                "{blood_slack}"
             );
         }
     }

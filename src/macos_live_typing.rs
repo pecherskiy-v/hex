@@ -1,37 +1,57 @@
-//! Labs' Live typing on macOS: a dictation's provisional words sit in the
-//! focused text field as marked text from Hex's own input method, underlined
-//! and replaced on each update, and its final text is committed there
-//! instead of pasted. The input method itself is `HexInput.app`, shipped in
-//! Hex.app and installed into `~/Library/Input Methods`; [`session`] and
-//! [`ipc`] hold its owner thread and socket, and this file is the capture
-//! lifecycle the listener drives:
+//! Labs' Live typing on macOS: a dictation's provisional words appear in the
+//! focused text field as they are heard, change as the model changes its
+//! mind, and become the final text in place. Hex types them itself, as
+//! ordinary key presses, so nothing depends on the selected keyboard;
+//! [`session`] holds the owner thread and [`typist`] the edits.
+//!
+//! [`setup`] installs Hex's two keyboard layouts, which are separate: Live
+//! typing works with any layout, and the layouts without Live typing.
+//!
+//! This file is the capture lifecycle the listener drives:
 //!
 //! * [`capture_started`] when a shortcut or control capture starts, which
 //!   holds the demand that makes its stream publish partials;
 //! * [`begin`] at the hold threshold (or the Toggle press), the same `due`
-//!   rule the Linux listener applies, which starts the session and takes
-//!   the keyboard;
+//!   rule the Linux listener applies, which starts the session;
 //! * [`preedit`] from the audio owner as partial text lands;
 //! * [`take_session`] when a finished capture's transcript is submitted
-//!   (its job commits or cancels it), and [`cancel`] everywhere a capture
+//!   (its job finishes or cancels it), and [`cancel`] everywhere a capture
 //!   ends without one.
 //!
 //! Nothing here waits on the capture thread: every entry is a channel send
-//! or a lock held for an instant, and any failure is inert and silent apart
-//! from one log line, leaving the ordinary paste.
+//! or a lock held for an instant, and a session that can't type leaves the
+//! ordinary paste.
 
-mod ipc;
+#[cfg(test)]
+mod keylayouts;
 mod session;
+mod setup;
+mod tis;
+mod typist;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::continuation::InputActivity;
 use crate::dictation::audio::DictationAudio;
 
 pub(crate) use session::Session;
+pub(crate) use setup::{Report, State as SetupState, setup, setup_async, state as setup_state};
+
+/// The one owner thread, started by the first capture that may type. `None`
+/// while the lab is off, so an ordinary Hex never pays for Live typing.
+static OWNER: OnceLock<Arc<session::LiveTyping>> = OnceLock::new();
+
+/// The person's own typing and clicks, which end a session's hold on its
+/// words. Set once as the listener starts.
+static ACTIVITY: OnceLock<InputActivity> = OnceLock::new();
+
+pub(crate) fn watch_activity(activity: InputActivity) {
+    let _ = ACTIVITY.set(activity);
+}
 
 /// One capture's Live typing: the demand that publishes its partials, and
-/// the input-method session once the capture is due.
+/// the session once the capture is due.
 struct CaptureTyping {
     session: Option<Session>,
     /// Keeps the dictation stream publishing its text without the HUD
@@ -45,10 +65,6 @@ struct CaptureTyping {
 /// session at submission.
 static ACTIVE: Mutex<Option<CaptureTyping>> = Mutex::new(None);
 
-/// The one owner thread, started by the first capture that may type. `None`
-/// while the lab is off, so an ordinary Hex never pays for Live typing.
-static OWNER: OnceLock<Arc<session::LiveTyping>> = OnceLock::new();
-
 /// Whether the audio owner should forward partial text: a plain atomic so
 /// its chunk path never locks while the lab is off or nothing records.
 static WANTS_PARTIALS: AtomicBool = AtomicBool::new(false);
@@ -57,12 +73,6 @@ static WANTS_PARTIALS: AtomicBool = AtomicBool::new(false);
 /// was a deliberate Toggle or the capture has crossed its hold threshold.
 fn due(recording: bool, intentional: bool, toggle: bool) -> bool {
     recording && (toggle || intentional)
-}
-
-/// Whether this Hex can find its input method installed and enabled, for
-/// the Labs card and `hex labs`. Never starts it.
-pub(crate) fn input_method_enabled() -> bool {
-    ipc::input_method_enabled()
 }
 
 /// A shortcut or control capture started: hold the demand that publishes
@@ -87,10 +97,8 @@ pub(crate) fn capture_started() {
 }
 
 /// Starts Live typing at the hold threshold (or the Toggle press), before
-/// the stream opens so the engine sees the demand. It does not wait for a
-/// connection: an absent input method still commits its final text through
-/// the fallback paste. Short taps and chords never get here, so they never
-/// take the keyboard.
+/// the stream opens so the engine sees the demand. Short taps and chords never get here, so they never
+/// type.
 pub(crate) fn begin(dictation: &DictationAudio, toggle: bool, intentional: bool) {
     let mut active = lock();
     let Some(typing) = active.as_mut() else {
@@ -148,7 +156,9 @@ fn lock() -> std::sync::MutexGuard<'static, Option<CaptureTyping>> {
 
 /// The owner thread, started by the first session that may need it.
 fn owner() -> Arc<session::LiveTyping> {
-    OWNER.get_or_init(session::LiveTyping::start).clone()
+    OWNER
+        .get_or_init(|| session::LiveTyping::start(ACTIVITY.get().cloned().unwrap_or_default()))
+        .clone()
 }
 
 #[cfg(test)]

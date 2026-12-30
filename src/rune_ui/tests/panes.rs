@@ -2099,6 +2099,38 @@ fn meetings_tags_back_to_back_edits_build_on_each_other() {
     assert_eq!(asked(&rt).len(), 4);
 }
 
+/// Done keeps a typed tag, completed as Return completes it, and closes;
+/// with nothing new typed it only closes.
+#[test]
+fn meetings_tags_done_keeps_the_typed_tag() {
+    let tags = |list: &[&str]| list.iter().map(|tag| tag.to_string()).collect::<Vec<_>>();
+    for (draft, saved) in [
+        ("daily", Some("daily")),
+        ("Des", Some("Design")),
+        ("  ", None),
+        ("kickoff", None),
+    ] {
+        let mut rt = runtime("meetings", true, PANE_SIZE);
+        rt.state.settings.labs.meeting_tags = true;
+        refresh(&mut rt);
+        tap(&mut rt, "meeting-edit-tags");
+        rt.state.meetings.tag_draft = TextEdit::new(draft);
+        refresh(&mut rt);
+        tap(&mut rt, "meeting-tags-done");
+        assert!(rt.state.meetings.tagging.is_none(), "{draft:?}");
+        let expected: Vec<PlatformRequest> = saved
+            .map(|tag| {
+                PlatformRequest::Meeting(MeetingRequest::SetTags {
+                    id: "preview-notes".into(),
+                    tags: tags(&["Anomaly Arcade", "Kickoff", tag]),
+                })
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(asked(&rt), expected, "{draft:?}");
+    }
+}
+
 /// Off, the pane draws no tags and ignores a saved filter.
 #[test]
 fn meetings_tags_stay_hidden_while_the_lab_is_off() {
@@ -2994,6 +3026,7 @@ fn labs_lists_every_toggle_off_by_default() {
     );
     for hidden in [
         "nav-annotate",
+        "nav-capture",
         "nav-voice-filter",
         "nav-hud-lab",
         "nav-activity",
@@ -3032,6 +3065,11 @@ fn labs_lists_every_toggle_off_by_default() {
     ] {
         assert!(rt.find(row).is_some(), "Labs lacks {row}");
         assert!(!on, "{row} is on");
+    }
+    #[cfg(hex_capture)]
+    {
+        assert!(rt.find("lab-capture").is_some(), "Labs lacks lab-capture");
+        assert!(!rt.state.settings.labs.capture, "lab-capture is on");
     }
     assert!(rt.find("lab-terminal-paste").is_none(), "Windows only");
 
@@ -3820,34 +3858,12 @@ fn labs_groups_fold_and_remember_it() {
     assert_eq!(rt.state.settings.labs.groups.get("models"), Some(&true));
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn a_saved_record_shortcut_shows_and_clears_while_annotate_is_off() {
-    let mut rt = runtime("mac-labs", true, (980.0, 4000.0));
-    rt.update(|ui, _| {
-        ui.settings.labs.screenshots = true;
-        ui.settings.capture.enabled = false;
-        ui.settings.screenshots.record_hotkey =
-            Some(crate::app_settings::HotkeyBinding::screenshot_default());
-        ui.lab_store.group = Some(crate::labs::Feature::Screenshots.group());
-    });
-    settle(&mut rt);
-    assert!(rt.find("needs-annotate").is_some());
-    assert!(
-        rt.find("clear-screenshot-record-shortcut").is_some(),
-        "the key it holds stays visible and can be freed"
-    );
-    tap(&mut rt, "clear-screenshot-record-shortcut");
-    assert_eq!(rt.state.settings.screenshots.record_hotkey, None);
-    assert!(rt.find("clear-screenshot-record-shortcut").is_none());
-}
-
 /// Labs › Screenshots' saves folder: the row's label is the folder, a picked
 /// one is saved and shown, a cancel changes nothing, a chooser that
 /// couldn't open says why, and the last failed save names the folder it
 /// failed into (not the one chosen since) until another pick clears it. The
 /// dialog itself never opens here: a test would wait on a real panel.
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", hex_capture))]
 #[test]
 fn a_chosen_screenshots_folder_is_saved_and_says_why_a_chooser_failed() {
     use crate::rune_ui::labs::screenshots::apply_chosen_folder;
@@ -3857,7 +3873,9 @@ fn a_chosen_screenshots_folder_is_saved_and_says_why_a_chooser_failed() {
     // inherits a note.
     crate::screenshots::clear_save_error();
 
-    let mut rt = runtime("mac-labs-screenshots", true, (980.0, 4000.0));
+    // Stable keeps the folder controls on the Capture pane.
+    let _stable = crate::dev_build::pretend_stable();
+    let mut rt = runtime("mac-capture", true, (980.0, 4000.0));
     assert_eq!(rt.state.settings.screenshots.folder, None);
     let shown = element(&rt, "choose-screenshot-folder")
         .label
@@ -3869,7 +3887,7 @@ fn a_chosen_screenshots_folder_is_saved_and_says_why_a_chooser_failed() {
     let open_node = crate::rune_ui::accessibility_tests::node(&rt, "open-screenshot-folder");
     assert_eq!(open_node["role"], "button");
     assert_eq!(open_node["name"], "Open folder");
-    let card = element(&rt, "lab-card-screenshots").rect;
+    let card = element(&rt, "after-capture/card").rect;
     let chooser_rect = element(&rt, "choose-screenshot-folder").rect;
     let open_rect = element(&rt, "open-screenshot-folder").rect;
     assert_eq!(
@@ -3945,7 +3963,7 @@ fn a_chosen_screenshots_folder_is_saved_and_says_why_a_chooser_failed() {
     crate::screenshots::clear_save_error();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", hex_capture))]
 #[test]
 fn open_screenshots_folder_creates_missing_folder_and_reports_errors() {
     use crate::rune_ui::labs::screenshots::apply_chosen_folder;
@@ -3957,8 +3975,10 @@ fn open_screenshots_folder_creates_missing_folder_and_reports_errors() {
     let _ = std::fs::remove_dir_all(&root);
     let target = root.join("Pictures").join("Hex");
 
-    let mut rt = runtime("mac-labs-screenshots", true, (860.0, 4000.0));
-    let card = element(&rt, "lab-card-screenshots").rect;
+    // Stable keeps the folder controls on the Capture pane.
+    let _stable = crate::dev_build::pretend_stable();
+    let mut rt = runtime("mac-capture", true, (860.0, 4000.0));
+    let card = element(&rt, "after-capture/card").rect;
     let open_rect = element(&rt, "open-screenshot-folder").rect;
     assert!(
         open_rect[0] + open_rect[2] <= card[0] + card[2],
@@ -3993,18 +4013,14 @@ fn open_screenshots_folder_creates_missing_folder_and_reports_errors() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Each OS shows only its labs, and a group with none of them hides.
+/// Each OS shows only its labs. Discover gives featured cards their own
+/// section, so only the remaining cards need a group heading.
 #[test]
 fn labs_groups_follow_each_os() {
-    let cards = |rt: &Runtime<Ui>| -> Vec<String> {
+    let cards = |rt: &Runtime<Ui>, prefix: &str| -> Vec<String> {
         rt.elements()
             .into_iter()
-            .filter_map(|e| {
-                let key = e.key?;
-                key.strip_prefix("lab-card-")
-                    .or_else(|| key.strip_prefix("lab-featured-"))
-                    .map(str::to_string)
-            })
+            .filter_map(|e| e.key?.strip_prefix(prefix).map(str::to_string))
             .collect()
     };
     let cases: [(&str, &[&str], &[&str]); 3] = [
@@ -4027,15 +4043,33 @@ fn labs_groups_follow_each_os() {
     for (scene, shows, hides) in cases {
         let mut rt = runtime(scene, true, (980.0, 4000.0));
         unfold_labs(&mut rt);
-        let shown = cards(&rt);
+        let grouped = cards(&rt, "lab-card-");
+        let featured = cards(&rt, "lab-featured-");
+        for id in &featured {
+            assert!(!grouped.contains(id), "{scene}: {id} appears twice");
+        }
+        let shown = |id: &str| grouped.iter().chain(&featured).any(|card| card == id);
+        assert!(
+            !shown("screen-recording"),
+            "{scene}: screen recording graduated out of Labs"
+        );
+        assert!(
+            !shown("screenshots"),
+            "{scene}: screenshots graduated out of Labs"
+        );
+        assert_eq!(
+            shown(crate::labs::Feature::Capture.name()),
+            cfg!(hex_capture),
+            "{scene}: the Capture lab follows the capture build"
+        );
         for id in shows {
-            assert!(shown.contains(&id.to_string()), "{scene} shows {id}");
+            assert!(shown(id), "{scene} shows {id}");
         }
         for id in hides {
-            assert!(!shown.contains(&id.to_string()), "{scene} hides {id}");
+            assert!(!shown(id), "{scene} hides {id}");
         }
         for group in crate::labs::Group::ALL {
-            let any = shown.iter().any(|id| {
+            let any = grouped.iter().any(|id| {
                 crate::labs::Feature::from_name(id)
                     .map_or(crate::labs::Group::Annotate, |feature| feature.group())
                     == group
@@ -4046,6 +4080,14 @@ fn labs_groups_follow_each_os() {
                 "{scene}: {} shows only with a lab",
                 group.id()
             );
+        }
+        // Filtering returns even a featured-only lab to its own group.
+        #[cfg(hex_capture)]
+        {
+            rt.update(|ui, _| ui.lab_store.group = Some(crate::labs::Group::Annotate));
+            settle(&mut rt);
+            assert!(rt.find("group-annotate").is_some(), "{scene}");
+            assert!(cards(&rt, "lab-featured-").is_empty(), "{scene}");
         }
     }
     let rt = runtime("windows-labs", true, (980.0, 4000.0));
@@ -4290,37 +4332,44 @@ fn live_typing_says_when_the_desktop_cannot_use_it() {
     assert!(rt.state.settings.labs.live_typing);
 }
 
-/// Labs › Live typing on macOS says when Hex's input method isn't added, and
-/// refuses to turn on; added, it turns on as usual.
+/// Labs › Live typing turns on without Hex's keyboards on macOS, and its
+/// card installs them only when clicked and says what is left to do.
+#[cfg(target_os = "macos")]
 #[test]
-fn live_typing_says_when_the_input_method_is_missing() {
+fn live_typing_offers_hexs_keyboards() {
+    use crate::macos_live_typing::{Report, SetupState};
     let mut rt = runtime("mac-labs", false, PANE_SIZE);
-    rt.state.platform.live_typing_unsupported = true;
-    refresh(&mut rt);
     open_labs(&mut rt);
     tap(&mut rt, "lab-live-typing");
-    assert!(
-        !rt.state.settings.labs.live_typing,
-        "the switch stays off while the input method is missing"
-    );
-    assert!(
-        texts(&rt)
-            .iter()
-            .any(|text| text.starts_with("Hex's input method isn't added yet")),
-        "its card says how to add it"
-    );
-
-    // Already on, it can still be turned off.
-    rt.state.settings.labs.live_typing = true;
-    refresh(&mut rt);
-    tap(&mut rt, "lab-live-typing");
-    assert!(!rt.state.settings.labs.live_typing);
-
-    // An added input method turns it on.
-    rt.state.platform.live_typing_unsupported = false;
-    refresh(&mut rt);
-    tap(&mut rt, "lab-live-typing");
     assert!(rt.state.settings.labs.live_typing);
+    assert!(
+        !asked(&rt).contains(&PlatformRequest::InstallKeyboards),
+        "nothing is installed unasked"
+    );
+    tap_lab(&mut rt, "live-typing-set-up");
+    assert!(asked(&rt).contains(&PlatformRequest::InstallKeyboards));
+    let shows = |rt: &_, part: &str| texts(rt).iter().any(|text| text.contains(part));
+    assert!(shows(&rt, "Caps Lock switches between them once"));
+
+    let mut finished = |report| {
+        rt.state.platform.live_typing_setup = SetupState::Done(report);
+        refresh(&mut rt);
+        texts(&rt).join("\n")
+    };
+    let report = |on, listed| {
+        Ok(Report {
+            russian: on,
+            english: on,
+            listed,
+        })
+    };
+    assert!(finished(report(false, false)).contains("Neither is on yet · macOS doesn't list"));
+    assert!(finished(report(false, true)).contains("Neither is on yet · Add the missing"));
+    assert!(finished(report(true, true)).contains("Both Russian — HexRU and English — HexRU"));
+    assert!(
+        finished(Err("this Hex carries no keyboards".into()))
+            .contains("Couldn't set up Hex's keyboards: this Hex carries no keyboards")
+    );
 }
 
 /// Labs › Clean up with Apple Intelligence says why Apple Intelligence can't

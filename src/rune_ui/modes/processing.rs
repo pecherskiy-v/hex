@@ -1,13 +1,13 @@
 //! Rewrite controls for the selected dictation mode.
 
 use rune::{El, col, text};
-use rune_kit::{Switch, TextArea, TextInput};
+use rune_kit::{TextArea, TextInput};
 
 use super::{Selection, mode, neutral_voice, prompt_rewrite, short_rewrite, update_mode};
 use crate::app_settings::DictationMode;
 use crate::desktop::i18n::tr;
 use crate::desktop::opencode_catalog::OpenCodeFeature;
-use crate::rune_ui::controls::{METRICS, Paint, managed_row, section, setting_row};
+use crate::rune_ui::controls::{METRICS, Paint, managed_row, section, setting_row, switch};
 use crate::rune_ui::models::{self, Target};
 use crate::rune_ui::{Ui, local_rewrite, platform_settings};
 
@@ -36,7 +36,7 @@ pub(super) fn processing(
     } else {
         tr("Rewrite with OpenCode")
     };
-    let toggle = Switch::new(enabled)
+    let toggle = switch(enabled)
         .disabled(!can_toggle)
         .on_toggle(|ui: &mut Ui| {
             let Some(current) = mode(&ui.settings, ui.modes.selected) else {

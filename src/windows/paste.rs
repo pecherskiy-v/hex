@@ -35,8 +35,10 @@ const RETURN_POLL: Duration = Duration::from_millis(10);
 /// session asynchronously, and the remote fetches the text only when it
 /// pastes. Ctrl+V sent at once can reach the remote before the new
 /// clipboard does, and a restore after 500 ms can replace the text before
-/// the remote asked for it, so both wait longer there.
-const REMOTE_DESKTOP_STEMS: &[&str] = &["mstsc", "msrdc"];
+/// the remote asked for it, so both wait longer there. Omnissa Horizon
+/// (`horizon-client`, formerly VMware Horizon `vmware-view`) syncs its
+/// clipboard the same way (#4202).
+const REMOTE_DESKTOP_STEMS: &[&str] = &["mstsc", "msrdc", "horizon-client", "vmware-view"];
 const REMOTE_DESKTOP_PASTE_DELAY: Duration = Duration::from_millis(400);
 const REMOTE_DESKTOP_RESTORE_DELAY: Duration = Duration::from_secs(3);
 
@@ -483,11 +485,14 @@ fn restore_clipboard_generation(clipboard_restore: &Arc<Mutex<ClipboardRestore>>
     }
 }
 
-/// Waits, without a deadline, until Shift, Alt, and Win are up: held, they
+/// Waits until Shift, Alt, and Win are up (see [`wait_for_modifiers`] for
+/// its limit): held, they
 /// would turn the synthesized Ctrl+V (or Ctrl+Shift+V, whose Shift Hex
 /// presses and releases itself) into a different shortcut. A held Ctrl
 /// is harmless, so the user may keep it down after finishing with a chord.
-fn wait_for_conflicting_modifiers() {
+/// An Annotate paste waits here too: Labs › Shortcut pastes a capture
+/// starts it on the Annotate shortcut's key-down, while its keys are held.
+pub(crate) fn wait_for_conflicting_modifiers() {
     wait_for_modifiers(
         MODIFIER_WAIT_LIMIT,
         || {
@@ -778,6 +783,8 @@ mod tests {
     fn remote_desktop_clients_get_the_slower_paste() {
         assert!(is_remote_desktop(Some("mstsc")));
         assert!(is_remote_desktop(Some("msrdc")));
+        assert!(is_remote_desktop(Some("horizon-client")));
+        assert!(is_remote_desktop(Some("vmware-view")));
         assert!(!is_remote_desktop(Some("notepad")));
         assert!(!is_remote_desktop(None));
     }

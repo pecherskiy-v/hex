@@ -1,6 +1,6 @@
+use rune::rune_json::Value;
 use rune::text::TextSystem;
 use rune::{Env, Runtime};
-use serde_json::Value;
 
 use super::unified::{
     AnnotateAim, Bar, BarAction, Look, Purpose, READOUT_H, RecordOption, RecordOptions,
@@ -77,6 +77,13 @@ fn empty_mics() -> Vec<String> {
 pub(super) fn sample_bar(purpose: Purpose, annotate: bool) -> Bar {
     Bar {
         purpose,
+        show_toolbar: true,
+        controls: super::unified::Controls {
+            stills: true,
+            recording: annotate,
+            cursor_info: false,
+            position: crate::app_settings::ScreenshotToolbar::Top,
+        },
         annotate,
         microphone: RECORD_MICROPHONE_DEFAULT.into(),
         microphones: Some(vec!["Built-in Microphone".into()]),
@@ -203,7 +210,7 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
         find(key).unwrap_or_else(|| {
             panic!(
                 "missing key {key} in tree:\n{}",
-                serde_json::to_string_pretty(&tree).unwrap()
+                rune::rune_json::to_string_pretty(&tree).unwrap()
             )
         })
     };
@@ -223,7 +230,7 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
         assert!(
             text["children"]
                 .as_array()
-                .is_none_or(std::vec::Vec::is_empty),
+                .is_none_or(|children| children.is_empty()),
             "the Text segment's label is drawn, not announced twice: {text}"
         );
     } else {
@@ -252,7 +259,7 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
     assert!(
         annotate["children"]
             .as_array()
-            .is_none_or(std::vec::Vec::is_empty),
+            .is_none_or(|children| children.is_empty()),
         "decorative keycap and inner label are hidden from screen readers: {annotate}"
     );
 
@@ -286,8 +293,7 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
         assert_eq!(rec_find("text").unwrap()["name"].as_str(), Some("Text"));
     }
 
-    // When capture.enabled (or active recording) disables annotate, Record and
-    // its controls go; developer builds keep Text beside Screenshot.
+    // With both recording and Annotate off, developer builds keep Text.
     let off_bar = sample_bar(Purpose::Record, false);
     let off = runtime(
         unified_state(classic::aim(Mode::Window, [500.0, 300.0]), off_bar),
@@ -307,8 +313,6 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
         Some("Screenshot")
     );
     if text_enabled() {
-        // Text keeps Screenshot company without Annotate's capture capability,
-        // and Record, its audio and its Annotate keycap stay away.
         assert_eq!(
             off_find("purpose").unwrap()["name"].as_str(),
             Some("Capture")
@@ -318,10 +322,7 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
             Some("Screenshot")
         );
         assert_eq!(off_find("text").unwrap()["name"].as_str(), Some("Text"));
-        assert!(
-            off_find("record").is_none(),
-            "Record needs Annotate's capture capability"
-        );
+        assert!(off_find("record").is_none());
     } else {
         assert!(
             off_find("purpose").is_none(),
@@ -338,9 +339,7 @@ fn unified_capture_bar_exposes_accessible_controls_for_shot_and_record() {
     );
 }
 
-/// Developer builds' Text sits between Record and Annotate while Annotate is
-/// available, and keeps Screenshot company when it isn't. The bar claims exactly
-/// the width it draws, and choosing Text lands the pill on its segment at once.
+/// Check Text's position, pill and dock width with recording on and off.
 #[test]
 fn text_sits_between_record_and_annotate_and_beside_screenshot_without_it() {
     use super::unified_bar::{bar_width, purposes};
@@ -411,26 +410,28 @@ fn text_sits_between_record_and_annotate_and_beside_screenshot_without_it() {
         );
     }
 
-    // A stable build keeps its original bar: no Text segment, and with Annotate
-    // off only Close and the targets.
+    // A stable build ships the same bar, including the Text segment.
     let stable = crate::dev_build::pretend_stable();
-    assert!(!text_enabled());
+    assert!(text_enabled());
     assert_eq!(
         purposes(true, text_enabled()),
-        &[Purpose::Shot, Purpose::Record][..]
+        &[Purpose::Shot, Purpose::Record, Purpose::Text][..]
     );
-    assert_eq!(purposes(false, text_enabled()), &[Purpose::Shot][..]);
+    assert_eq!(
+        purposes(false, text_enabled()),
+        &[Purpose::Shot, Purpose::Text][..]
+    );
     assert_eq!(
         sample_bar(Purpose::Text, true).shown_purpose(),
-        Purpose::Shot,
-        "a stale Text choice never reaches a stable bar"
+        Purpose::Text,
+        "a stale Text choice stays on Text in a stable build"
     );
     let compact = bar_width(&sample_bar(Purpose::Shot, false));
     assert!(
-        compact < 200.0,
-        "the original Close + targets width: {compact}"
+        compact < 400.0,
+        "the Close + targets + Text width: {compact}"
     );
-    assert!(bar_width(&sample_bar(Purpose::Record, true)) > compact + 200.0);
+    assert!(bar_width(&sample_bar(Purpose::Record, true)) > compact + 100.0);
     drop(stable);
 }
 
@@ -901,9 +902,7 @@ fn the_bar_steps_below_a_capsule_in_its_place_and_the_hud_below_the_bar() {
     );
 }
 
-/// `HEX_UNIFIED_PICKER_SNAPS=<folder>` writes light & dark overlay stills for
-/// visual review (Area idle, Area dragged, Window, Screen, timer off/armed,
-/// Record bar, Text bar).
+/// `HEX_UNIFIED_PICKER_SNAPS=<folder>` writes light and dark picker stills.
 #[test]
 #[ignore = "writes stills only when HEX_UNIFIED_PICKER_SNAPS is set"]
 fn renders_unified_picker_stills() {
@@ -981,7 +980,10 @@ fn renders_unified_picker_stills() {
             sample_bar(Purpose::Text, false),
         ),
     ];
-    for (name, aim, bar) in cases {
+    for (name, aim, bar) in cases
+        .into_iter()
+        .chain(super::controls_tests::control_stills())
+    {
         for dark in [false, true] {
             let theme = if dark { "dark" } else { "light" };
             let mut rt = runtime(unified_state(aim.clone(), bar.clone()), dark);

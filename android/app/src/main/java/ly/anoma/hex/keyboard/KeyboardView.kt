@@ -132,7 +132,8 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
         menu = SpeechMenu(context, ime, paints, strip::title, ::closeMenu).apply { visibility = GONE }
         board.addView(menu, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keys.menuHeight))
         addView(arrow, LayoutParams(44 * resources.displayMetrics.density.roundToInt(), 44 * resources.displayMetrics.density.roundToInt()))
-        status(SpeechPhase.Idle, context.getString(if (compact) R.string.keyboard_hint_hardware else R.string.keyboard_hint_hold))
+        status(SpeechPhase.Idle, if (compact) ime.feedback.hardwareShortcut.hint(context)
+            else context.getString(R.string.keyboard_hint_hold))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

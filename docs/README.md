@@ -9,10 +9,10 @@ Start with the document for your task.
 - [`linux.md`](linux.md): Linux X11 and Wayland requirements, portals, and installation.
 - [`nix.md`](nix.md): Nix flake packaging, development shell, and Home Manager autostart.
 - [`../site/public/docs/transforms.md`](../site/public/docs/transforms.md): TypeScript transformation API (`~/.config/hex/hex.config.ts`).
-- [`../site/public/docs/admin.md`](../site/public/docs/admin.md): macOS managed-preference feature locks (`anomaly.hex`).
+- [`../site/public/docs/admin.md`](../site/public/docs/admin.md): feature locks for managed Macs (`anomaly.hex` managed preferences) and Windows PCs (`HKLM\SOFTWARE\Policies\Anomaly\Hex`).
 - [`../ios/README.md`](../ios/README.md) & [`../android/README.md`](../android/README.md): build and test Hex Mobile on iOS and Android.
 - [`../sdk/typescript/README.md`](../sdk/typescript/README.md): public `@kitlangton/hex` TypeScript transcription SDK.
-- [`hex-ru.md`](hex-ru.md): what the Hex RU fork adds on top of Hex (GigaAM-Dev models, the TinyASR streaming model, Quick layout switch, Home Assistant commands, Live typing on macOS), with links to its Android pages.
+- [`hex-ru.md`](hex-ru.md): what the Hex RU fork adds on top of Hex (GigaAM-Dev models, the TinyASR streaming model, Home Assistant commands, Live typing on macOS), with links to its Android pages.
 - [`network-server.md`](network-server.md): the fork's optional network ASR engine (Labs › Network server): settings, streaming, HTTP fallback, and the installed-local fallback.
 
 ## Engineering Reference & Contracts
@@ -23,6 +23,7 @@ Start with the document for your task.
 - [`cli.md`](cli.md): `hex` control CLI and `POST /control` protocol contract.
 - [`transcript-cli.md`](transcript-cli.md): read-only `hex history` and `hex meetings` JSON contracts.
 - [`streams.md`](streams.md): live `/streams` pushed-audio transcription contract.
+- [`remote-dictation.md`](remote-dictation.md): Remote Dictation's four backends (OpenCode Console, Custom API, local OpenCode, Remote OpenCode), explicit `remote_transcription.use_for` routing alongside the local model, session/catalog/balance rules, context attachments, and which routes stay local.
 - [`hex-annotation.md`](hex-annotation.md): `.hexannotation` v1 package format, legacy `.scrawl` discovery, and router boundaries.
 - [`opencode-compatibility.md`](opencode-compatibility.md): OpenCode loopback service discovery (including Windows WSL) and HTTP generation contract.
 - [`specs/local-transcription-service.md`](specs/local-transcription-service.md): embedded local transcription service protocol and host lifecycle guarantees.

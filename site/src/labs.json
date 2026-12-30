@@ -35,7 +35,7 @@
         "macos",
         "linux"
       ],
-      "summary": "Show your words in the text box as you speak, then Hex types the text there (Wayland, or macOS with Hex's input method added)",
+      "summary": "Show your words in the text box as you speak, then Hex types the text there (Wayland, macOS)",
       "title": "Live typing"
     },
     {
@@ -217,7 +217,7 @@
         "windows",
         "linux"
       ],
-      "summary": "Write common tech terms the standard way in English dictations: spoken letters such as a p i become API, and github becomes GitHub",
+      "summary": "Write common tech terms the standard way in English, French, and Italian dictations: spoken letters such as a p i become API, and github becomes GitHub",
       "title": "Tech terms"
     },
     {
@@ -724,6 +724,17 @@
       "title": "Hide unanswered invitations"
     },
     {
+      "added": "2026-12-24",
+      "group": "meetings",
+      "groupTitle": "Meetings",
+      "id": "meet-calendar-account",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Join Google Meet calls in the Google account of the meeting's calendar, for browsers signed in to more than one.",
+      "title": "Join Meet with calendar account"
+    },
+    {
       "added": "2026-11-09",
       "group": "shortcuts",
       "groupTitle": "Shortcuts",
@@ -1041,17 +1052,6 @@
       "title": "Middle mouse dictation"
     },
     {
-      "added": "2026-11-30",
-      "group": "shortcuts",
-      "groupTitle": "Shortcuts",
-      "id": "quick-layout-switch",
-      "oses": [
-        "macos"
-      ],
-      "summary": "Record a shortcut that switches to the next keyboard layout, and each app remembers its own",
-      "title": "Quick layout switch"
-    },
-    {
       "added": "2026-11-26",
       "group": "dictation",
       "groupTitle": "Dictation",
@@ -1327,6 +1327,18 @@
       "title": "Speaker diarization"
     },
     {
+      "added": "2026-12-25",
+      "group": "meetings",
+      "groupTitle": "Meetings",
+      "id": "speaker-voice-names",
+      "oses": [
+        "macos",
+        "windows"
+      ],
+      "summary": "With Speaker names and Speaker diarization on, give a named speaker's other lines in the same voice their name instead of Them",
+      "title": "Name voices from call apps"
+    },
+    {
       "added": "2026-12-10",
       "group": "shortcuts",
       "groupTitle": "Shortcuts",
@@ -1380,10 +1392,70 @@
       "groupTitle": "Meetings",
       "id": "meeting-exclude-dictation",
       "oses": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "summary": "While a meeting records, Hex leaves your microphone out of it while you dictate. The call's audio keeps recording.",
       "title": "Leave dictation out of meetings"
+    },
+    {
+      "added": "2026-12-17",
+      "group": "models",
+      "groupTitle": "Models",
+      "id": "windows-proxy-sign-in",
+      "oses": [
+        "windows"
+      ],
+      "summary": "When your network's proxy asks for a sign-in, Hex signs in with your Windows account so model downloads get through.",
+      "title": "Sign in to proxies with Windows"
+    },
+    {
+      "added": "2026-12-18",
+      "group": "dictation",
+      "groupTitle": "Dictation",
+      "id": "local-ocr",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Read text from the focused window screenshot with local OCR and add it as dictation context",
+      "title": "Read text from screen"
+    },
+    {
+      "added": "2026-12-18",
+      "group": "meetings",
+      "groupTitle": "Meetings",
+      "id": "meeting-pause",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Adds Pause to the recording capsule. While paused, Hex leaves out your microphone and the call's audio, and Resume carries on in the same meeting.",
+      "title": "Pause meeting recordings"
+    },
+    {
+      "added": "2026-12-18",
+      "group": "meetings",
+      "groupTitle": "Meetings",
+      "id": "meeting-import-cli",
+      "oses": [
+        "macos"
+      ],
+      "summary": "Adds hex meetings import, so scripts and Shortcuts can turn an audio file into a meeting, as Import audio… does.",
+      "title": "Import audio from the command line"
+    },
+    {
+      "added": "2026-12-24",
+      "group": "models",
+      "groupTitle": "Models",
+      "id": "remote-dictation",
+      "oses": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "summary": "Add OpenCode Console, a Custom API, local OpenCode, or Remote OpenCode as a speech backend for Dictation and Annotate",
+      "title": "Remote dictation"
     }
   ]
 }

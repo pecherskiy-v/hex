@@ -61,7 +61,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun px(value: Float) = (value * density).roundToInt()
     private val caps = KeyCaps(context, host.paints, KeyRows.labelBase(resources), { ime.feedback.hapticLevel },
         // Settings › Оформление › Sound: the key click at its volume, null while the switch is off.
-        { if (ime.feedback.keySound) KeyLooks.volume(ime.feedback.soundVolume) else null }, ime.feedback.letterSize,
+        { if (ime.feedback.keySound && !ime.feedback.silentKeys) KeyLooks.volume(ime.feedback.soundVolume) else null }, ime.feedback.letterSize,
         ime.feedback.digitSize)
     private val ink = caps.ink
     private val modifier = caps.modifier
@@ -118,10 +118,20 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private val enterIcon = ImageView(context)
     private val enterGear = ImageView(context)
     private val spaceKey: KeyCap
-    /** The space bar's swipe arrows, flanking the language name, and its hold's mic at the corner. */
-    private val spaceLeft: TextView
-    private val spaceRight: TextView
-    private val spaceMic: ImageView
+    /** Each space bar's swipe arrows, flanking the language name, and its hold's mic at the corner. */
+    private val spaceMarks = HashMap<KeyCap, SpaceMarks>()
+    private class SpaceMarks(val left: TextView, val right: TextView, val mic: ImageView)
+    // Labs › Keyboard › Split keyboard when unfolded ([SplitKeys]): the space bar's twin on the right half, the bottom
+    // row's empty middle, and the space bar a hold waits on.
+    private val spaceTwin: KeyCap
+    private val bottomMiddle = SplitKeys.middleView(context)
+    private var heldSpace: KeyCap
+    // The cells across each split row, or null while the keys are joined; the letter rows' own cells; and how far
+    // right each right-half key moved, in cells. Touches are read back in the joined rows' coordinates.
+    private var splitTotal: Float? = null
+    private var splitColumns = 10f
+    private val splitShifts = HashMap<View, Float>()
+    private var splitDrawn = false
     private var deleteKey: KeyCap? = null
     private val comma: KeyCap
     private val emojiKey: KeyCap
@@ -177,6 +187,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * Hex key's own hold does. */
     private val holdSpace = Runnable {
         // Not while the emoji search is open: its keys type into the search, and a hold there is a space.
+        val spaceKey = heldSpace
         if (!spaceKey.isPressed || !spaceGesture.still || searching) return@Runnable
         when (ime.feedback.holdSpace.hold) {
             HoldSpace.Hold.LanguageList -> { spaceKey.isPressed = false; spaceKey.performLongClick() }
@@ -272,50 +283,29 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         }, FrameLayout.LayoutParams(-1, -1))
         emojiKey.textEntry = false
         typesOnLift(emojiKey, preview = { null }, holds = { emptyList() }, type = { emojiKey.performClick() })
-        spaceKey = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f,
+        fun newSpace() = caps.cap("", context.getString(R.string.keyboard_space), caps.key, 14f,
             group = KeyGroup.Space, id = "space", sound = ClickSound.Space) {
             ime.engine.space(spacePoint, if (current?.symbols == false) geometry() else null); spacePoint = null
+        }.also { k ->
+            // The language name sits quieter than a label, unless the Key constructor gave this key its own ink.
+            k.label?.setTextColor(caps.paints.drawn(KeyGroup.Space, "space")?.ink ?: quiet)
+            // TalkBack's long click is one action, not a hold, so it follows the choice: dictate on and off while Hold
+            // space is Dictate (as the Hex key's tap does), and the language list otherwise.
+            k.setOnLongClickListener {
+                if (ime.feedback.holdSpace.hold == HoldSpace.Hold.Dictation) ime.toggleSpeech() else host.openLanguageMenu()
+                true
+            }
         }
-        // The language name sits quieter than a label, unless the Key constructor gave this key its own ink.
-        spaceKey.label?.setTextColor(caps.paints.drawn(KeyGroup.Space, "space")?.ink ?: quiet)
-        // The name sits in a row of its own, so the swipe's arrows can flank it; the hold's mic takes the
-        // corner. Both are quiet as the name is, and each goes with its setting ([refreshSpace]).
-        val middle = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR
-        }
-        fun mark(text: String) = TextView(context).apply {
-            this.text = text; useInter(400); includeFontPadding = false; setTextColor(quiet); maxLines = 1
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
-        }
-        spaceLeft = mark("‹"); spaceRight = mark("›")
-        val side = 6 * resources.displayMetrics.density.roundToInt()
-        spaceKey.label?.let { name ->
-            name.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            middle.addView(spaceLeft, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = side; marginEnd = side / 2 })
-            (name.parent as? android.view.ViewGroup)?.removeView(name) // The cap built it inside its face.
-            middle.addView(name)
-            middle.addView(spaceRight, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = side / 2; marginEnd = side })
-            spaceKey.face.addView(middle, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        }
-        spaceMic = ImageView(context).apply { setImageResource(R.drawable.ic_mic); imageTintList = ColorStateList.valueOf(quiet) }
-        spaceKey.face.addView(spaceMic, FrameLayout.LayoutParams(14 * resources.displayMetrics.density.roundToInt(),
-            14 * resources.displayMetrics.density.roundToInt(), Gravity.TOP or Gravity.END).apply {
-            topMargin = 7 * resources.displayMetrics.density.roundToInt()
-            marginEnd = 8 * resources.displayMetrics.density.roundToInt()
-        })
-        // TalkBack's long press is one action, not a hold, so it follows the choice: dictate on and off while Hold
-        // space is Dictate (as the Hex key's tap does), and the language list otherwise.
-        spaceKey.setOnLongClickListener {
-            if (ime.feedback.holdSpace.hold == HoldSpace.Hold.Dictation) ime.toggleSpeech() else host.openLanguageMenu()
-            true
+        spaceKey = newSpace(); spaceTwin = newSpace(); heldSpace = spaceKey
+        for (k in listOf(spaceKey, spaceTwin)) spaceMarks[k] = addSpaceMarks(k)
+        // Splitting the keys narrows a bar while the board keeps its width: its marks settle again with its own.
+        for (k in listOf(spaceKey, spaceTwin)) k.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l != oldR - oldL) post { refreshSpace() }
         }
         // A press that leaves the key still types its space on lifting: a quick tap that drifts must
         // never lose it. Only a slide that moved the cursor or switched the language, the long press's menu, or
-        // a hold (Labs), types none.
-        var spacePointer = MotionEvent.INVALID_POINTER_ID
+        // a hold (Labs), types none. Each space bar (two while split) follows its own finger.
+        val spacePointers = HashMap<View, Int>()
         fun finishSpace(v: View) {
             removeCallbacks(holdSpace)
             val pressed = v.isPressed
@@ -326,14 +316,15 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             if (talkingSpace) { talkingSpace = false; ime.finishSpeech(); return }
             val typed = pressed && (searching || spaceGesture.up())
             if (typed) v.performClick()
-            if (typed && !slid) spaceKey.typedOnLift()
+            if (typed && !slid) (v as KeyCap).typedOnLift()
         }
-        spaceKey.setOnTouchListener { v, e ->
+        val spaceTouch = View.OnTouchListener { v, e ->
+            val spacePointer = spacePointers[v] ?: MotionEvent.INVALID_POINTER_ID
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                     if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN && roll.up(v)) finishSpace(v)
                     val idx = e.actionIndex
-                    spacePointer = e.getPointerId(idx)
+                    spacePointers[v] = e.getPointerId(idx); heldSpace = v as KeyCap
                     val x = e.getX(idx); val y = e.getY(idx)
                     // Another key going down while space is held types the space first, unless it moved the cursor.
                     roll.down(v) {
@@ -346,7 +337,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                     }
                     v.isPressed = true; cursorSlide = null; talkingSpace = false; swipedLanguage = false
                     spaceGesture.down(x, y, e.eventTime)
-                    spacePoint = KeyPoint((v.left + x).toDouble(), (bottom.top - rows.top + y).toDouble())
+                    spacePoint = KeyPoint((v.left + x - shiftPx(v)).toDouble(), (bottom.top - rows.top + y).toDouble())
                     if (!searching) postDelayed(holdSpace, ime.feedback.holdSpaceMillis(ViewConfiguration.getLongPressTimeout().toLong()))
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -369,19 +360,19 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
                     if (e.getPointerId(e.actionIndex) == spacePointer) {
-                        spacePointer = MotionEvent.INVALID_POINTER_ID
+                        spacePointers.remove(v)
                         // A hold that dictated took the key out of the rollover: its own lift still finishes the dictation.
                         if (roll.up(v) || talkingSpace) finishSpace(v)
                     }
                 }
                 MotionEvent.ACTION_UP -> {
                     if (spacePointer != MotionEvent.INVALID_POINTER_ID) {
-                        spacePointer = MotionEvent.INVALID_POINTER_ID
+                        spacePointers.remove(v)
                         if (roll.up(v) || talkingSpace) finishSpace(v)
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    spacePointer = MotionEvent.INVALID_POINTER_ID
+                    spacePointers.remove(v)
                     roll.up(v); removeCallbacks(holdSpace); v.isPressed = false; cursorSlide = null
                     // As the Hex key's cancel: a keyboard still shown finishes the dictation, else drops it.
                     if (talkingSpace) {
@@ -392,6 +383,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             true
         }
+        spaceKey.setOnTouchListener(spaceTouch); spaceTwin.setOnTouchListener(spaceTouch)
         period = caps.cap(".", context.getString(R.string.keyboard_period), modifier, group = KeyGroup.Service, id = "period") { ime.engine.type(periodText(current)) }
         // Held on the letters page, period offers Gboard's punctuation; on ?123 an ellipsis, and on =<
         // what its > holds.
@@ -444,6 +436,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             k.visibility = GONE
             markKeys.add(k)
         }
+        for (k in listOf(spaceTwin, bottomMiddle)) { bottom.add(k, 10f, 0f); k.visibility = GONE }
         layBottom()
         // Gboard's emoji panel ends with ABC and delete; Hex puts a space bar between them.
         val letters = caps.cap(context.getString(R.string.keyboard_letters_label), context.getString(R.string.keyboard_letters),
@@ -460,6 +453,34 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         addView(emojiBottom, LayoutParams(LayoutParams.MATCH_PARENT, rowHeight + bottomExtra))
     }
 
+    /** Puts [key]'s language name in a row of its own, so the swipe's arrows can flank it, and the hold's mic at its
+     * corner. Both are quiet as the name is, and each goes with its setting ([refreshSpace]). */
+    private fun addSpaceMarks(key: KeyCap): SpaceMarks {
+        val density = resources.displayMetrics.density
+        val middle = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; layoutDirection = LAYOUT_DIRECTION_LTR
+        }
+        fun mark(text: String) = TextView(context).apply {
+            this.text = text; useInter(400); includeFontPadding = false; setTextColor(quiet); maxLines = 1
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
+        }
+        fun wrapped() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        val left = mark("‹"); val right = mark("›")
+        val side = 6 * density.roundToInt()
+        key.label?.let { name ->
+            middle.addView(left, wrapped().apply { marginStart = side; marginEnd = side / 2 })
+            (name.parent as? ViewGroup)?.removeView(name) // The cap built it inside its face.
+            middle.addView(name, wrapped())
+            middle.addView(right, wrapped().apply { marginStart = side / 2; marginEnd = side })
+            key.face.addView(middle, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        val mic = ImageView(context).apply { setImageResource(R.drawable.ic_mic); imageTintList = ColorStateList.valueOf(quiet) }
+        key.face.addView(mic, FrameLayout.LayoutParams(14 * density.roundToInt(), 14 * density.roundToInt(),
+            Gravity.TOP or Gravity.END).apply { topMargin = 7 * density.roundToInt(); marginEnd = 8 * density.roundToInt() })
+        return SpaceMarks(left, right, mic)
+    }
+
     /** Gboard's bottom row, in tenths: ?123, comma, emoji, the language key, space, period and enter. The emoji key
      * is in while [emoji] (Settings › Keyboard › Emoji key leaves it in, or the symbol pages keep it as the number
      * pad's 1234 switch), the language key while [language] (Settings › Keyboard › Russian layout), and space gives
@@ -474,8 +495,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
      * already on one (?123 switching pages as it goes down, the emoji key coming back) keeps its press. Labs › Keyboard ›
      * SwiftKey layout: emoji before the comma on the letters; on 123 no emoji key and a wider space; on {&= space, then its
      * four marks, then enter — the language key, where there is one, a cell of space's. Off, Gboard's row ([gboardBottom]).
-     * Laid again only when what it holds changes ([bottomLaid]). */
+     * Laid again only when what it holds changes ([bottomLaid]), or while the keys are split, whose shifts are cleared
+     * with the rows. */
     private var bottomLaid: List<Pair<KeyCap, Float>>? = null
+    private var bottomLaidTotal: Float? = null
     private fun layBottom(page: KeyboardPage? = null) {
         val language = languageKey != null
         val languageCell = if (language) KeyboardMetrics.LANGUAGE else 0f
@@ -496,18 +519,33 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             page.symbols -> swiftRow(emojiFirst = false, space = KeyboardMetrics.SPACE + KeyboardMetrics.EMOJI)
             else -> swiftRow(emojiFirst = true, space = KeyboardMetrics.SPACE)
         }
-        if (keys == bottomLaid) return
-        bottomLaid = keys
+        if (keys == bottomLaid && splitTotal == bottomLaidTotal && splitTotal == null) return
+        bottomLaid = keys; bottomLaidTotal = splitTotal
         val shown = keys.mapTo(HashSet()) { it.first }
         for (k in listOf(modeKey, comma, emojiKey, spaceKey, period, enterKey) + markKeys + listOfNotNull(languageKey)) {
             val visibility = if (k in shown) VISIBLE else GONE
             if (k.visibility != visibility) { if (visibility == GONE) k.isPressed = false; k.visibility = visibility }
         }
+        // Split: each key on its half, and the space bar on both (its twin on the right), with nothing in the middle.
+        val total = splitTotal
+        bottom.cells = total ?: 10f
+        val spans = ArrayList<SplitKeys.Span>()
+        var twinned = false
         var at = 0f
         for ((k, width) in keys) {
-            if (k.parent === bottom) bottom.place(k, at, width) else bottom.add(k, at, width)
-            at += width
+            val placed = if (total == null) listOf(SplitKeys.Span(at, width, 0f))
+                else SplitKeys.spans(at, width, 10f, total, twin = k === spaceKey)
+            if (k.parent === bottom) bottom.place(k, placed[0].start, placed[0].width)
+                else bottom.add(k, placed[0].start, placed[0].width)
+            if (placed[0].shift != 0f) splitShifts[k] = placed[0].shift
+            placed.getOrNull(1)?.let { bottom.place(spaceTwin, it.start, it.width); splitShifts[spaceTwin] = it.shift; twinned = true }
+            spans += placed; at += width
         }
+        val middle = SplitKeys.middle(spans)
+        middle?.let { bottom.place(bottomMiddle, it.start, it.width) }
+        if (!twinned) spaceTwin.isPressed = false
+        spaceTwin.visibility = if (twinned) VISIBLE else GONE
+        bottomMiddle.visibility = if (middle != null) VISIBLE else GONE
         for ((i, k) in markKeys.withIndex()) marks.getOrNull(i)?.let { k.label?.text = it.toString(); k.contentDescription = it.toString() }
     }
 
@@ -552,17 +590,23 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // Own hold symbols changed as well: the keys are drawn again, their own options now in the corner
         // and first in the hold menu.
         val ownEntries = ownHolds.entries()
+        // Labs › Keyboard › Split keyboard when unfolded, on a screen as wide as a tablet's ([SplitKeys]).
+        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration)
         if (shown != null && page.copy(shifted = shown.shifted, locked = shown.locked) == shown &&
-            letterSymbols == letterSymbolsDrawn && ownEntries == ownHoldsDrawn) {
+            letterSymbols == letterSymbolsDrawn && ownEntries == ownHoldsDrawn && split == splitDrawn) {
             current = page; if (!page.symbols) relabel(page); return
         }
         // Another kind of field in the same box (the app changed its type): the keys, not the emoji panel over them.
         if (emojiOpen && !searching) host.closeEmoji()
-        current = page; letterSymbolsDrawn = letterSymbols; ownHoldsDrawn = ownEntries
+        current = page; letterSymbolsDrawn = letterSymbols; ownHoldsDrawn = ownEntries; splitDrawn = split
         clearCallout(); endSlide(); cancelSwipe(); grid = null; letters.clear(); caseKeys.clear(); slides.clear(); shiftIcon = null
-        rows.removeAllViews()
+        rows.removeAllViews(); splitShifts.clear(); splitTotal = null
         page.pad?.let { showPad(page, it); return }
         bottom.visibility = VISIBLE
+        val lines = page.lines
+        val columns = KeyboardMetrics.columns(lines).toFloat()
+        splitColumns = columns
+        if (split) splitTotal = SplitKeys.total(resources.configuration.screenWidthDp.toFloat(), columns)
         layBottom(page)
         val language = page.language
         val symbols = page.symbols
@@ -570,8 +614,6 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val letterHolds = !symbols && letterSymbols
         // Labs › Keyboard › SwiftKey layout: SwiftKey's held symbols, whether or not Symbols on letter keys is on.
         val swift = !symbols && page.swiftKey
-        val lines = page.lines
-        val columns = KeyboardMetrics.columns(lines).toFloat()
         val side = KeyboardMetrics.sideWidth(page, lines)
         // Settings › Оформление › Number row: the digits above the letters, in a row of their own.
         page.digits?.let { addDigitRow(it, columns) }
@@ -579,8 +621,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         for ((index, line) in lines.withIndex()) {
             val band = bands[index]
             val top = if (index == 0 && page.digits == null) reach else 0
-            val row = KeyRowLayout(context, columns, this.side, gap, band.top + top, band.under)
+            val row = KeyRowLayout(context, splitTotal ?: columns, this.side, gap, band.top + top, band.under)
             rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, band.pitch + top))
+            val spans = ArrayList<SplitKeys.Span>()
             // Rows 1 and 2 centre their letters; row 3's share what shift and delete leave.
             var at = if (index < 2) (columns - line.length) / 2f else 0f
             val width = if (index < 2) 1f else (columns - 2 * side) / line.length
@@ -616,9 +659,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                         true
                     }
                 }
-                row.add(switch, 0f, side); at = side
+                place(row, columns, 0f, side, spans, twin = false) { switch }; at = side
             }
-            for ((position, c) in line.withIndex()) {
+            for ((position, c) in line.withIndex()) place(row, columns, at, width, spans) {
                 var touch: KeyPoint? = null
                 // The letter as it was when the finger went down, so shift lifting mid-press can't change it.
                 var downText: String? = null
@@ -632,8 +675,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 // SwiftKey layout's {&= page has a Tab key, which types a tab.
                 val k = if (tab) caps.cap(context.getString(R.string.keyboard_tab_label), context.getString(R.string.keyboard_tab), modifier, 15f, click = click)
                     else caps.cap(cased(c), cased(c), click = click)
-                row.add(k, at, width); at += width
-                if (!symbols) { letters[c] = k; caseKeys.add(c to k) }
+                // A key on both halves of a split row is one letter: the typing model reads the left one.
+                if (!symbols) { letters.putIfAbsent(c, k); caseKeys.add(c to k) }
                 val digit = if (symbols) null else page.hint(index, position)
                 // Gboard's top-row set is only a fallback for a row-1 letter with no home- or bottom-row
                 // symbol of its own (AZERTY a and z keep @ and *); rows 2 and 3 always keep Gboard's,
@@ -665,7 +708,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                 typesOnLift(k, preview = { if (tab) null else cased(c) }, holds = { listOf(holds()) }, swipes = !symbols && c.isLetter(),
                     down = { e ->
                         downText = cased(c)
-                        touch = KeyPoint((k.left + e.getX(e.actionIndex)).toDouble(), (row.top + e.getY(e.actionIndex)).toDouble())
+                        touch = KeyPoint((k.left + e.getX(e.actionIndex) - shiftPx(k)).toDouble(), (row.top + e.getY(e.actionIndex)).toDouble())
                     },
                     type = { option ->
                         val text = downText ?: cased(c)
@@ -678,8 +721,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
                         } else k.performClick()
                     },
                     done = { touch = null; downText = null })
-            }
-            if (index == 2) deleteKey = newDeleteKey().also { row.add(it, columns - side, side) }
+                k
+            }.also { at += width }
+            if (index == 2) newDeleteKey().let { key -> deleteKey = key; place(row, columns, columns - side, side, spans, twin = false) { key } }
+            SplitKeys.middle(spans)?.let { row.add(SplitKeys.middleView(context), it.start, it.width) }
         }
         (emojiKey.face.getChildAt(0)).visibility = if (symbols) GONE else VISIBLE
         (emojiKey.face.getChildAt(1)).visibility = if (symbols) VISIBLE else GONE
@@ -727,13 +772,13 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     /** The number row: 1 to 0 across the letters' cells, with the ?123 page's digit keys' feedback,
      * pop-ups and held symbols. Shift neither changes them nor is changed by them. */
     private fun addDigitRow(digits: String, columns: Float) {
-        val row = KeyRowLayout(context, columns, side, gap, digitBand.top + reach, digitBand.under)
+        val row = KeyRowLayout(context, splitTotal ?: columns, side, gap, digitBand.top + reach, digitBand.under)
         rows.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, digitBand.pitch + reach))
         val width = columns / digits.length
-        for ((position, c) in digits.withIndex()) {
+        val spans = ArrayList<SplitKeys.Span>()
+        for ((position, c) in digits.withIndex()) place(row, columns, position * width, width, spans) {
             val text = c.toString()
             val k = caps.cap(text, text, group = KeyGroup.Digits, id = text) { ime.engine.type(text) }
-            row.add(k, position * width, width)
             // Settings › Оформление › Own hold symbols: the digit's own options first, in the hold menu as
             // in the corner.
             k.hint(if (ime.feedback.keyHints) OwnHolds.cornerHint(ownHolds.holds(c), null, null) else null)
@@ -744,7 +789,31 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             }
             typesOnLift(k, preview = { text }, holds = { listOf(holds()) },
                 type = { option -> if (option != null && option != text) ime.engine.type(option) else k.performClick() })
+            k
         }
+        SplitKeys.middle(spans)?.let { row.add(SplitKeys.middleView(context), it.start, it.width) }
+    }
+
+    /** Adds the key [make] gives to [row] at [start] for [width] of the joined row's [columns] cells: once, or while
+     * split ([SplitKeys]) on its half, and a key across the middle on both halves (with [twin] false, on one). */
+    private fun place(row: KeyRowLayout, columns: Float, start: Float, width: Float, spans: MutableList<SplitKeys.Span>,
+                      twin: Boolean = true, make: () -> View) {
+        val total = splitTotal ?: run { row.add(make(), start, width); return }
+        for (span in SplitKeys.spans(start, width, columns, total, twin)) {
+            val key = make()
+            row.add(key, span.start, span.width); spans += span
+            if (span.shift != 0f) splitShifts[key] = span.shift
+        }
+    }
+
+    /** How far right of the joined rows [v] is drawn, in px: the split's move for a right-half key, else 0. */
+    private fun shiftPx(v: View): Float = splitTotal?.let { (splitShifts[v] ?: 0f) * (width - 2 * side) / it } ?: 0f
+
+    /** A swipe's x on the letter rows, read back in the joined rows' coordinates ([SplitKeys.joined]). */
+    private fun joinedX(x: Double): Double {
+        val total = splitTotal ?: return x
+        val cell = (width - 2 * side) / total.toDouble()
+        return side + SplitKeys.joined((x - side) / cell, splitColumns, total) * cell
     }
 
     /** A pad in place of the letter rows and the bottom row (Gboard's for number, phone and date fields,
@@ -1282,7 +1351,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun typeSlid(key: KeyCap, e: MotionEvent): Boolean {
         val type = slides[key] ?: bottomSlides[key] ?: return false
         rows.getLocationOnScreen(onScreen)
-        type(KeyPoint((e.rawX - onScreen[0]).toDouble(), (e.rawY - onScreen[1]).toDouble()))
+        type(KeyPoint((e.rawX - onScreen[0] - shiftPx(key)).toDouble(), (e.rawY - onScreen[1]).toDouble()))
         return true
     }
     private fun keyAt(x: Float, y: Float): KeyCap? {
@@ -1307,7 +1376,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // A stroke that can't be read is followed too, only so the strip can say why once it travels as a swipe would.
         if (!(ime.engine.swipes || ime.engine.swipeUnreadable) || geometry() == null) { forgetStroke(); return }
         val row = k.parent as View
-        stroke = SwipeStroke(e.getPointerId(e.actionIndex)).also { it.add(k.left + e.getX(e.actionIndex).toDouble(), row.top + e.getY(e.actionIndex).toDouble(), e.eventTime / 1000.0) }
+        val x = k.left + e.getX(e.actionIndex).toDouble()
+        stroke = SwipeStroke(e.getPointerId(e.actionIndex)).also { it.add(joinedX(x), row.top + e.getY(e.actionIndex).toDouble(), e.eventTime / 1000.0, x) }
         strokeKey = k
     }
 
@@ -1322,13 +1392,13 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         val active = swipe != null
         for (h in 0 until e.historySize) {
             val x = dx + e.getHistoricalX(index, h); val y = dy + e.getHistoricalY(index, h)
-            st.add(x, y, e.getHistoricalEventTime(h) / 1000.0)
+            st.add(joinedX(x), y, e.getHistoricalEventTime(h) / 1000.0, x)
             if (active) trail.add(x.toFloat(), (y + rows.top).toFloat())
         }
         val x = dx + e.getX(index); val y = dy + e.getY(index)
         if ((e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_POINTER_UP) ||
-            st.xs[st.count - 1] != x || st.ys[st.count - 1] != y) {
-            st.add(x, y, e.eventTime / 1000.0)
+            st.drawn[st.count - 1] != x || st.ys[st.count - 1] != y) {
+            st.add(joinedX(x), y, e.eventTime / 1000.0, x)
             if (active) trail.add(x.toFloat(), (y + rows.top).toFloat())
         }
         val grid = geometry() ?: return active
@@ -1339,7 +1409,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             // The key no longer types: no pop-up, no accents, and another key going down ends the swipe first.
             k.isPressed = false; clearCallout()
             roll.down(k) { finishSwipe() }
-            trail.begin(List(st.count) { floatArrayOf(st.xs[it].toFloat(), (st.ys[it] + rows.top).toFloat()) })
+            trail.begin(List(st.count) { floatArrayOf(st.drawn[it].toFloat(), (st.ys[it] + rows.top).toFloat()) })
             preview.next()
         }
         swipe?.let { s -> preview.schedule(st, s.reader, grid, s.previous) { words -> if (swipe === s) ime.engine.swipePreview(words) } }
@@ -1377,8 +1447,9 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         if (!st.withinPitches(SLID_TAP_REACH, grid.pitchX, grid.pitchY)) return null
         val row = key.parent as View
         val x = st.xs[st.count - 1]; val y = st.ys[st.count - 1]
-        if (x < key.left || x >= key.right || y < row.top || y >= row.bottom) return null
-        return letters.entries.firstOrNull { it.value === key }?.key
+        val shift = shiftPx(key)
+        if (x < key.left - shift || x >= key.right - shift || y < row.top || y >= row.bottom) return null
+        return caseKeys.firstOrNull { it.second === key }?.first
     }
     /** Whether [word] begins and ends on [letter]'s key ("lol" on l): a word a swipe that comes back to its key can mean. */
     private fun startsAndEnds(word: String, letter: Char): Boolean {
@@ -1453,7 +1524,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         for ((other, cap) in letters) {
             if (other == c) continue
             val row = cap.parent as View
-            val dx = maxOf(cap.left - touch.x, 0.0, touch.x - cap.right)
+            val shift = shiftPx(cap)
+            val dx = maxOf(cap.left - shift - touch.x, 0.0, touch.x - cap.right + shift)
             val dy = maxOf(row.top - touch.y, 0.0, touch.y - row.bottom)
             val dp = Math.hypot(dx, dy) / density
             if (dp < TypingWord.REACH) near[if (text.single().isUpperCase()) LetterCase.upper(other, current?.letterLayout) else other] = dp
@@ -1463,13 +1535,16 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     }
 
     /** Each letter's drawn keycap centre, in the rows' coordinates, which the touches use too. */
-    private fun capCentre(cap: KeyCap) = KeyPoint(cap.left + cap.paddingLeft + (cap.width - cap.paddingLeft - cap.paddingRight) / 2.0,
+    private fun capCentre(cap: KeyCap) = KeyPoint(cap.left - shiftPx(cap) + cap.paddingLeft + (cap.width - cap.paddingLeft - cap.paddingRight) / 2.0,
         (cap.parent as View).top + cap.paddingTop + (cap.height - cap.paddingTop - cap.paddingBottom) / 2.0)
+    /** The space bar's keycap, in the joined rows' coordinates: both halves' bars read as the one bar. */
     private fun spaceRect(): KeyRect? {
         if (spaceKey.width == 0) return null
+        val bars = listOf(spaceKey, spaceTwin).filter { it.visibility == VISIBLE && it.width > 0 }
+        if (bars.isEmpty()) return null
         val top = bottom.top - rows.top + spaceKey.paddingTop.toDouble()
-        return KeyRect(spaceKey.left + spaceKey.paddingLeft.toDouble(), top, spaceKey.right - spaceKey.paddingRight.toDouble(),
-            top + spaceKey.height - spaceKey.paddingTop - spaceKey.paddingBottom)
+        return KeyRect(bars.minOf { it.left + it.paddingLeft - shiftPx(it).toDouble() }, top,
+            bars.maxOf { it.right - it.paddingRight - shiftPx(it).toDouble() }, top + spaceKey.height - spaceKey.paddingTop - spaceKey.paddingBottom)
     }
     private fun geometry(): KeyGrid? {
         grid?.let { return it }
@@ -1488,16 +1563,17 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
     private fun plane(lines: List<String>, pitchX: Double, pitchY: Double): TouchPlane {
         val keys = letters.entries.filter { it.key.isLetter() }
         val caps = keys.map { (_, cap) ->
-            val top = (cap.parent as View).top
-            KeyRect((cap.left + cap.paddingLeft).toDouble(), (top + cap.top + cap.paddingTop).toDouble(),
-                (cap.right - cap.paddingRight).toDouble(), (top + cap.bottom - cap.paddingBottom).toDouble())
+            val top = (cap.parent as View).top; val shift = shiftPx(cap)
+            KeyRect((cap.left + cap.paddingLeft - shift).toDouble(), (top + cap.top + cap.paddingTop).toDouble(),
+                (cap.right - cap.paddingRight - shift).toDouble(), (top + cap.bottom - cap.paddingBottom).toDouble())
         }
         val cells = keys.map { (_, cap) ->
-            val top = (cap.parent as View).top
-            KeyRect(cap.left.toDouble(), (top + cap.top).toDouble(), cap.right.toDouble(), (top + cap.bottom).toDouble())
+            val top = (cap.parent as View).top; val shift = shiftPx(cap)
+            KeyRect((cap.left - shift).toDouble(), (top + cap.top).toDouble(), (cap.right - shift).toDouble(), (top + cap.bottom).toDouble())
         }
+        // A split keyboard learns apart from the joined one on the same screen.
         val signature = "${(width / density / 10).roundToInt()}|${if (landscape) "landscape" else "portrait"}|" +
-            if (current?.digits != null) "digits" else ""
+            (if (current?.digits != null) "digits" else "") + if (splitTotal != null) "|split" else ""
         return TouchPlane(signature, keys.map { it.key }.toCharArray(), caps.toTypedArray(), cells.toTypedArray(),
             keys.map { (c, _) -> lines.indexOfFirst { c in it } }.toIntArray(), pitchX, pitchY)
     }
@@ -1511,24 +1587,28 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         feedback.clear()
     }
     fun refreshSpace() {
-        spaceKey.contentDescription = context.getString(R.string.keyboard_space)
         // What TalkBack's long click does follows Labs › Keyboard › Hold space: dictate on and off while it is
         // Dictate, the language list otherwise. The bar names the keys' language, the language key's Russian rows
         // included — or, with Settings › Dictation › Translate what I say on, that it translates from Spanish.
         val dictates = ime.feedback.holdSpace.hold == HoldSpace.Hold.Dictation
         val translating = runCatching { ime.preferences.options(ime.nextEnglish).translate }.getOrDefault(false)
-        spaceKey.longClickLabel = if (dictates) context.getString(R.string.keyboard_space_dictate_action)
-            else context.getString(R.string.keyboard_space_language_action, spaceKey.label?.text ?: "")
-        spaceKey.isLongClickable = true
-        spaceKey.label?.text = if (translating) context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
-            else ime.layoutLanguage.label
-        // The swipe's arrows flank the name, the hold's mic sits at the corner — both gone the moment
-        // their setting is. A narrow bar (one hand) keeps the name first: the mic goes before the arrows.
-        val marks = SpaceRules.marks(spaceKey.width, dictates, ime.feedback.spaceSwipeLanguage, resources.displayMetrics.density)
-        spaceMic.visibility = if (marks.mic) VISIBLE else GONE
-        spaceLeft.visibility = if (marks.arrows) VISIBLE else GONE
-        spaceRight.visibility = if (marks.arrows) VISIBLE else GONE
-        spaceKey.requestLayout() // A longer language name is fitted to the bar again.
+        for (bar in listOf(spaceKey, spaceTwin)) {
+            bar.contentDescription = context.getString(R.string.keyboard_space)
+            bar.longClickLabel = if (dictates) context.getString(R.string.keyboard_space_dictate_action)
+                else context.getString(R.string.keyboard_space_language_action, bar.label?.text ?: "")
+            bar.isLongClickable = true
+            bar.label?.text = if (translating) context.getString(R.string.keyboard_space_translate, DictationLanguage.Spanish.label)
+                else ime.layoutLanguage.label
+            // The swipe's arrows flank the name, the hold's mic sits at the corner — both gone the moment
+            // their setting is. A narrow bar (one hand) keeps the name first: the mic goes before the arrows.
+            val marks = SpaceRules.marks(bar.width, dictates, ime.feedback.spaceSwipeLanguage, resources.displayMetrics.density)
+            spaceMarks[bar]?.let {
+                it.mic.visibility = if (marks.mic) VISIBLE else GONE
+                it.left.visibility = if (marks.arrows) VISIBLE else GONE
+                it.right.visibility = if (marks.arrows) VISIBLE else GONE
+            }
+            bar.requestLayout() // A longer language name is fitted to the bar again.
+        }
     }
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)

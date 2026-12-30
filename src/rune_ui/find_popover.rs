@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(super) struct Find {
     pub(super) open: bool,
-    clear_layer: Cell<bool>,
+    pub(super) clear_layer: Cell<bool>,
     field: TextEdit,
     highlight: controls::Highlight,
     entries: Vec<Entry>,
@@ -266,7 +266,11 @@ pub(super) fn landing(ui: &Ui) -> Option<&'static str> {
 /// typing elsewhere is still waiting to be saved.
 fn reveal(ui: &mut Ui, tx: &mut Tx, link: Link) -> bool {
     // A service update can remove a destination between opening and Return.
-    if !entries(ui).iter().any(|e| e.link == link) {
+    let exists = match link {
+        Link::Setting(Pane::Shortcuts, key) => shortcuts::entries(ui).iter().any(|e| e.id == key),
+        _ => entries(ui).iter().any(|e| e.link == link),
+    };
+    if !exists {
         close(ui);
         return false;
     }
@@ -287,18 +291,39 @@ fn reveal(ui: &mut Ui, tx: &mut Tx, link: Link) -> bool {
         Link::Setting(pane, key) => {
             ui.select_pane(pane, tx);
             match pane {
+                // Clear both the local filter and its field before scrolling.
+                Pane::Shortcuts => ui.shortcuts = Default::default(),
                 Pane::Meetings => meetings::select_view(ui, meetings::View::Settings, tx),
                 #[cfg(hex_capture)]
-                Pane::Annotate => scrawl::select_view(ui, scrawl::View::Settings, tx),
+                Pane::Annotate => capture::open_fold_for_key(ui, key),
+                #[cfg(hex_capture)]
+                Pane::Capture => {
+                    capture::dismiss_intro(ui);
+                    capture::open_fold_for_key(ui, key);
+                }
                 _ => {}
             }
             tx.scroll_into_view(key);
-            tx.focus(key, true); // Focus the row’s control, never press it.
+            tx.focus(focus_key(key), true); // Focus the row’s control, never press it.
             ui.find.landing = Some((key, Instant::now()));
             tx.wake_after(LANDING);
         }
     }
     true
+}
+
+/// Focuses a shortcut row's recorder rather than a preceding Clear button.
+fn focus_key(key: &'static str) -> &'static str {
+    match key {
+        "screenshot-area-shortcut" => "screenshot-area-hotkey",
+        "screenshot-window-shortcut" => "screenshot-window-hotkey",
+        "screenshot-screen-shortcut" => "screenshot-screen-hotkey",
+        "screenshot-history-shortcut" => "screenshot-history-hotkey",
+        "screenshot-text-shortcut" => "screenshot-text-hotkey",
+        "screenshot-record-shortcut" => "screenshot-record-hotkey",
+        "capture-replay-shortcut" => "capture-replay-hotkey",
+        _ => key,
+    }
 }
 
 /// Why a result didn't open, while typing elsewhere waits to be saved.
