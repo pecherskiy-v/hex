@@ -17,7 +17,9 @@
 
 ## Живой ввод: что это за режим
 
-<a href="docs/hex-ru/live-typing.mp4"><img src="docs/hex-ru/video.webp" alt="Ролик: как работает живой ввод, 31 секунда, со звуком" width="100%"></a>
+<a href="https://cdn.jsdelivr.net/gh/pecherskiy-v/hex@76ad1f4ce4311beb7cdae743d47ced6412e569f2/docs/hex-ru/live-typing.mp4"><img src="docs/hex-ru/live-typing.webp" alt="Ролик: сначала обычная диктовка, где текст приходит в конце, потом живой ввод, где слова появляются вместе с голосом" width="100%"></a>
+
+**[▶ Смотреть со звуком, 31 секунда](https://cdn.jsdelivr.net/gh/pecherskiy-v/hex@76ad1f4ce4311beb7cdae743d47ced6412e569f2/docs/hex-ru/live-typing.mp4)**
 
 ASR — это распознавание речи: ты говоришь, программа пишет текст. Работать оно может двумя способами:
 
